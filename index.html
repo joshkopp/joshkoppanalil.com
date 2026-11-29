@@ -77,6 +77,7 @@ button,input{font:inherit;color:inherit}
 .prog{transition:opacity .6s ease,transform .7s var(--ease)}
 .cur{transition:opacity .3s}
 .top>*{pointer-events:auto}
+.top::before{content:"";position:absolute;inset:0 0 -26px;z-index:-1;pointer-events:none;background:linear-gradient(var(--bg) 55%,transparent)}
 .brand{display:inline-flex;align-items:center;gap:12px;font:500 12px var(--mono);letter-spacing:.2em}
 .brand .bm{width:34px;height:31px;flex:none}
 .brand b{color:var(--acc);font-weight:500}
@@ -223,7 +224,7 @@ button.ct-v{border:0;padding:0 0 4px;cursor:pointer;text-align:left;background-c
 .ft{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 28px;margin-top:clamp(50px,10vh,100px);padding-top:20px;border-top:1px solid var(--line);font:400 10.5px var(--mono);font-stretch:87.5%;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
 .ft nav{display:flex;gap:22px}.ft nav a{display:inline-flex;align-items:center;min-height:44px}
 .acc{width:150px;min-height:36px;padding:2px 0;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:400 12px var(--mono);letter-spacing:.14em;text-align:center}
-.acc::placeholder{color:var(--dim);text-transform:uppercase}.acc:focus{outline:none;border-color:var(--acc)}
+.acc::placeholder{color:var(--dim);text-transform:uppercase}.acc.bad{border-color:#ff5d6c;animation:accsh .35s}.acc.bad::placeholder{color:#ff8a95}@keyframes accsh{25%,75%{transform:translateX(-5px)}50%{transform:translateX(5px)}}.acc:focus{outline:none;border-color:var(--acc)}
 
 /* hero: the one scroll animation. The page zooms through the O in the name and lands on About */
 .hero{position:relative}
@@ -261,7 +262,7 @@ button.ct-v{border:0;padding:0 0 4px;cursor:pointer;text-align:left;background-c
 .num b.dotfx{white-space:nowrap}
 .num b sup{-webkit-text-fill-color:transparent}
 .dtc{position:absolute;pointer-events:none}
-.key{color:var(--acc)}
+.key{color:var(--acc)}a.key{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.18em;text-decoration-color:rgba(58,109,255,.45)}a.key:hover{text-decoration-color:currentColor}
 
 /* reveals: each block arrives once as it scrolls into view */
 .film .rv{opacity:0;transform:translate3d(0,46px,0);transition:opacity .9s cubic-bezier(.2,.7,.2,1) var(--d,0s),transform 1.2s var(--ease) var(--d,0s)}
@@ -351,7 +352,7 @@ button.ct-v{border:0;padding:0 0 4px;cursor:pointer;text-align:left;background-c
     <div class="ab-in">
       <div class="vel">
         <h2 class="sr" id="about-h">About Josh</h2>
-        <p class="ab-lines" id="abl">I'm <span class="me dotty">Josh</span>, a sophomore at Westlake High School in Austin. I build <span class="key">machine-learning models</span>, <span class="key">security tools</span>, apps for my classes and <span class="key">games</span>, and right now I'm building <span class="key">Monyx</span>, a wallet you pay by voice.</p>
+        <p class="ab-lines" id="abl">I'm <span class="me dotty">Josh</span>, a sophomore at Westlake High School in Austin. I build <a class="key" href="/allproj/">machine-learning models</a>, <a class="key" href="https://joshkopp.github.io/passwordchecker/">security tools</a>, apps for my classes and <a class="key" href="/jkml/">games</a>, and right now I'm building <a class="key" href="/monyx/">Monyx</a>, a wallet you pay by voice.</p>
       </div>
       <div class="ab-side" id="abside">
         <figure class="ab-pic"><img src="work/avatar-portrait.webp" alt="Josh sitting on a beach at sunset" width="527" height="608" loading="lazy" decoding="async"></figure>
@@ -480,7 +481,7 @@ button.ct-v{border:0;padding:0 0 4px;cursor:pointer;text-align:left;background-c
      return die(170,140,4,W)+die(310,140,6,A)+`<text x="70" y="250" font-family="Martian Mono, ui-monospace, monospace" font-size="12" fill="${M}">sealed  sha256 9f3c…e07a</text><text x="70" y="276" font-family="Martian Mono, ui-monospace, monospace" font-size="12" fill="${M}">revealed  seed 41b8…22c1</text><text x="70" y="302" font-family="Martian Mono, ui-monospace, monospace" font-size="12" fill="${A}">✓ roll verified: 10</text>`},
    ()=>[2,1,0].map(i=>`<rect x="${110+i*18}" y="${80-i*14}" width="260" height="170" rx="14" fill="#0e0f13" stroke="${i?D:M}"/>`).join('')+`<text x="140" y="150" font-family="Supreme, sans-serif" font-size="28" fill="${W}">Mitochondria</text><text x="140" y="182" font-family="Martian Mono, ui-monospace, monospace" font-size="12" fill="${M}">tap to flip · 1 of 24</text><rect x="110" y="282" width="120" height="34" rx="17" fill="${A}"/><text x="170" y="304" text-anchor="middle" font-family="Martian Mono, ui-monospace, monospace" font-size="12" fill="#fff">got it</text><rect x="246" y="282" width="120" height="34" rx="17" fill="none" stroke="${M}"/><text x="306" y="304" text-anchor="middle" font-family="Martian Mono, ui-monospace, monospace" font-size="12" fill="${W}">again</text>`,
    ()=>`<rect x="120" y="40" width="240" height="290" rx="6" fill="#0e0f13" stroke="${M}"/><text x="340" y="66" text-anchor="end" font-family="Martian Mono, ui-monospace, monospace" font-size="10" fill="${M}">Koppanalil 1</text>`+[0,1,2,3,4,5,6,7,8].map(i=>`<rect x="144" y="${90+i*24}" width="${i===0?120:i===4?150:192}" height="6" rx="3" fill="${i===2||i===5?A:D}"/>`).join('')+`<circle cx="388" cy="141" r="10" fill="${A}"/><text x="388" y="145" text-anchor="middle" font-family="Martian Mono, ui-monospace, monospace" font-size="11" fill="#fff">1</text><circle cx="388" cy="213" r="10" fill="${A}"/><text x="388" y="217" text-anchor="middle" font-family="Martian Mono, ui-monospace, monospace" font-size="11" fill="#fff">2</text>`,
-   ()=>{const T=['Digits','Sorting','Passwords','Flashcards','MLA','Above Board','JKML','Emotion','+12 more'];return T.map((t,k)=>{const x=56+(k%3)*126,y=58+Math.floor(k/3)*86;return `<g class="tl" style="--dl:${(k*.6).toFixed(1)}s"><rect x="${x}" y="${y}" width="114" height="74" rx="12" fill="#0e0f13" stroke="${k===8?A:D}"/><text x="${x+14}" y="${y+44}" font-family="Martian Mono, ui-monospace, monospace" font-size="${t.length>10?10.5:12}" fill="${k===8?A:W}">${t}</text></g>`}).join('')}];
+   ()=>{const T=['Digits','Sorting','Passwords','Flashcards','MLA','Above Board','JKML','Tree Lab','+12 more'];return T.map((t,k)=>{const x=56+(k%3)*126,y=58+Math.floor(k/3)*86;return `<g class="tl" style="--dl:${(k*.6).toFixed(1)}s"><rect x="${x}" y="${y}" width="114" height="74" rx="12" fill="#0e0f13" stroke="${k===8?A:D}"/><text x="${x+14}" y="${y+44}" font-family="Martian Mono, ui-monospace, monospace" font-size="${t.length>10?10.5:12}" fill="${k===8?A:W}">${t}</text></g>`}).join('')}];
   document.querySelectorAll('.pn[data-art]').forEach(p=>{const s=p.querySelector('.pv svg'),f=art[+p.dataset.art];if(s&&f)s.innerHTML=f()});
   // size each pill to its text once the real font is in, so nothing spills out
   const fit=()=>document.querySelectorAll('.pv .pill').forEach(g=>{const r=g.querySelector('rect'),t=g.querySelector('text');let w=0;try{w=t.getBBox().width}catch(e){}if(!w)return;
@@ -653,7 +654,7 @@ function skyFrame(now){requestAnimationFrame(skyFrame);
     sg.fillStyle=st.b?`rgba(${BLUE},${a.toFixed(2)})`:`rgba(${WHITE},${a.toFixed(2)})`;sg.fillRect(st.x-r/2,y-r/2,r,r)}}
 if(sg)requestAnimationFrame(skyFrame);
 let tagStarted=false;
-function startTagline(){if(tagStarted)return;tagStarted=true;
+function startTagline(){if(tagStarted)return;tagStarted=true;applyHero();
   $('#hint').style.transition='opacity 1s ease .6s';$('#hint').style.opacity=1}
 if(FX){
   $('#hint').style.opacity=0;
@@ -670,7 +671,7 @@ function applyHero(){
   abIn.style.transform=s>=1?'':`translate3d(0,${((1-s)*34).toFixed(1)}px,0) scale(${(1.08-.08*s).toFixed(4)})`;
   const f=clamp(1-p*4);fade.forEach(e=>{e.style.opacity=tagStarted?f:0;e.style.transform=f<1?`translateX(-50%) translateY(${(-24*(1-f)).toFixed(1)}px)`:''});
   introSc.style.visibility=p>=.999?'hidden':'';
-  d.classList.toggle('hero-top',p<.97);d.classList.toggle('inhero',FILM&&p<.97);
+  d.classList.toggle('hero-top',p<.97&&FX&&!tagStarted); // nav shows on the first screen once the intro has playedd.classList.toggle('inhero',FILM&&p<.97);
   if(sky)sky.style.opacity=sstep(.7,1,p).toFixed(3);
   if(meDT){if(s>.55)meDT.reveal(performance.now()+150);else if(p<.3&&meDT.start!==Infinity){meDT.start=Infinity;meDT.busy=true}}
   if(!FX)nameEl.style.opacity=f;
@@ -851,7 +852,9 @@ addEventListener('resize',()=>{clearTimeout(window.__rz);window.__rz=setTimeout(
 </script>
 <script>
 /* access code + view counter: identical behaviour to before */
-document.getElementById('acc').addEventListener('input',e=>{const v=e.target.value.trim().toLowerCase();if([...v].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619)>>>0,2166136261)===994824158){try{sessionStorage.removeItem('br-x')}catch(_){}location.href='/ngsh/';return}if([...v].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619)>>>0,2166136261)===96429129){try{sessionStorage.removeItem('br-x')}catch(_){}location.href='/asianmath/';return}if(v==='horror'){location.href='/lastshift/';return}if(v==='recess'){location.href='/recess/';return}if(v==='jkml'){location.href='/jkml/';return}if(v==='car'){location.href='/car/';return}if(v==='cop'){location.href='/policedepartment/';return}if(v==='navy'){location.href='/seals/';return}if(v==='pk'){try{sessionStorage.removeItem('br-x')}catch(_){}location.href='/pklearns/';return}if(v==='jet'){location.href='/jet/';return}if(v==='val'){location.href='/val/';return}if(v==='cas'||v==='dam'){try{v==='dam'?sessionStorage.setItem('br-x','1'):sessionStorage.removeItem('br-x')}catch(_){}location.href='/homework/'}});
+// access codes are checked on Enter (not every keystroke), so typing 'carpet' no longer jumps to /car/
+function goCode(v){if([...v].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619)>>>0,2166136261)===994824158){try{sessionStorage.removeItem('br-x')}catch(_){}location.href='/ngsh/';return true}if([...v].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619)>>>0,2166136261)===96429129){try{sessionStorage.removeItem('br-x')}catch(_){}location.href='/asianmath/';return true}if(v==='horror'){location.href='/lastshift/';return true}if(v==='recess'){location.href='/recess/';return true}if(v==='jkml'){location.href='/jkml/';return true}if(v==='car'){location.href='/car/';return true}if(v==='cop'){location.href='/policedepartment/';return true}if(v==='navy'){location.href='/seals/';return true}if(v==='pk'){try{sessionStorage.removeItem('br-x')}catch(_){}location.href='/pklearns/';return true}if(v==='jet'){location.href='/jet/';return true}if(v==='val'){location.href='/val/';return true}if(v==='cas'||v==='dam'){try{v==='dam'?sessionStorage.setItem('br-x','1'):sessionStorage.removeItem('br-x')}catch(_){}location.href='/homework/';return true}if(v==='fps'){location.href='/fps/';return true}return false}
+(()=>{const a=document.getElementById('acc');a.setAttribute('enterkeyhint','go');a.addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();const v=a.value.trim().toLowerCase();if(!v||goCode(v))return;a.value='';a.classList.remove('bad');void a.offsetWidth;a.classList.add('bad');a.placeholder='wrong code';setTimeout(()=>{a.placeholder='access code';a.classList.remove('bad')},1600)})})();
 (()=>{const OFFSET=359;fetch('https://joshkopp.goatcounter.com/counter/TOTAL.json').then(r=>r.json()).then(d=>{const n=parseInt(String(d.count).replace(/\D/g,''),10)||0;document.getElementById('views').textContent=(n+OFFSET).toLocaleString();document.getElementById('viewsbox').hidden=false}).catch(()=>{})})();
 </script>
 </body>
