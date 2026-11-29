@@ -158,7 +158,9 @@ async function enterRoom(mode) {
     for (let tries = 0; tries < 4; tries++) {
       code = mode === 'create' ? newCode() : $('code').value.trim();
       if (mode === 'join' && code.length !== 6) { res = { ok: false, err: 'Room codes are 6 characters.' }; break; }
-      res = await net.join(code, { id: myId, name: S.name }, mode);
+      if (tries) $('playErr').textContent = 'Creating room… (that code was taken, trying another)';
+      res = await Promise.race([net.join(code, { id: myId, name: S.name }, mode), new Promise(r => setTimeout(() => r({ ok: false, err: 'slow' }), 16000))]);
+      if (res.err === 'slow') { Promise.resolve(net.leave()).catch(() => {}); res = { ok: false, err: 'The game server took too long to answer. Check your connection and try again.' }; break; }
       if (res.ok || res.err !== 'taken') break;
     }
     if (!res.ok) { $('playErr').textContent = res.err; return; }

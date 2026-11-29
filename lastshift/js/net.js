@@ -1,3 +1,5 @@
+// a Supabase call that never answers (dropped socket) must not leave the UI stuck on 'Joining…'
+const within = (p, ms, v) => Promise.race([Promise.resolve(p).catch(() => v), new Promise(r => setTimeout(() => r(v), ms))]);
 // THE LAST SHIFT — rooms over Supabase Realtime (presence = who's here, broadcast = game traffic).
 const API = 'https://nvfxdzxdlizznrknmunl.supabase.co', PK = 'sb_publishable_exrSq3la18u98vwYxoddFQ_YDQoYBnC';
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -36,7 +38,7 @@ export class Net {
       if (others.length >= MAX_PLAYERS) { await this.leave(); return { ok: false, err: 'Room is full (4 players).' }; }
     }
     this.meta = { id: me.id, name: me.name, color: me.color, ready: false, phase: 'lobby', joined: Date.now() };
-    await ch.track(this.meta);
+    await within(ch.track(this.meta), 4000);
     return { ok: true };
   }
   _read() {
@@ -65,7 +67,7 @@ export class Net {
   }
   async leave() {
     const ch = this.ch; this.ch = null; this.meta = null; this.list = [];
-    if (ch) { try { await ch.untrack(); } catch (e) {} try { await this.sb.removeChannel(ch); } catch (e) {} }
+    if (ch) { await within(ch.untrack(), 2500); await within(this.sb.removeChannel(ch), 2500); }
   }
 }
 

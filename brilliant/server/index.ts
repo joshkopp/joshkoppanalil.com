@@ -110,7 +110,7 @@ function clean(out: any, fallbackConvo: Turn[] | null) {
 }
 
 async function groq(key: string, models: string[], messages: any[]): Promise<string> {
-  let last = "";
+  let last = "", limited = 0, wait = 0;
   for (const model of models) {
     const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
@@ -126,10 +126,12 @@ async function groq(key: string, models: string[], messages: any[]): Promise<str
     }
     last = d?.error?.message || `groq ${r.status}`;
     console.error(`brilliant: ${model} -> ${r.status} ${last}`);
-    if (r.status === 429) throw Object.assign(new Error("busy"), { status: 429 });
+    // each Groq model has its own rate limit, so a 429 on one model just means: try the next one
+    if (r.status === 429) { limited++; wait = Math.max(wait, Math.ceil(parseFloat(r.headers.get("retry-after") || "0")) || 0); continue; }
     if (r.status === 401) throw Object.assign(new Error("bad key"), { status: 500 });
     // model gone / not vision / bad request for this model: try the next one
   }
+  if (limited) throw Object.assign(new Error("busy"), { status: 429, wait: wait || 20 });
   throw new Error(last || "no model worked");
 }
 
@@ -228,7 +230,11 @@ Deno.serve(async (req) => {
     return json({ ...out, via: "cf" });
   } catch (e) {
     const status = (e as any)?.status;
-    if (status === 429) return json({ error: "The AI is busy right now. Try again in a minute." }, 429);
+    if (status === 429) {
+      const wait = Math.min(120, (e as any)?.wait || 20);
+      return new Response(JSON.stringify({ error: `Too many tries in a row. Wait ${wait} seconds and try again.`, retryAfter: wait }),
+        { status: 429, headers: { ...cors, "content-type": "application/json", "retry-after": String(wait), "access-control-expose-headers": "retry-after" } });
+    }
     console.error("brilliant:", (e as Error).message);
     return json({ error: "Couldn't write replies this time. Try again." }, 502);
   }

@@ -540,13 +540,19 @@ async function call(body){
   catch(e){throw new Error("Couldn't reach the server. Check your connection.")}
   if(!r.ok){
     if(d.code){$('codeBox').hidden=false;$('code').focus()}
-    if(r.status===429){const ra=parseInt(r.headers.get('retry-after')||d.retryAfter||'',10);throw new Error(`Too many tries in a row. Wait ${ra>0&&ra<600?ra+' seconds':'a few seconds'} and try again.`)}
+    if(r.status===429){let ra=parseInt(r.headers.get('retry-after')||d.retryAfter||'',10);if(!(ra>0&&ra<600))ra=20;throw Object.assign(new Error(`Too many tries in a row. Wait ${ra} seconds and try again.`),{wait:ra})}
     throw new Error(d.error||'Something went wrong ('+r.status+').');
   }
   return d;
 }
+let coolUntil=0,coolT=0;
+function cooldown(sec){ // after a rate limit, the button counts down instead of firing more requests that will also fail
+  coolUntil=Date.now()+sec*1000;clearInterval(coolT);const g=$('go'),label=g.innerHTML;
+  const tick=()=>{const left=Math.ceil((coolUntil-Date.now())/1000);if(left<=0){clearInterval(coolT);g.disabled=false;g.innerHTML=label;$('tweaks').querySelectorAll('button').forEach(b=>b.disabled=false);return}g.disabled=true;g.textContent=`Wait ${left}s`;$('tweaks').querySelectorAll('button').forEach(b=>b.disabled=true)};
+  tick();coolT=setInterval(tick,250);
+}
 async function generate(tweak){
-  if(busy)return;
+  if(busy||Date.now()<coolUntil)return;
   hideErr();
   const typed=!$('typed').hidden?typedConvo():null;
   if(!convo&&!shot&&!typed)return showErr('Add a screenshot first, or type their message.');
@@ -568,7 +574,8 @@ async function generate(tweak){
     $('loading').hidden=true;
     if(lastReplies.length){$('result').hidden=false;$('result').classList.add('stale')}else $('empty').hidden=false;
     showErr(e.message+(lastReplies.length?' The faded replies below are from your last try.':''));
-  }finally{busy=false;$('go').disabled=false}
+    if(e.wait)cooldown(e.wait);
+  }finally{busy=false;if(Date.now()>=coolUntil)$('go').disabled=false}
 }
 async function ocr(){
   setLoad('reading the screenshot…');

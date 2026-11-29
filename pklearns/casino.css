@@ -874,3 +874,5 @@ html.trl-glitch body{animation:glitch .25s steps(2) infinite}
 
 /* keep the closed chat drawer from widening the page on phones */
 html{overflow-x:clip}
+/* phones: the lobby marquee already shows the name, so the header keeps just the ♠ and leaves room for Sign in */
+@media(max-width:440px){body:not(.ingame) .brand span{display:none}body.ingame .brand{display:none}.purse small{display:none}.top .wrap{gap:6px}}

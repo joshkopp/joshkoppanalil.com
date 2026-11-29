@@ -153,7 +153,9 @@ async function enterRoom(mode, code) {
     for (let i = 0; i < 4; i++) {
       const c = mode === 'create' ? newCode() : code;
       if (mode === 'join' && !/^\d{6}$/.test(c || '')) { res = { ok: false, err: 'Room codes are 6 digits.' }; break; }
-      res = await mesh.join(c, { id: myId, name: S.name }, mode); code = c;
+      if (i) $('playErr').textContent = 'Creating room… (that code was taken, trying another)';
+      res = await Promise.race([mesh.join(c, { id: myId, name: S.name }, mode), new Promise(r => setTimeout(() => r({ ok: false, err: 'slow' }), 16000))]); code = c;
+      if (res.err === 'slow') { mesh.leave().catch(() => {}); res = { ok: false, err: 'The game server took too long to answer. Check your connection and try again.' }; break; }
       if (res.ok || res.err !== 'taken') break;
     }
     if (!res.ok) { $('playErr').textContent = res.err; return; }

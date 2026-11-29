@@ -7,6 +7,9 @@ const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:1
 export const MAX_PLAYERS = 12;
 export const newCode = () => String(100000 + Math.floor(Math.random() * 900000));
 
+// a Supabase call that never answers (dropped socket) must not leave the UI stuck on 'Joining…'
+const within = (p, ms, v) => Promise.race([Promise.resolve(p).catch(() => v), new Promise(r => setTimeout(() => r(v), ms))]);
+
 class Emitter {
   constructor() { this.h = {}; }
   on(t, fn) { (this.h[t] = this.h[t] || []).push(fn); }
@@ -30,9 +33,9 @@ class SupaSignal {
     await Promise.race([synced, new Promise(r => setTimeout(r, 2500))]);
     return 'ok';
   }
-  track(meta) { return this.ch ? this.ch.track(meta).catch(() => {}) : null; }
+  track(meta) { return this.ch ? within(this.ch.track(meta), 4000) : null; }
   send(p) { if (this.ch) this.ch.send({ type: 'broadcast', event: 'm', payload: p }).catch(() => {}); }
-  async close() { const ch = this.ch; this.ch = null; if (ch) { try { await ch.untrack(); } catch (e) {} try { await this.sb.removeChannel(ch); } catch (e) {} } }
+  async close() { const ch = this.ch; this.ch = null; if (ch) { await within(ch.untrack(), 2500); await within(this.sb.removeChannel(ch), 2500); } }
 }
 // BroadcastChannel stand-in for testing several tabs locally (?local)
 class LocalSignal {
