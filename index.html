@@ -124,6 +124,8 @@ button,input{font:inherit;color:inherit}
 /* ---------- scenes (default: a plain stacked page) ---------- */
 #film{position:relative;z-index:2}
 .sc{position:relative;min-height:100svh;padding:clamp(100px,14vh,150px) var(--gut);overflow:hidden}
+/* let each section's glow spill softly into its neighbours instead of being cut off in a hard line at the section edge */
+@supports (overflow:clip){.sc{overflow-x:clip;overflow-y:visible}}
 .glow{position:absolute;border-radius:50%;pointer-events:none;background:radial-gradient(closest-side,rgba(58,109,255,.22),rgba(58,109,255,0))}
 
 /* 01 intro */
@@ -225,6 +227,14 @@ button.ct-v{border:0;padding:0 0 4px;cursor:pointer;text-align:left;background-c
 .ft nav{display:flex;gap:22px}.ft nav a{display:inline-flex;align-items:center;min-height:44px}
 .acc{width:150px;min-height:36px;padding:2px 0;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);font:400 12px var(--mono);letter-spacing:.14em;text-align:center}
 .acc::placeholder{color:var(--dim);text-transform:uppercase}.acc.bad{border-color:#ff5d6c;animation:accsh .35s}.acc.bad::placeholder{color:#ff8a95}@keyframes accsh{25%,75%{transform:translateX(-5px)}50%{transform:translateX(5px)}}.acc:focus{outline:none;border-color:var(--acc)}
+
+/* section dividers: a thin blue seam with a glowing node between sections, so one section eases into the next */
+.sdiv{position:relative;z-index:4;height:0;margin:0 var(--gut);pointer-events:none}
+.sdiv::before{content:"";position:absolute;left:0;right:0;top:-90px;height:180px;background:radial-gradient(60% 50% at 50% 50%,rgba(58,109,255,.07),transparent 70%)}
+.sdiv i{position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,transparent,var(--line) 18%,rgba(58,109,255,.75) 50%,var(--line) 82%,transparent);transform:scaleX(.08);opacity:.25;transition:transform 1.4s cubic-bezier(.2,.7,.1,1),opacity 1.4s ease}
+.sdiv b{position:absolute;left:50%;top:0;width:7px;height:7px;margin:-3px 0 0 -3.5px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 4px rgba(58,109,255,.14),0 0 18px 2px rgba(58,109,255,.55);transform:scale(.4);opacity:0;transition:transform .9s .45s cubic-bezier(.3,1.6,.5,1),opacity .6s .45s}
+.sdiv.in i{transform:none;opacity:1}.sdiv.in b{transform:none;opacity:1}
+@media (prefers-reduced-motion:reduce){.sdiv i,.sdiv b{transition:none;transform:none;opacity:1}}
 
 /* hero: the one scroll animation. The page zooms through the O in the name and lands on About */
 .hero{position:relative}
@@ -368,6 +378,7 @@ button.ct-v{border:0;padding:0 0 4px;cursor:pointer;text-align:left;background-c
   </div></div>
 
   <!-- 03 -->
+  <div class="sdiv" aria-hidden="true"><i></i><b></b></div>
   <section class="sc s-stats" id="stats" aria-labelledby="stats-h">
     <div class="st-in">
       <h2 class="sr" id="stats-h">By the numbers</h2>
@@ -386,29 +397,31 @@ button.ct-v{border:0;padding:0 0 4px;cursor:pointer;text-align:left;background-c
   </section>
 
   <!-- 04 -->
+  <div class="sdiv" aria-hidden="true"><i></i><b></b></div>
   <section class="sc s-work" id="work" aria-labelledby="work-h">
     <div class="w-head"><h2 id="work-h" class="dotty">Projects</h2><p>Three I’m proudest of, and a way into the other twenty.</p></div>
     <div class="track" id="track">
       <article class="pn" id="p-monyx" data-art="0">
-        <div class="pn-tx"><p class="mono">Payments · building now</p><h3><a class="dotty" href="https://monyx.pro/" target="_blank" rel="noopener" data-cursor="open">Monyx</a></h3><p class="one">A dollar wallet on Solana you pay by talking to it. Every payment is read back in plain English and risk-checked before it sends.</p><p class="st">Solana · Voice · Supabase</p><div class="acts"><span class="mag"><a class="btn" href="https://monyx.pro/" target="_blank" rel="noopener" data-cursor="open">Open Monyx <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a></span></div></div>
+        <div class="pn-tx"><h3><a class="dotty" href="https://monyx.pro/" target="_blank" rel="noopener" data-cursor="open">Monyx</a></h3><p class="one">A dollar wallet on Solana you pay by talking to it. Every payment is read back in plain English and risk-checked before it sends.</p><p class="st">Solana · Voice · Supabase</p><div class="acts"><span class="mag"><a class="btn" href="https://monyx.pro/" target="_blank" rel="noopener" data-cursor="open">Open Monyx <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a></span></div></div>
         <figure class="pv" aria-hidden="true"><span class="mono tagp">voice → payment</span><svg viewBox="0 0 480 360"></svg></figure>
       </article>
       <article class="pn" id="p-frc" data-art="1">
-        <div class="pn-tx"><p class="mono">Machine learning</p><h3><a class="dotty" href="https://frc-predictor-c8bkzggpngxjfjmcdfntmr.streamlit.app/" target="_blank" rel="noopener" data-cursor="open">FRC Predictor</a></h3><p class="one">Pick six robotics teams and it calls the winner before the match is played.</p><p class="st"><b>77.3%</b> accurate on unseen matches · trained on <b>18,000+</b></p><div class="acts"><span class="mag"><a class="btn" href="https://frc-predictor-c8bkzggpngxjfjmcdfntmr.streamlit.app/" target="_blank" rel="noopener" data-cursor="open">Run a prediction <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a></span><span class="mono" style="display:block;width:100%;margin-top:10px;font-size:11px;color:var(--dim)">If nobody has used it lately, it takes about 30 s to wake up.</span></div></div>
+        <div class="pn-tx"><h3><a class="dotty" href="https://frc-predictor-c8bkzggpngxjfjmcdfntmr.streamlit.app/" target="_blank" rel="noopener" data-cursor="open">FRC Predictor</a></h3><p class="one">Pick six robotics teams and it calls the winner before the match is played.</p><p class="st"><b>77.3%</b> accurate on unseen matches · trained on <b>18,000+</b></p><div class="acts"><span class="mag"><a class="btn" href="https://frc-predictor-c8bkzggpngxjfjmcdfntmr.streamlit.app/" target="_blank" rel="noopener" data-cursor="open">Run a prediction <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a></span><span class="mono" style="display:block;width:100%;margin-top:10px;font-size:11px;color:var(--dim)">If nobody has used it lately, it takes about 30 s to wake up.</span></div></div>
         <figure class="pv" aria-hidden="true"><span class="mono tagp">red vs blue</span><svg viewBox="0 0 480 360"></svg></figure>
       </article>
       <article class="pn" id="p-chem" data-art="3">
-        <div class="pn-tx"><p class="mono">Chemistry</p><h3><a class="dotty" href="/lds/" data-cursor="open">Chemistry Lab</a></h3><p class="one">Type any of 510 compounds and watch its Lewis structure build step by step, then spin it in 3D.</p><p class="st">Lewis structures · VSEPR · element explorer · quiz</p><div class="acts"><span class="mag"><a class="btn" href="/lds/" data-cursor="open">Open the lab <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a></span></div></div>
+        <div class="pn-tx"><h3><a class="dotty" href="/lds/" data-cursor="open">Chemistry Lab</a></h3><p class="one">Type any of 510 compounds and watch its Lewis structure build step by step, then spin it in 3D.</p><p class="st">Lewis structures · VSEPR · element explorer · quiz</p><div class="acts"><span class="mag"><a class="btn" href="/lds/" data-cursor="open">Open the lab <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a></span></div></div>
         <figure class="pv" aria-hidden="true"><span class="mono tagp">CH₄ · tetrahedral</span><svg viewBox="0 0 480 360"></svg></figure>
       </article>
           <article class="pn pn-more" id="p-more" data-art="9">
-        <div class="pn-tx"><p class="mono">More projects</p><h3><a class="dotty" href="/allproj/index.html" data-cursor="view">Everything else</a></h3><p class="one">Neural nets, algorithms, security tools, study apps and experiments. They all live on one page.</p><div class="acts"><span class="mag"><a class="btn" href="/allproj/index.html" data-cursor="view">See all projects <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a></span></div></div>
+        <div class="pn-tx"><h3><a class="dotty" href="/allproj/index.html" data-cursor="view">Everything else</a></h3><p class="one">Neural nets, algorithms, security tools, study apps and experiments. They all live on one page.</p><div class="acts"><span class="mag"><a class="btn" href="/allproj/index.html" data-cursor="view">See all projects <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a></span></div></div>
         <figure class="pv" aria-hidden="true"><span class="mono tagp">20+ projects</span><svg viewBox="0 0 480 360"></svg></figure>
       </article>
 </div>
   </section>
 
   <!-- 05 -->
+  <div class="sdiv" aria-hidden="true"><i></i><b></b></div>
   <section class="sc s-skills" id="skills" aria-labelledby="sk-h">
     <div class="glow" style="width:80vmax;height:80vmax;left:-30vmax;top:-30vmax;opacity:.7"></div>
     <div class="sk-in">
@@ -435,6 +448,7 @@ button.ct-v{border:0;padding:0 0 4px;cursor:pointer;text-align:left;background-c
   </section>
 
   <!-- 06 -->
+  <div class="sdiv" aria-hidden="true"><i></i><b></b></div>
   <section class="sc s-contact" id="contact" aria-labelledby="ct-h">
     <div class="glow" style="width:90vmax;height:90vmax;left:50%;top:50%;margin:-45vmax 0 0 -45vmax;opacity:.8"></div>
     <div class="ct-in">
@@ -857,5 +871,7 @@ function goCode(v){if([...v].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619)
 (()=>{const a=document.getElementById('acc');a.setAttribute('enterkeyhint','go');a.addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();const v=a.value.trim().toLowerCase();if(!v||goCode(v))return;a.value='';a.classList.remove('bad');void a.offsetWidth;a.classList.add('bad');a.placeholder='wrong code';setTimeout(()=>{a.placeholder='access code';a.classList.remove('bad')},1600)})})();
 (()=>{const OFFSET=359;fetch('https://joshkopp.goatcounter.com/counter/TOTAL.json').then(r=>r.json()).then(d=>{const n=parseInt(String(d.count).replace(/\D/g,''),10)||0;document.getElementById('views').textContent=(n+OFFSET).toLocaleString();document.getElementById('viewsbox').hidden=false}).catch(()=>{})})();
 </script>
+
+<script>(()=>{const ds=document.querySelectorAll('.sdiv');if(!('IntersectionObserver' in window)){ds.forEach(d=>d.classList.add('in'));return}const o=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');o.unobserve(e.target)}}),{rootMargin:'0px 0px -18% 0px'});ds.forEach(d=>o.observe(d))})();</script>
 </body>
 </html>
