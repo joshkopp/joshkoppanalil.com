@@ -257,7 +257,7 @@ function go(){
       L=[`L=\\int_{${T(a)}}^{${T(b)}}\\sqrt{1+\\left(${d.toTeX()}\\right)^2}\\,dx\\approx ${fmt(simp(g,va,vb))}`];note='Numeric value (Simpson’s rule).';xr=[va,vb];
     }
     show(L,note);draw(f,H,sh,xr);
-  }catch(e){show([],'Couldn’t solve that. Check the function (and limits) for typos or undefined points.',1);console.error(e)}
+  }catch(e){show([],'Couldn’t solve that. Check the function (and limits) for typos or undefined points.',1);console.debug('calc: could not solve',e)}
 }
 $('t-diff').onclick=()=>setTool('diff',true);$('t-int').onclick=()=>setTool('int',true);
 $('f').addEventListener('submit',e=>{e.preventDefault();go()});

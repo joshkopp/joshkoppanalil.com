@@ -547,7 +547,9 @@ $('ownGo').addEventListener('click',()=>{
   const nums=($('own').value.match(/-?\d+(\.\d+)?/g)||[]).map(Number);
   if(nums.length<2){$('note').textContent='Type at least two numbers, separated by commas or spaces.';return}
   if(nums.some(x=>x<1||x>999||!Number.isInteger(x))){$('note').textContent='Use whole numbers from 1 to 999. Some of these sorts count values, so they need positive whole numbers.';return}
-  custom=nums.slice(0,400);setLabels();newData();if(nums.length>400)$('note').textContent='Only the first 400 numbers were used.';
+  const junk=$('own').value.split(/[\s,;]+/).filter(t=>t&&!/^-?\d+(\.\d+)?$/.test(t));
+  custom=nums.slice(0,400);$('size').value=Math.max(8,Math.min(400,custom.length));setLabels();newData();
+  const notes=[];if(junk.length)notes.push(`Skipped ${junk.length===1?'something that isn’t a number':junk.length+' things that aren’t numbers'}: ${junk.slice(0,3).join(' ')}${junk.length>3?' …':''}.`);if(nums.length>400)notes.push('Only the first 400 numbers were used.');if(notes.length)$('note').textContent=notes.join(' ');
 });
 $('own').addEventListener('keydown',e=>{if(e.key==='Enter')$('ownGo').click()});
 $('algoSel').innerHTML=CATS.map(c=>`<optgroup label="${c}">${ALGOS.filter(x=>x.cat===c).map(x=>`<option value="${x.id}">${x.name}</option>`).join('')}</optgroup>`).join('');

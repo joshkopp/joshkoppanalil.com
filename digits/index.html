@@ -231,7 +231,7 @@ footer{width:min(1080px,calc(100% - 32px));margin:34px auto 30px;display:flex;ju
 <main class="wrap" id="top">
   <section class="head">
     <div>
-      <h1>Write one digit in the box.</h1>
+      <h1 id="headline">Write one digit in the box.</h1>
       <p class="lead">A small convolutional network, trained on 60,000 handwritten digits, reads it while you write. You can see what each layer picked up. Nothing leaves this page.</p>
     </div>
     <div class="fields" aria-label="Model facts">
@@ -374,6 +374,7 @@ function preprocess(cv,g){
   if(!sm)return null;
   const dx=Math.round(14-sx/sm),dy=Math.round(14-sy/sm),o=new Float32Array(784);
   for(let y=0;y<28;y++)for(let x=0;x<28;x++){const X=x-dx,Y=y-dy;if(X>=0&&X<28&&Y>=0&&Y<28)o[y*28+x]=img[Y*28+X]}
+  o.tiny=Math.max(w,h)<S*.16; // a dot or speck: scaling it up to 20px would turn it into a confident 0
   return o;
 }
 
@@ -498,12 +499,14 @@ function verdictOne(){
   const p=one,G=$('guess');
   if(!p.r){
     G.textContent='?';G.className='idle';lastGuess=-1;
-    $('say').textContent='Nothing written yet.';$('say2').textContent='Write big and centered. It reads as you go.';
+    if(p.tiny){$('say').textContent='Too small to read.';$('say2').textContent='Write the digit bigger so it fills most of the box.'}
+    else{$('say').textContent='Nothing written yet.';$('say2').textContent='Write big and centered. It reads as you go.'}
     $('fb').hidden=true;$('fix').hidden=true;return;
   }
   const P=p.r.p,[best,second]=top2(P),conf=P[best];
   if(best!==lastGuess){G.textContent=best;G.className='';void G.offsetWidth;G.className='pop';lastGuess=best}
-  $('say').textContent=conf>.9?`That's a ${best}.`:conf>.6?`Probably a ${best}.`:`A ${best}, or maybe a ${second}?`;
+  const an=d=>d===8?'an':'a';
+  $('say').textContent=conf>.9?`That's ${an(best)} ${best}.`:conf>.6?`Probably ${an(best)} ${best}.`:`${best===8?'An':'A'} ${best}, or maybe ${an(second)} ${second}?`;
   let s=`${(conf*100).toFixed(1)}% sure`+(conf<=.9?`, next best is ${second} at ${Math.round(P[second]*100)}%`:'')+'.';
   if(p.label!=null)s+=` This MNIST test image is labeled ${p.label}.`;
   $('say2').textContent=s;
@@ -537,7 +540,7 @@ function loop(){
     if(p.drawing&&now-p.t<90)continue; // live reads while writing, throttled
     p.t=now;p.dirty=false;
     const img=p.read(),t0=performance.now();
-    p.img=img;p.r=img?forward(img):null;
+    p.img=img;p.r=img&&!img.tiny?forward(img):null;p.tiny=!!(img&&img.tiny);
     if(img)showMs(performance.now()-t0);
     if(p===active){paintNet(p,!p.drawing);paintBars(p)}
     if(mode==='one'){
@@ -556,6 +559,7 @@ function setMode(m){
   $('sample').textContent=z?'Fill with real MNIST digits':'Use a real MNIST digit';
   $('clear').textContent=z?'Clear all':'Clear';
   $('wh').textContent=z?'Write a ZIP code':'Write here';
+  $('headline').textContent=z?'Write a ZIP code, one digit per box.':'Write one digit in the box.';
   active=null;setActive(z?(zips.find(p=>!p.r)||zips[0]):one);
   if(z){verdictZip()}else{verdictOne();$('fb').hidden=!(one.r&&one.label==null)}
 }

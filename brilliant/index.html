@@ -209,6 +209,7 @@ footer a{color:var(--ink);text-decoration:underline wavy var(--pink);text-underl
   .go{font-size:26px}
 }
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+#result.stale{opacity:.4;filter:saturate(.4);transition:opacity .3s}
 </style>
 </head>
 <body>
@@ -392,7 +393,8 @@ fetch(API).then(r=>r.json()).then(d=>{vision=!!d.vision;if(!vision)$('codeBox').
 
 /* ---------- screenshot input ---------- */
 function loadImage(file){
-  if(!file||!file.type.startsWith('image/'))return toast("That's not an image");
+  if(!file)return;
+  if(!file.type.startsWith('image/')){toast("That's not an image");return showErr("That file isn't an image. Use a PNG or JPG screenshot.")}
   const url=URL.createObjectURL(file),img=new Image();
   img.onload=()=>{
     // keep a sharp copy for in-browser reading and a light one to send
@@ -403,7 +405,7 @@ function loadImage(file){
     $('typed').hidden=true;$('typeBtn').textContent='No screenshot? Type it';
     hideErr();
   };
-  img.onerror=()=>toast("Couldn't open that image");
+  img.onerror=()=>{URL.revokeObjectURL(url);toast("Couldn't open that image");showErr("That file isn't a picture we can open. Use a PNG or JPG screenshot.")};
   img.src=url;
 }
 function downscale(img,maxW,maxH,q){
@@ -537,6 +539,7 @@ async function call(body){
   catch(e){throw new Error("Couldn't reach the server. Check your connection.")}
   if(!r.ok){
     if(d.code){$('codeBox').hidden=false;$('code').focus()}
+    if(r.status===429){const ra=parseInt(r.headers.get('retry-after')||d.retryAfter||'',10);throw new Error(`Too many tries in a row. Wait ${ra>0&&ra<600?ra+' seconds':'a few seconds'} and try again.`)}
     throw new Error(d.error||'Something went wrong ('+r.status+').');
   }
   return d;
@@ -562,8 +565,8 @@ async function generate(tweak){
     show(d);
   }catch(e){
     $('loading').hidden=true;
-    if(lastReplies.length)$('result').hidden=false;else $('empty').hidden=false;
-    showErr(e.message);
+    if(lastReplies.length){$('result').hidden=false;$('result').classList.add('stale')}else $('empty').hidden=false;
+    showErr(e.message+(lastReplies.length?' The faded replies below are from your last try.':''));
   }finally{busy=false;$('go').disabled=false}
 }
 async function ocr(){
@@ -587,7 +590,7 @@ const ICON={
 };
 const canShare=!!navigator.share,isMobile=/iphone|ipad|ipod|android/i.test(navigator.userAgent);
 function show(d){
-  $('loading').hidden=true;$('result').hidden=false;
+  $('loading').hidden=true;$('result').hidden=false;$('result').classList.remove('stale');
   $('readTxt').textContent=d.read?d.read.replace(/^they'?re\s+/i,''):'asking for a reply';
   const box=$('replies');box.innerHTML='';
   lastReplies=[...d.replies.map(r=>r.text),...lastReplies].slice(0,8);

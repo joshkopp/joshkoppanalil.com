@@ -73,7 +73,7 @@ h1{font:700 clamp(40px,6vw,84px)/.95 var(--cond);letter-spacing:-.02em}
 .btn.sm:hover{border-color:var(--ink);box-shadow:none;transform:none}
 .btn.sm.on{background:var(--ink);border-color:var(--ink);color:#fff}
 .find .btn{min-height:54px}
-#msg{min-height:22px;margin-top:8px;font-size:14px;color:var(--neg)}
+#msg{min-height:22px;margin-top:8px;font-size:14px;color:var(--neg);overflow-wrap:anywhere}
 #msg.ok{color:var(--ok)}
 .field.shake{animation:shake .4s}
 @keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
@@ -1071,12 +1071,14 @@ function show(c,opt={}){
   if(opt.scroll)$('bench').scrollIntoView({behavior:RM?'auto':'smooth',block:'start'});
 }
 function run(raw,opt={}){
+  if(!String(raw==null?'':raw).trim()){$('msg').className='';$('msg').textContent='Type a formula or a name first, like H2O or ammonia.';return}
   const c=resolve(raw);
+  if(c&&!opt.quiet&&!opt.hist){const h='#'+encodeURIComponent(c.f.replace(/ /g,''));if(location.hash!==h)try{history.pushState(null,'',h)}catch(_){}} // each new molecule gets a Back entry
   if(!c){
     const k=norm(raw),z=ESYM.findIndex(s=>s.toLowerCase()===k)+1||ENAME.findIndex(n=>n.toLowerCase()===k)+1;
     if(z){selectEl(z);$('msg').className='ok';$('msg').textContent=`${ENAME[z-1]} is an element, so it's open in the element table below.`;if(!opt.quiet)$('elements').scrollIntoView({behavior:'smooth'});return}
     const f=$('fieldq');f.classList.remove('shake');void f.offsetWidth;f.classList.add('shake');
-    $('msg').className='';$('msg').textContent=`Couldn't draw "${String(raw).trim()}". Try a formula like CH4, an ion like BF4- or SO4 2-, or a name like ammonia.`;
+    $('msg').className='';$('msg').textContent=`Couldn't draw "${(t=>t.length>40?t.slice(0,40)+'…':t)(String(raw).trim())}". Try a formula like CH4, an ion like BF4- or SO4 2-, or a name like ammonia.`;
     return;
   }
   $('msg').textContent='';show(c,opt);
@@ -1467,7 +1469,8 @@ $('qshow').addEventListener('click',()=>{if(!qCur)return;$('q').value=qCur.e.c.f
 $('count').innerHTML=`<b>${LIB.length}</b> compounds · <b>118</b> elements · <b>${SHAPES.length}</b> shapes`;
 drawTabs();drawChips();drawPT();selectEl(8);qNew();
 const h0=decodeURIComponent(location.hash.slice(1));
-if(h0&&!['library','elements','practice','notation','top','bench'].includes(h0)){$('q').value=h0;run(h0,{quiet:true})}else run('H2O');
+if(h0&&!['library','elements','practice','notation','top','bench'].includes(h0)){$('q').value=h0;run(h0,{quiet:true})}else run('H2O',{hist:true});
+addEventListener('popstate',()=>{const h=decodeURIComponent(location.hash.slice(1));if(!h){$('q').value='';run('H2O',{hist:true});return}if(['library','elements','practice','notation','top','bench'].includes(h))return;$('q').value=h;run(h,{quiet:true,hist:true})});
 
 </script>
 </body>
