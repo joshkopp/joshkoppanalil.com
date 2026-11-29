@@ -111,6 +111,8 @@ body.touch.playing .top{padding-right:18px}
 .mpanel,.card{border-radius:10px!important;background:linear-gradient(180deg,rgba(10,18,40,.92),rgba(6,10,22,.88))!important;border:1px solid rgba(80,120,255,.25)!important;position:relative;overflow:hidden}
 .mpanel:before,.card:before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,#ff2b3a 0 50%,#2f6bff 50%);animation:lbar .8s steps(2) infinite}@keyframes lbar{50%{filter:hue-rotate(180deg)}}
 .mpanel h1,#bigT,.hero h2,#ovT,#score,#spd{text-transform:uppercase;letter-spacing:.01em!important}.mpanel h1 span{background:none!important;color:#fff!important;-webkit-text-fill-color:#fff}.mpanel h1{color:var(--acc)}
+.mpanel{position:absolute!important;overflow-x:hidden!important;overflow-y:auto!important} /* keep the menu inside the screen and scrollable (the theme rule above made it relative) */
+.tkeys{display:none}body.touch .keys:not(.tkeys){display:none}body.touch .tkeys{display:block}
 .mcard,.chip,.go,.btn,.ib,.tool,.br,.objc,#radio div{border-radius:6px!important}.go{letter-spacing:.14em!important}.br,.objc{background:rgba(8,14,32,.78)!important;border-color:rgba(80,120,255,.25)!important}
 .brand i{border-radius:50%;background:radial-gradient(circle at 30% 30%,#ffe08a,#c99a1c)!important}#radio div{border-left-color:#2f6bff!important;font-family:"Roboto Mono"!important;font-size:11.5px!important}
 </style>
@@ -137,6 +139,7 @@ body.touch.playing .top{padding-right:18px}
     <div class="lbl">Camera</div><div class="chips" id="mCam"></div>
     <div class="lbl">Graphics</div><div class="chips" id="mQual"></div>
     <button class="go" id="go">HIT THE STREETS</button>
+    <div class="keys tkeys">On a phone or tablet, use the on-screen buttons: steer on the left, gas and brake on the right, and tap the ability buttons for nitro, EMP and roadblocks.</div>
     <div class="keys"><b>W</b><b>S</b> gas / brake · <b>A</b><b>D</b> steer · <b>Space</b> handbrake<br><b>Shift</b> nitro · <b>E</b> EMP · <b>Q</b> roadblock · <b>H</b> siren tone<br><b>C</b> camera · <b>R</b> reset · <b>Esc</b> pause · gamepad works too</div>
   </div>
   <div class="hero"><div>NIGHT SHIFT</div><h2>Code 3</h2></div>

@@ -39,7 +39,8 @@ h2 b{color:var(--red);font-weight:400}
 .btn.ghost{border:1px solid var(--line);text-align:center;padding:10px;border-radius:2px}
 .btn.ghost:hover:not(:disabled){border-color:var(--red);padding-left:10px}
 .row{display:flex;gap:10px;align-items:center}
-.row>*{flex:1}
+.row>*{flex:1;min-width:0}
+.homeLink{display:inline-block;margin-top:14px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:inherit;opacity:.55;text-decoration:none}.homeLink:hover{opacity:1}
 .err{color:#ff5c66;font-size:15px;letter-spacing:.05em;min-height:20px}
 .label{font-size:12px;letter-spacing:.25em;text-transform:uppercase;color:var(--dim)}
 #code{font-family:'Share Tech Mono',monospace;font-size:22px;letter-spacing:.4em;text-transform:uppercase;text-align:center}
@@ -165,6 +166,7 @@ canvas{touch-action:none}html,body{overscroll-behavior:none;-webkit-user-select:
   <button class="btn" id="bPlay">Play</button>
   <button class="btn" id="bSettings">Settings</button>
   <button class="btn" id="bCredits">Credits</button>
+  <a class="homeLink" href="/">← joshkoppanalil.com</a>
 </div></section>
 
 <!-- PLAY: CREATE / JOIN -->

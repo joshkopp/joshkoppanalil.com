@@ -70,7 +70,7 @@
   function status(s) { live = s === 'live'; q('#chdot').className = 'chdot ' + s; q('#chst').textContent = s === 'live' ? 'Live' : s === 'poll' ? 'Online' : 'Connecting…'; }
   function realtime() {
     const sb = window.supabase; if (!sb || !sb.createClient) { status('poll'); return; }
-    const c = window.ChatSB = sb.createClient(API, PK, { auth: { persistSession: false, autoRefreshToken: false } });
+    const c = window.ChatSB = window.ChatSB || sb.createClient(API, PK, { auth: { persistSession: false, autoRefreshToken: false }, realtime: { params: { eventsPerSecond: 20 } } }); // one shared client: two cause the 'Multiple GoTrueClient' warning
     c.channel('backroom-chat').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, p => add(p.new, true))
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, p => p.old && drop(p.old.id))
       .subscribe(st => { if (st === 'SUBSCRIBED') { status('live'); load(lastId); } else if (st !== 'JOINING') status('poll'); });

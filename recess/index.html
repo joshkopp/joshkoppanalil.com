@@ -36,7 +36,8 @@ h2{font-size:28px;font-weight:800}
 .btn.on{background:rgba(93,255,143,.18);border-color:#5dff8f}
 .btn.off{color:#ff8a96;border-color:rgba(255,59,79,.4)}
 .btn.sm{padding:8px 12px;font-size:13px;border-radius:10px}
-.row{display:flex;gap:10px;align-items:center}.row>*{flex:1}
+.row{display:flex;gap:10px;align-items:stretch}.row>*{flex:1;min-width:0}
+.homeLink{align-self:flex-start;font-size:13px;font-weight:700;color:inherit;opacity:.6;text-decoration:none}.homeLink:hover{opacity:1}
 .err{min-height:20px;color:#ff8a96;font-size:14px}
 .label{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);font-weight:600}
 #code{font-family:'JetBrains Mono',monospace;font-size:26px;letter-spacing:.4em;text-align:center}
@@ -149,6 +150,7 @@ body:has(#hud:not(.hidden)) .foot{display:none}
 
 <!-- MENU -->
 <section class="screen hidden" id="menu"><div class="card">
+  <a class="homeLink" href="/">← joshkoppanalil.com</a>
   <div class="logo">RECESS</div>
   <div class="sub">Hide &amp; seek in an abandoned school. Tag in a giant fun center. Up to 12 friends, with proximity voice chat.</div>
   <label class="label" for="name" style="margin-top:6px">Your name</label>

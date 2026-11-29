@@ -8,7 +8,7 @@ export function createNet({ onJoin, onLeave, onMeta, onPos, onFx, onStatus }) {
 
   function connect() {
     if (!window.supabase || !window.supabase.createClient) { onStatus && onStatus('offline'); return setTimeout(connect, 2500); }
-    sb = sb || window.supabase.createClient(API, PK, { auth: { persistSession: false, autoRefreshToken: false }, realtime: { params: { eventsPerSecond: 20 } } });
+    sb = sb || window.ChatSB || (window.ChatSB = window.supabase.createClient(API, PK, { auth: { persistSession: false, autoRefreshToken: false }, realtime: { params: { eventsPerSecond: 20 } } }));
     ch = sb.channel(room, { config: { broadcast: { self: false, ack: false }, presence: { key: id } } });
     ch.on('broadcast', { event: 'p' }, ({ payload: p }) => { if (p && p.i !== id) onPos(p); });
     ch.on('broadcast', { event: 'fx' }, ({ payload: p }) => { if (p && p.i !== id) onFx(p); });

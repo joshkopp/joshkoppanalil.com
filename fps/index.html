@@ -1781,5 +1781,15 @@ buildLevel(1);
 showOnly('menu');
 loop();
 </script>
+<!-- phones/tablets: this game needs a keyboard and mouse, so say so instead of showing controls that can't be used -->
+<div id="dtOnly" style="position:fixed;inset:0;z-index:99999;display:none;place-items:center;padding:24px;background:rgba(6,8,12,.94);color:#f3f4f6;font:400 16px/1.5 system-ui,-apple-system,sans-serif;text-align:center">
+  <div style="max-width:340px;display:grid;gap:14px;justify-items:center">
+    <b style="font-size:22px;letter-spacing:.02em">JK Breach needs a keyboard and mouse</b>
+    <span style="color:#9aa0aa">There are no touch controls yet, so it can't be played on a phone or tablet. Open this page on a computer.</span>
+    <a href="/" style="display:inline-block;padding:12px 22px;border-radius:999px;background:#3a6dff;color:#fff;text-decoration:none;font-weight:600">Back to the site</a>
+    <button type="button" id="dtAnyway" style="background:none;border:0;color:#9aa0aa;text-decoration:underline;font:inherit;cursor:pointer">Try anyway</button>
+  </div>
+</div>
+<script>(function(){try{if(matchMedia('(hover:none) and (pointer:coarse)').matches&&!matchMedia('(any-pointer:fine)').matches){var o=document.getElementById("dtOnly");o.style.display="grid";document.getElementById('dtAnyway').onclick=function(){o.remove()}}}catch(e){}})();</script>
 </body>
 </html>
