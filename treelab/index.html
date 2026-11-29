@@ -1,0 +1,973 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#08080a">
+<title>Tree Lab: Random Forest &amp; XGBoost, Visually · Josh Koppanalil</title>
+<meta name="description" content="An interactive lab that explains decision trees, random forests and XGBoost by letting you play with them. Split data, grow a forest, boost trees, prune with gamma, and race the two models.">
+<link rel="canonical" href="https://joshkoppanalil.com/treelab/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tree Lab: Random Forest & XGBoost, Visually">
+<meta property="og:description" content="Split data, grow a forest, boost trees and race the two models. Machine learning you can play with.">
+<meta property="og:url" content="https://joshkoppanalil.com/treelab/">
+<meta property="og:image" content="https://joshkoppanalil.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<script data-goatcounter="https://joshkopp.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=panchang@500,600,700&f[]=supreme@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wdth,wght@75..112.5,300..500&display=swap" rel="stylesheet">
+<script>document.documentElement.classList.add('js')</script>
+<style>
+:root{
+  --bg:#08080a;--ink:#f3f4f6;--mute:#8b8f98;--dim:#4a4d55;--line:rgba(255,255,255,.1);--panel:#0d0e12;
+  --acc:#3a6dff;--acc-2:#8fb0ff;--coral:#ff6b4a;--good:#4be3a0;--sun:#ffc857;
+  --disp:"Panchang","Unbounded",system-ui,sans-serif;--body:"Supreme","Space Grotesk",system-ui,sans-serif;--mono:"Martian Mono",ui-monospace,monospace;
+  --gut:clamp(18px,4.4vw,72px);--ease:cubic-bezier(.16,1,.3,1);--spring:cubic-bezier(.34,1.56,.64,1);
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:var(--bg);color:var(--ink);-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:80px}
+body{margin:0;font:400 16px/1.6 var(--body);-webkit-font-smoothing:antialiased;overflow-x:clip}
+a{color:inherit;text-decoration:none}
+h1,h2,h3,p{margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+svg{display:block;max-width:100%}
+::selection{background:var(--acc);color:#fff}
+:focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:6px}
+.mono{font:400 10.5px/1.5 var(--mono);font-stretch:87.5%;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+.b{color:var(--acc-2)}.c{color:var(--coral)}.g{color:var(--good)}.y{color:var(--sun)}
+.grain{position:fixed;inset:-50%;z-index:90;pointer-events:none;opacity:.05;background-size:180px;animation:grain .8s steps(5) infinite}
+@keyframes grain{20%{transform:translate3d(-3%,2%,0)}40%{transform:translate3d(2%,-4%,0)}60%{transform:translate3d(-5%,-1%,0)}80%{transform:translate3d(4%,3%,0)}}
+#fx{position:fixed;inset:0;width:100vw;height:100vh;z-index:120;pointer-events:none}
+
+/* ---------- HUD ---------- */
+.hud{position:sticky;top:0;z-index:80;display:flex;align-items:center;gap:clamp(10px,2vw,22px);height:64px;padding:0 var(--gut);background:rgba(8,8,10,.84);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.brand{display:inline-flex;align-items:center;gap:12px;font:500 12px var(--mono);letter-spacing:.2em;white-space:nowrap}
+.brand svg{width:32px;height:29px;flex:none}
+.brand b{color:var(--acc);font-weight:500}
+.dots{display:flex;gap:6px;margin-left:auto}
+.dots a{position:relative;width:26px;height:26px;display:grid;place-items:center;border-radius:50%;font:500 9.5px var(--mono);color:var(--mute);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18);transition:all .4s var(--spring)}
+.dots a:hover{color:var(--ink);box-shadow:inset 0 0 0 1px var(--acc)}
+.dots a.done{background:var(--acc);color:#fff;box-shadow:0 0 14px rgba(58,109,255,.7)}
+.dots a.done.pulse{animation:dp .7s var(--spring)}
+@keyframes dp{40%{transform:scale(1.6)}}
+.xp{display:grid;gap:3px;min-width:118px}
+.xp .row{display:flex;justify-content:space-between;gap:10px;font:500 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mute);white-space:nowrap}
+.xp .row b{color:var(--ink);font-weight:500}
+.xp .bar{height:4px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}
+.xp .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--acc),var(--acc-2));box-shadow:0 0 10px var(--acc);transition:width .9s var(--spring)}
+.ib{width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:var(--mute);box-shadow:inset 0 0 0 1px var(--line)}
+.ib:hover{color:var(--ink);box-shadow:inset 0 0 0 1px var(--acc)}
+.ib svg{width:16px;height:16px}
+.back{font:500 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;padding:10px 0;position:relative}
+.back::after{content:"";position:absolute;left:0;right:0;bottom:4px;height:1px;background:var(--acc);transform:scaleX(0);transform-origin:right;transition:transform .45s var(--ease)}
+.back:hover::after{transform:scaleX(1);transform-origin:left}
+@media(max-width:900px){.dots{display:none}.xp{margin-left:auto}}
+@media(max-width:520px){.brand span{display:none}.back{display:none}.xp{min-width:104px}}
+
+/* ---------- hero ---------- */
+.hero{position:relative;min-height:calc(100svh - 64px);display:flex;flex-direction:column;justify-content:flex-end;padding:0 var(--gut) clamp(40px,8vh,90px);overflow:hidden;border-bottom:1px solid var(--line)}
+#heroCv{position:absolute;inset:0;width:100%;height:100%}
+.hero::after{content:"";position:absolute;inset:0;background:radial-gradient(70% 60% at 20% 90%,rgba(8,8,10,.85),transparent 70%);pointer-events:none}
+.hero>*:not(canvas){position:relative;z-index:2}
+.hero .mono{margin-bottom:18px}
+.hero h1{font:700 clamp(54px,13vw,210px)/.86 var(--disp);letter-spacing:-.04em;text-transform:uppercase}
+.hero h1 .wl{display:block;overflow:hidden;padding-bottom:.05em}
+.hero h1 .wi{display:block;animation:rise 1.2s var(--ease) both}
+.hero h1 .wl+.wl .wi{animation-delay:.12s}
+.hero h1 .acc{color:var(--acc)}
+.lede{max-width:44ch;margin-top:22px;color:#c5c8cf;font-size:clamp(17px,1.6vw,22px);line-height:1.45;animation:fade 1s var(--ease) .5s both}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px;animation:fade 1s var(--ease) .7s both}
+.chip{display:inline-flex;align-items:center;gap:10px;padding:9px 14px;border-radius:999px;background:rgba(13,14,18,.8);box-shadow:inset 0 0 0 1px var(--line);font-size:14px;color:#c5c8cf}
+.chip b{font:700 13px var(--disp);color:var(--ink)}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 8px var(--acc)}
+.chip:nth-child(2) i{background:var(--good);box-shadow:0 0 8px var(--good)}.chip:nth-child(3) i{background:var(--sun);box-shadow:0 0 8px var(--sun)}
+.start{margin-top:30px;align-self:flex-start;animation:fade 1s var(--ease) .9s both}
+@keyframes rise{from{transform:translateY(105%)}}
+@keyframes fade{from{opacity:0;transform:translateY(14px)}}
+
+/* ---------- controls ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;height:44px;padding:0 18px;border:0;border-radius:999px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);font:600 14px var(--body);color:var(--ink);transition:transform .25s var(--spring),box-shadow .25s,background .25s;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+.btn:hover{box-shadow:inset 0 0 0 1px var(--acc);transform:translateY(-2px)}
+.btn:active{transform:scale(.94)}
+.btn.go{background:var(--acc);box-shadow:0 10px 30px -10px rgba(58,109,255,.9);color:#fff}
+.btn.go:hover{background:#4b7aff}
+.btn:disabled{opacity:.45;pointer-events:none}
+.btn svg{width:15px;height:15px}
+.seg{display:inline-flex;padding:3px;border-radius:999px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px var(--line);flex-wrap:wrap}
+.seg button{border:0;background:none;padding:7px 13px;border-radius:999px;font:600 13px var(--body);color:var(--mute);transition:all .3s var(--ease)}
+.seg button:hover{color:var(--ink)}
+.seg button.on{background:var(--ink);color:#08080a}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sl{display:grid;gap:8px}
+.sl .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px;color:#c5c8cf}
+.sl .top b{font:500 13px var(--mono);color:var(--ink)}
+input[type=range]{width:100%;-webkit-appearance:none;appearance:none;height:26px;background:none;cursor:pointer;touch-action:pan-y}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:6px;background:linear-gradient(var(--acc),var(--acc)) 0/var(--p,50%) 100% no-repeat,rgba(255,255,255,.12)}
+input[type=range]::-moz-range-track{height:6px;border-radius:6px;background:linear-gradient(var(--acc),var(--acc)) 0/var(--p,50%) 100% no-repeat,rgba(255,255,255,.12)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(58,109,255,.45),0 4px 14px rgba(0,0,0,.6);transition:transform .2s var(--spring)}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.25)}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(58,109,255,.45)}
+
+/* ---------- chapters ---------- */
+main{padding:0 var(--gut)}
+.ch{max-width:1260px;margin:0 auto;padding:clamp(90px,15vh,170px) 0 0}
+.chead{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px clamp(18px,3vw,40px);align-items:start;margin-bottom:clamp(26px,4vh,44px)}
+.num{font:700 clamp(58px,9vw,132px)/.8 var(--disp);color:transparent;-webkit-text-stroke:1.2px rgba(58,109,255,.75);letter-spacing:-.04em}
+.chead .mono{margin-bottom:12px;color:var(--acc-2)}
+.chead h2{font:700 clamp(28px,4.2vw,60px)/1 var(--disp);letter-spacing:-.025em;max-width:20ch}
+.copy{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:18px 40px;margin:0 0 30px}
+.copy p{color:#c5c8cf;font-size:clamp(16px,1.25vw,18px);line-height:1.6;max-width:62ch}
+.copy p b{color:var(--ink);font-weight:700}
+.plain{position:relative;padding:18px 20px 18px 22px;border-radius:16px;background:linear-gradient(135deg,rgba(58,109,255,.14),rgba(58,109,255,.03));box-shadow:inset 0 0 0 1px rgba(58,109,255,.3);color:#dfe5ff!important;font-size:16px!important}
+.plain::before{content:"In plain English";display:block;margin-bottom:6px;font:500 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--acc-2)}
+
+.lab{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);border-radius:22px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line),0 50px 100px -60px rgba(0,0,0,.9);overflow:hidden}
+.lab.wide{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+.stage{position:relative;padding:16px;display:grid;gap:12px;align-content:start;min-width:0}
+.side{padding:22px;border-left:1px solid var(--line);display:flex;flex-direction:column;gap:18px;min-width:0}
+.labbar{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line)}
+.labfoot{grid-column:1/-1;border-top:1px solid var(--line);padding:16px}
+canvas.sq{width:100%;aspect-ratio:1;display:block;border-radius:14px;background:#0a0b0e;-webkit-tap-highlight-color:transparent}
+canvas.wd{width:100%;aspect-ratio:16/9;display:block;border-radius:14px;background:#0a0b0e}
+canvas.st{width:100%;aspect-ratio:16/6;display:block;border-radius:14px;background:#0a0b0e}
+canvas.ch{width:100%;height:120px;display:block;padding:0;margin:0;max-width:none}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font:400 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.legend span{display:inline-flex;align-items:center;gap:7px}
+.legend i{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.legend i.h{background:none;box-shadow:inset 0 0 0 1.6px var(--c)}
+.legend i.l{width:16px;height:3px;border-radius:2px}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
+.stat>div{padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.035);box-shadow:inset 0 0 0 1px var(--line)}
+.stat b{display:block;font:700 clamp(22px,2.2vw,30px)/1.1 var(--disp);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat span{display:block;margin-top:4px;font:400 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.stat .bump{animation:bump .45s var(--spring)}
+@keyframes bump{40%{transform:scale(1.12)}}
+.note{font-size:14.5px;color:var(--mute);line-height:1.55}
+.note b{color:var(--ink)}
+.warn{padding:10px 14px;border-radius:12px;background:rgba(255,107,74,.1);box-shadow:inset 0 0 0 1px rgba(255,107,74,.4);color:#ffc4b6;font-size:14px;animation:fade .4s var(--ease)}
+.tip{position:absolute;left:28px;top:28px;padding:6px 10px;border-radius:999px;background:rgba(8,8,10,.8);box-shadow:inset 0 0 0 1px var(--line);font:400 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);pointer-events:none;transition:opacity .4s}
+
+/* missions */
+.mission{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:16px;box-shadow:inset 0 0 0 1px rgba(58,109,255,.45);background:repeating-linear-gradient(135deg,rgba(58,109,255,.05) 0 10px,transparent 10px 20px);transition:all .5s var(--ease)}
+.mission .ck{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;box-shadow:inset 0 0 0 1.5px rgba(58,109,255,.6);transition:all .5s var(--spring)}
+.mission .ck svg{width:15px;height:15px;stroke:#fff;stroke-width:3;fill:none;stroke-dasharray:24;stroke-dashoffset:24;transition:stroke-dashoffset .5s .2s ease}
+.mission p{font-size:14.5px;line-height:1.4;color:#c5c8cf}
+.mission p small{display:block;font:500 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--acc-2);margin-bottom:3px}
+.mission .xpt{margin-left:auto;font:500 11px var(--mono);color:var(--acc-2);white-space:nowrap}
+.mission.done{background:rgba(75,227,160,.08);box-shadow:inset 0 0 0 1px rgba(75,227,160,.55)}
+.mission.done .ck{background:var(--good);box-shadow:0 0 18px rgba(75,227,160,.7);transform:rotate(360deg)}
+.mission.done .ck svg{stroke-dashoffset:0;stroke:#08080a}
+.mission.done small{color:var(--good)!important}
+.mission.done .xpt{color:var(--good)}
+
+/* ch1 */
+.qbig{font:700 clamp(22px,2.3vw,30px)/1.15 var(--disp);letter-spacing:-.02em}
+.qbig em{font-style:normal;color:var(--acc-2)}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sbox{padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.035);box-shadow:inset 0 0 0 1px var(--line)}
+.sbox h4{margin:0 0 8px;font:500 10px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.sbar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:rgba(255,255,255,.08)}
+.sbar i{display:block;height:100%;transition:width .35s var(--ease)}
+.sbar i:first-child{background:var(--acc)}.sbar i:last-child{background:var(--coral)}
+.sbox p{margin-top:8px;font:400 11px var(--mono);color:#c5c8cf}
+.meter{padding:14px 16px;border-radius:16px;background:rgba(255,255,255,.035);box-shadow:inset 0 0 0 1px var(--line);transition:box-shadow .4s,background .4s}
+.meter .top{display:flex;justify-content:space-between;align-items:baseline}
+.meter b{font:700 40px/1 var(--disp);letter-spacing:-.03em;font-variant-numeric:tabular-nums;transition:color .3s}
+.meter .mbar{height:8px;margin:12px 0 8px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden}
+.meter .mbar i{display:block;height:100%;width:50%;border-radius:6px;background:var(--coral);transition:width .3s var(--ease),background .3s}
+.meter.ok{background:rgba(75,227,160,.07);box-shadow:inset 0 0 0 1px rgba(75,227,160,.5)}
+.meter.ok b{color:var(--good)}.meter.ok .mbar i{background:var(--good)}
+.treewrap{overflow-x:auto;padding:6px 0 2px;-webkit-overflow-scrolling:touch}
+.treewrap svg{width:100%;height:auto;margin:0 auto}
+.tn rect{fill:#121318;stroke:rgba(255,255,255,.2);stroke-width:1.2;transition:fill .4s,stroke .4s}
+.tn.split rect{stroke:rgba(58,109,255,.75)}
+.tn.more rect{stroke-dasharray:4 4}
+.tn.b rect{fill:rgba(58,109,255,.24);stroke:#3a6dff}
+.tn.c rect{fill:rgba(255,107,74,.22);stroke:#ff6b4a}
+.tn text{fill:#f3f4f6;font:700 13px var(--body);text-anchor:middle}
+.tn .t2{font:400 9.5px var(--mono);fill:#9aa0aa}
+.tn{transition:opacity .45s var(--ease);cursor:default}
+.tn .pop{transform-box:fill-box;transform-origin:center;animation:tpop .55s var(--spring) both;animation-delay:calc(var(--d) * 85ms)}
+.te{fill:none;stroke:rgba(255,255,255,.25);stroke-width:1.6;stroke-dasharray:1;stroke-dashoffset:1;animation:tdraw .45s ease forwards;animation-delay:calc(var(--d) * 85ms + 60ms);transition:opacity .45s}
+.tel{font:400 9px var(--mono);fill:var(--mute);text-anchor:middle;letter-spacing:.08em;text-transform:uppercase}
+.noanim .pop{animation:none}.noanim .te{animation:none;stroke-dashoffset:0}
+@keyframes tpop{from{transform:scale(0);opacity:0}}
+@keyframes tdraw{to{stroke-dashoffset:0}}
+.tn.gone{opacity:.13}.te.gone{opacity:.12}
+.tn.cut rect{stroke:var(--sun);stroke-width:2;fill:rgba(255,200,87,.12)}
+.tn.sel rect{stroke-width:2.6;filter:drop-shadow(0 0 6px rgba(143,176,255,.8))}
+.pick .tn{cursor:pointer}
+
+/* ch2 / ch3 */
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:6px;min-height:48px}
+.thumbs canvas{width:100%;aspect-ratio:1;border-radius:8px;box-shadow:inset 0 0 0 1px var(--line);animation:tpop .6s var(--spring) both}
+.thumbs .more{display:grid;place-items:center;aspect-ratio:1;border-radius:8px;font:500 10px var(--mono);color:var(--mute);box-shadow:inset 0 0 0 1px var(--line)}
+.thumbs .empty{grid-column:1/-1;font-size:14px;color:var(--dim);padding:14px 0}
+.votes{display:grid;grid-template-columns:repeat(20,1fr);gap:3px}
+.votes i{aspect-ratio:1;border-radius:3px;background:rgba(255,255,255,.08);transition:background .25s,transform .35s var(--spring)}
+.votes i.b{background:var(--acc)}.votes i.c{background:var(--coral)}
+.votes i.flip{transform:scale(1.35)}
+.tally{display:flex;height:14px;border-radius:8px;overflow:hidden;background:rgba(255,255,255,.08)}
+.tally i{display:block;height:100%;transition:width .5s var(--spring)}
+.tally i:first-child{background:var(--acc)}.tally i:last-child{background:var(--coral)}
+.verdict{font:700 clamp(20px,2vw,26px)/1.15 var(--disp);letter-spacing:-.02em}
+.vs{display:inline-block;padding:3px 10px;border-radius:999px;font:500 11px var(--mono);background:rgba(75,227,160,.14);color:var(--good)}
+.vs.neg{background:rgba(255,107,74,.14);color:var(--coral)}
+
+/* ch5 */
+.formula{padding:16px 18px;border-radius:16px;background:#0a0b0e;box-shadow:inset 0 0 0 1px var(--line);font:400 13px/1.9 var(--mono);color:#c5c8cf;overflow-x:auto}
+.formula .eq{font:700 15px var(--mono);color:var(--ink);white-space:nowrap}
+.formula b{color:var(--sun);font-weight:500}
+.formula .k{color:var(--good)}.formula .x{color:var(--coral)}
+.glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;margin-top:22px}
+.glossary div{padding:16px 18px;border-radius:16px;background:rgba(255,255,255,.03);box-shadow:inset 0 0 0 1px var(--line)}
+.glossary b{display:block;font:700 18px var(--disp);margin-bottom:6px;letter-spacing:-.01em}
+.glossary p{font-size:14.5px;color:var(--mute);line-height:1.5}
+
+/* ch6 */
+.race{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.racer{position:relative;display:grid;gap:10px}
+.racer h3{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font:700 clamp(16px,1.6vw,22px) var(--disp);letter-spacing:-.02em}
+.racer h3 small{font:400 10px var(--mono);letter-spacing:.1em;color:var(--mute);text-transform:uppercase}
+.racer .accbig{font:700 clamp(28px,3.2vw,44px)/1 var(--disp);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.racer.win canvas{box-shadow:0 0 0 2px var(--sun),0 0 40px rgba(255,200,87,.35)}
+.crown{position:absolute;right:12px;top:52px;padding:6px 12px;border-radius:999px;background:var(--sun);color:#08080a;font:700 13px var(--disp);transform:scale(0) rotate(-10deg);transition:transform .6s var(--spring)}
+.racer.win .crown{transform:scale(1) rotate(-6deg)}
+.banner{padding:16px 20px;border-radius:16px;background:linear-gradient(135deg,rgba(255,200,87,.14),rgba(255,200,87,.03));box-shadow:inset 0 0 0 1px rgba(255,200,87,.4);font-size:16px;color:#ffe9bf;animation:fade .6s var(--ease)}
+
+/* ch7 */
+.cheat{width:100%;border-collapse:separate;border-spacing:0;border-radius:20px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--line);background:var(--panel)}
+.cheat th,.cheat td{padding:15px 18px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);font-size:15px;line-height:1.45}
+.cheat tr:last-child td{border-bottom:0}
+.cheat th{font:500 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mute);background:rgba(255,255,255,.03)}
+.cheat th:nth-child(2){color:var(--acc-2)}.cheat th:nth-child(3){color:var(--sun)}
+.cheat td:first-child{font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute);width:22%}
+.cheat td{color:#d6d9df}
+.tablewrap{overflow-x:auto;border-radius:20px}
+.tablewrap .cheat{min-width:620px}
+.rv .cheat tr{opacity:0;transform:translateX(-20px);transition:all .6s var(--ease)}
+.rv.in .cheat tr{opacity:1;transform:none}
+.rv.in .cheat tr:nth-child(2){transition-delay:.06s}.rv.in .cheat tr:nth-child(3){transition-delay:.12s}.rv.in .cheat tr:nth-child(4){transition-delay:.18s}.rv.in .cheat tr:nth-child(5){transition-delay:.24s}.rv.in .cheat tr:nth-child(6){transition-delay:.3s}.rv.in .cheat tr:nth-child(7){transition-delay:.36s}
+.quiz{margin-top:34px;display:grid;grid-template-columns:minmax(0,1fr) 300px;border-radius:22px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
+.qmain{padding:clamp(20px,3vw,34px);display:grid;gap:18px;align-content:start;min-height:420px}
+.qside{padding:24px;border-left:1px solid var(--line);display:grid;gap:16px;align-content:start}
+.qprog{display:flex;gap:5px}.qprog i{flex:1;height:5px;border-radius:4px;background:rgba(255,255,255,.1);transition:background .4s}
+.qprog i.ok{background:var(--good)}.qprog i.no{background:var(--coral)}.qprog i.cur{background:var(--acc)}
+.qq{font:700 clamp(20px,2.2vw,30px)/1.2 var(--disp);letter-spacing:-.02em;animation:fade .5s var(--ease)}
+.opts{display:grid;gap:10px}
+.opt{display:flex;align-items:center;gap:14px;width:100%;padding:15px 18px;border:0;border-radius:14px;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px var(--line);text-align:left;font:500 16px var(--body);color:var(--ink);transition:all .3s var(--ease);animation:fade .5s var(--ease) both}
+.opt:nth-child(2){animation-delay:.05s}.opt:nth-child(3){animation-delay:.1s}.opt:nth-child(4){animation-delay:.15s}
+.opt span{flex:none;width:28px;height:28px;display:grid;place-items:center;border-radius:8px;background:rgba(255,255,255,.07);font:500 11px var(--mono)}
+.opt:hover{box-shadow:inset 0 0 0 1px var(--acc);transform:translateX(4px)}
+.opt.ok{background:rgba(75,227,160,.14);box-shadow:inset 0 0 0 1.5px var(--good)}
+.opt.ok span{background:var(--good);color:#08080a}
+.opt.no{background:rgba(255,107,74,.12);box-shadow:inset 0 0 0 1.5px var(--coral);animation:shake .45s}
+.opt:disabled{cursor:default}.opt:disabled:hover{transform:none}
+@keyframes shake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+.qexp{padding:14px 16px;border-radius:14px;background:rgba(58,109,255,.1);box-shadow:inset 0 0 0 1px rgba(58,109,255,.35);font-size:15px;color:#dfe5ff;animation:fade .4s var(--ease)}
+.streak{font:700 56px/1 var(--disp);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.streak.hot{color:var(--sun);text-shadow:0 0 24px rgba(255,200,87,.6)}
+.final{text-align:center;display:grid;gap:14px;justify-items:center;padding:30px 0}
+.final .big{font:700 clamp(60px,9vw,120px)/1 var(--disp);letter-spacing:-.04em}
+
+.wild{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:center;margin-top:28px;padding:clamp(20px,3vw,32px);border-radius:22px;background:radial-gradient(80% 120% at 0% 0%,rgba(58,109,255,.22),transparent 60%),var(--panel);box-shadow:inset 0 0 0 1px rgba(58,109,255,.35)}
+.wild h3{font:700 clamp(22px,2.6vw,36px)/1.05 var(--disp);letter-spacing:-.02em;margin:6px 0 10px}
+.wild p{color:#c5c8cf;max-width:58ch}
+
+.toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));z-index:130;display:flex;align-items:center;gap:12px;padding:12px 18px 12px 12px;border-radius:999px;background:#101217;box-shadow:inset 0 0 0 1px rgba(75,227,160,.6),0 20px 50px -10px rgba(0,0,0,.8);font:600 14px var(--body);transform:translate(-50%,140%);transition:transform .6s var(--spring);white-space:nowrap}
+.toast.on{transform:translate(-50%,0)}
+.toast i{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--good);color:#08080a;font:700 12px var(--mono);font-style:normal}
+.toast small{display:block;font:500 10px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--good)}
+
+.rv{opacity:0;transform:translateY(50px);transition:opacity .9s var(--ease),transform 1.1s var(--ease)}
+.rv.in{opacity:1;transform:none}
+footer{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:clamp(90px,14vh,160px) var(--gut) 0;padding:28px 0 max(40px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+
+@media(max-width:900px){
+  .lab,.lab.wide{grid-template-columns:1fr}
+  .side{border-left:0;border-top:1px solid var(--line)}
+  .quiz{grid-template-columns:1fr}.qside{border-left:0;border-top:1px solid var(--line);grid-template-columns:auto 1fr;align-items:center}
+  .wild{grid-template-columns:1fr}
+}
+@media(max-width:640px){
+  .chead{grid-template-columns:1fr}.num{font-size:64px}
+  .race{grid-template-columns:1fr}
+  .sides{grid-template-columns:1fr 1fr}
+  .side{padding:18px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}.te{stroke-dashoffset:0}}
+</style>
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<header class="hud">
+  <a class="brand" href="/" aria-label="Josh Koppanalil, home"><svg viewBox="8 8 52 48" aria-hidden="true"><path fill="#3a6dff" d="M23 10h8.5v30.5c0 8-5 13.5-13 13.5H10v-8.5h8c3.3 0 5-1.7 5-5z"/><path fill="none" stroke="#f3f4f6" stroke-width="3.4" stroke-linejoin="round" d="M28 10H36.5V34L48 10H57.5L43.92 36.31L58 54H48L36.5 39.52V54H28Z"/></svg><span>TREE <b>LAB</b></span></a>
+  <nav class="dots" id="dots" aria-label="Chapters"></nav>
+  <div class="xp" aria-live="polite"><div class="row"><b id="rank">Seedling</b><span id="xpn">0 XP</span></div><div class="bar"><i id="xpb"></i></div></div>
+  <button class="ib" id="snd" aria-label="Sound on" title="Sound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/><path class="w" d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg></button>
+  <a class="back" href="/allproj/">All projects</a>
+</header>
+
+<section class="hero" id="top">
+  <canvas id="heroCv" aria-hidden="true"></canvas>
+  <p class="mono">Interactive lab · Machine learning</p>
+  <h1><span class="wl"><span class="wi">Tree</span></span><span class="wl"><span class="wi">Lab<span class="acc">.</span></span></span></h1>
+  <p class="lede">Random forests and XGBoost are behind a huge share of real-world machine learning. Here you learn them by playing: split data, grow a forest, boost trees, and race them.</p>
+  <div class="chips"><span class="chip"><i></i><b>1 tree</b> asks questions</span><span class="chip"><i></i><b>100 trees</b> vote</span><span class="chip"><i></i><b>Boosted trees</b> fix mistakes</span></div>
+  <a class="btn go start" href="#c1">Start the lab <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></a>
+</section>
+
+<main>
+<!-- 01 ------------------------------------------------------------ -->
+<section class="ch" id="c1">
+  <div class="chead rv"><span class="num">01</span><div><p class="mono">Decision trees</p><h2>A tree is a game of 20 questions.</h2></div></div>
+  <div class="copy rv">
+    <p>Every dot below has two numbers, <b>x</b> and <b>y</b>, and a color. A decision tree learns to guess the color by asking yes/no questions like <b>"is x less than 0.42?"</b> Each question splits the dots into two groups, and the tree keeps asking until each group is mostly one color.</p>
+    <p class="plain">The tree's goal is to make the groups <b>pure</b>, meaning one color each. It measures that with <b>Gini impurity</b>: 0 means every dot in the group matches, and 0.5 means it's a coin flip. The best question is the one that brings impurity down the most.</p>
+  </div>
+  <div class="lab rv" id="lab1">
+    <div class="labbar">
+      <div class="seg" id="m1"><button class="on" data-v="split">1 · You split</button><button data-v="grow">2 · Grow the tree</button></div>
+      <div class="row"><div class="seg" id="d1"><button class="on" data-v="blobs">Blobs</button><button data-v="moons">Moons</button><button data-v="circles">Rings</button><button data-v="xor">Checker</button></div><button class="ib" id="r1" aria-label="New random dots" title="New random dots"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg></button></div>
+    </div>
+    <div class="stage">
+      <canvas class="sq" id="cv1" aria-label="Scatter plot of blue and coral dots with a split line"></canvas>
+      <span class="tip" id="tip1">Drag the line</span>
+      <div class="legend"><span><i style="--c:#3a6dff"></i>Blue dots</span><span><i style="--c:#ff6b4a"></i>Coral dots</span><span><i class="h" style="--c:#8b8f98"></i>Test dots (hidden from training)</span></div>
+    </div>
+    <div class="side" id="s1split">
+      <div><p class="mono" style="margin-bottom:8px">Your question</p><p class="qbig" id="q1">Is <em>x</em> &lt; 0.50?</p></div>
+      <div class="row"><span class="note">Ask about</span><div class="seg" id="f1"><button class="on" data-v="0">x (left/right)</button><button data-v="1">y (up/down)</button></div></div>
+      <div class="sl"><div class="top"><span>Where to split</span><b id="t1v">0.50</b></div><input type="range" id="t1" min="0" max="1000" value="500" aria-label="Split threshold"></div>
+      <div class="sides"><div class="sbox"><h4>Yes group</h4><div class="sbar"><i id="lb"></i><i id="lc"></i></div><p id="lt">-</p></div><div class="sbox"><h4>No group</h4><div class="sbar"><i id="rb"></i><i id="rc"></i></div><p id="rt">-</p></div></div>
+      <div class="meter" id="meter"><div class="top"><span class="mono">Weighted impurity</span><span class="mono" id="best1">Best: ?</span></div><b id="g1">0.000</b><div class="mbar"><i id="gbar"></i></div><p class="note">Lower is better. Green means you're within 0.02 of the best possible split.</p></div>
+      <div><button class="btn" id="search1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Let the computer search every split</button></div>
+      <canvas class="ch" id="ch1" aria-label="Impurity for every possible split"></canvas>
+      <div class="mission" data-m="0"><span class="ck"><svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4.5"/></svg></span><p><small>Mission 1</small>Drag the split yourself until the impurity meter turns green.</p><span class="xpt">+100 XP</span></div>
+    </div>
+    <div class="side" id="s1grow" hidden>
+      <div class="sl"><div class="top"><span>How many questions deep</span><b id="dep1v">1</b></div><input type="range" id="dep1" min="1" max="10" value="1" aria-label="Tree depth"></div>
+      <div class="stat"><div><b id="lv1">2</b><span>Leaves</span></div><div><b id="tra1">-</b><span>Train accuracy</span></div><div><b id="tea1">-</b><span>Test accuracy</span></div></div>
+      <p class="note">Each colored box on the plot is one <b>leaf</b>: a final answer. Push the depth to 10 and the tree starts drawing tiny boxes around single noisy dots. It gets every training dot right but does worse on test dots it has never seen. That's <b>overfitting</b>, and it's the main problem forests fix.</p>
+      <div id="of1" class="warn" hidden>Overfitting: training accuracy is way ahead of test accuracy. The tree is memorizing instead of learning.</div>
+    </div>
+    <div class="labfoot" id="f1foot" hidden><p class="mono" style="margin-bottom:6px">The tree itself (first 4 levels)</p><div class="treewrap"><svg id="tree1"></svg></div></div>
+  </div>
+</section>
+
+<!-- 02 ------------------------------------------------------------ -->
+<section class="ch" id="c2">
+  <div class="chead rv"><span class="num">02</span><div><p class="mono">Random forest · Bagging</p><h2>Give every tree a different textbook.</h2></div></div>
+  <div class="copy rv">
+    <p>One deep tree memorizes noise. A <b>random forest</b> grows lots of deep trees, but each one studies a slightly different version of the data. That version is a <b>bootstrap sample</b>: pick dots at random, with replacement, until you have as many as you started with. Some dots get picked twice or more, and about <b>37%</b> never get picked at all.</p>
+    <p class="plain">Each tree also only gets to look at a <b>random feature</b> at each split. So every tree is wrong in its own way. When you average a bunch of differently-wrong guesses, the mistakes cancel out and the truth stays.</p>
+  </div>
+  <div class="lab rv">
+    <div class="labbar">
+      <div class="row"><button class="btn go" id="grow2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 22V10M12 10l-5-5M12 13l5-5"/></svg>Grow a tree from a random sample</button><button class="btn" id="grow10">+10 instantly</button></div>
+      <div class="row"><div class="seg" id="d2"><button class="on" data-v="moons">Moons</button><button data-v="circles">Rings</button><button data-v="xor">Checker</button><button data-v="spiral">Spiral</button></div></div>
+    </div>
+    <div class="stage">
+      <canvas class="sq" id="cv2" aria-label="The dataset with the current bootstrap sample highlighted"></canvas>
+      <span class="tip" id="tip2">Press grow to draw a sample</span>
+      <div class="legend"><span><i style="--c:#f3f4f6"></i>Picked</span><span><i class="h" style="--c:#8b8f98"></i>Left out (out-of-bag)</span><span><i style="--c:#ffc857"></i>×2 = picked twice</span></div>
+    </div>
+    <div class="side">
+      <div class="stat"><div><b id="u2">-</b><span>Unique dots picked</span></div><div><b id="o2">-</b><span>Left out</span></div><div><b id="n2">0</b><span>Trees grown</span></div></div>
+      <div><p class="mono" style="margin-bottom:10px">Your forest</p><div class="thumbs" id="thumbs"><p class="empty">No trees yet. Grow one.</p></div></div>
+      <p class="note">Every thumbnail is a whole decision tree, trained on its own sample. Look how different they are, even though they all saw the same dataset.</p>
+      <div class="mission" data-m="1"><span class="ck"><svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4.5"/></svg></span><p><small>Mission 2</small>Grow 5 trees, each from its own random sample.</p><span class="xpt">+100 XP</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 03 ------------------------------------------------------------ -->
+<section class="ch" id="c3">
+  <div class="chead rv"><span class="num">03</span><div><p class="mono">Random forest · Voting</p><h2>Then the whole forest votes.</h2></div></div>
+  <div class="copy rv">
+    <p>To classify a new dot, it goes down <b>every tree</b>. Each tree gives an answer and the forest goes with the average. Tap or hover anywhere on the plot to drop a new dot and watch every tree cast its vote.</p>
+    <p class="plain">It's like asking 100 friends instead of 1. Any single friend might be weird, but the crowd is hard to fool. More trees make the boundary smoother and almost never make it worse.</p>
+  </div>
+  <div class="lab rv">
+    <div class="stage">
+      <canvas class="sq" id="cv3" aria-label="The forest's combined decision regions" style="cursor:crosshair"></canvas>
+      <span class="tip" id="tip3">Tap anywhere to drop a dot</span>
+      <div class="sl"><div class="top"><span>Trees in the forest</span><b id="n3v">0</b></div><input type="range" id="n3" min="0" max="100" value="0" aria-label="Number of trees"></div>
+    </div>
+    <div class="side">
+      <div><p class="mono" style="margin-bottom:8px">The vote</p><p class="verdict" id="vd3">Drop a dot on the plot.</p></div>
+      <div class="votes" id="votes"></div>
+      <div class="tally"><i id="tb" style="width:50%"></i><i id="tc" style="width:50%"></i></div>
+      <div class="stat"><div><b id="fa3">-</b><span>Forest test accuracy</span></div><div><b id="sa3">-</b><span>One deep tree</span></div></div>
+      <p class="note">Gain from the crowd: <span class="vs" id="gain3">-</span></p>
+      <canvas class="ch" id="ch3" aria-label="Test accuracy as trees are added"></canvas>
+      <div class="legend"><span><i class="l" style="--c:#3a6dff"></i>Forest accuracy as trees are added</span><span><i class="l" style="--c:#ff6b4a"></i>Single deep tree</span></div>
+      <div class="mission" data-m="2"><span class="ck"><svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4.5"/></svg></span><p><small>Mission 3</small>Grow the forest to 50 trees and watch the boundary smooth out.</p><span class="xpt">+100 XP</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 04 ------------------------------------------------------------ -->
+<section class="ch" id="c4">
+  <div class="chead rv"><span class="num">04</span><div><p class="mono">XGBoost · Gradient boosting</p><h2>Boosting: each tree fixes the last one's mistakes.</h2></div></div>
+  <div class="copy rv">
+    <p>Forests grow trees side by side. <b>Boosting</b> grows them one after another. It starts with a dumb guess (the average), looks at how wrong it is for every point (the <b>residuals</b>, the coral lines), and trains a <b>small</b> tree to predict those mistakes. Then it adds a shrunk version of that tree and repeats.</p>
+    <p class="plain">Imagine a team writing an essay. The first writer does a rough draft. Each next writer only fixes what's still wrong. After a few rounds it's great. After too many, they start fixing things that weren't problems, and that's overfitting again. Watch the hollow <b>test</b> dots to see it happen.</p>
+  </div>
+  <div class="lab wide rv">
+    <div class="labbar">
+      <div class="row"><button class="btn go" id="b1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add 1 tree</button><button class="btn" id="b10">+10 trees</button><button class="btn" id="b0">Reset</button></div>
+      <span class="mono">Round <b id="rd4" style="color:var(--ink);font-weight:500">0</b></span>
+    </div>
+    <div class="stage">
+      <p class="mono">The model (blue) vs. the data</p>
+      <canvas class="wd" id="cv4" aria-label="Data points with the boosted model's prediction curve"></canvas>
+      <p class="mono">What's still wrong (residuals) and what the next tree learned</p>
+      <canvas class="st" id="cv4r" aria-label="Residuals and the newest tree's fit"></canvas>
+      <div class="legend"><span><i style="--c:#f3f4f6"></i>Training points</span><span><i class="h" style="--c:#8b8f98"></i>Test points</span><span><i class="l" style="--c:#ff6b4a"></i>Residual (error)</span><span><i class="l" style="--c:#3a6dff"></i>Model / new tree</span></div>
+    </div>
+    <div class="side">
+      <div class="sl"><div class="top"><span>Learning rate (η)</span><b id="lr4v">0.30</b></div><input type="range" id="lr4" min="5" max="100" step="5" value="30" aria-label="Learning rate"></div>
+      <div class="sl"><div class="top"><span>Each tree's depth</span><b id="dp4v">2</b></div><input type="range" id="dp4" min="1" max="4" value="2" aria-label="Tree depth"></div>
+      <div class="stat"><div><b id="tr4">-</b><span>Train error</span></div><div><b id="te4">-</b><span>Test error</span></div><div><b id="pc4">100%</b><span>Of starting error</span></div></div>
+      <canvas class="ch" id="ch4" aria-label="Train and test error by round"></canvas>
+      <div class="legend"><span><i class="l" style="--c:#3a6dff"></i>Train error</span><span><i class="l" style="--c:#ffc857"></i>Test error</span></div>
+      <p class="note" id="n4">The learning rate shrinks each tree's contribution. Small η means slow, careful progress. Try η = 1 with depth 4, then add 50 trees and watch test error turn back up.</p>
+      <div class="mission" data-m="3"><span class="ck"><svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4.5"/></svg></span><p><small>Mission 4</small>Boost until training error is under 20% of where it started.</p><span class="xpt">+100 XP</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 05 ------------------------------------------------------------ -->
+<section class="ch" id="c5">
+  <div class="chead rv"><span class="num">05</span><div><p class="mono">XGBoost · Under the hood</p><h2>What makes it e<span style="color:var(--acc)">X</span>treme.</h2></div></div>
+  <div class="copy rv">
+    <p>XGBoost is gradient boosting with built-in guardrails. Every point gets a <b>gradient</b> (how wrong it is, and in which direction) and a <b>hessian</b> (how confident that gradient is). Trees are scored on those, with two penalties: <b>λ (lambda)</b> shrinks leaf values so no single tree goes overboard, and <b>γ (gamma)</b> is the minimum gain a split must earn to be kept.</p>
+    <p class="plain">This is the first tree from chapter 4. Every split shows its <b>gain</b>, meaning how much it helped. Slide γ up and any split that doesn't clear the bar gets <b>pruned</b>, from the bottom up. Tap a box to see its math.</p>
+  </div>
+  <div class="lab rv">
+    <div class="stage">
+      <p class="mono">Residuals (dots) and this tree's leaf values (blue steps)</p>
+      <canvas class="st" id="cv5" style="aspect-ratio:16/8" aria-label="Residuals and the tree's step function"></canvas>
+      <div class="treewrap pick"><svg id="tree5"></svg></div>
+    </div>
+    <div class="side">
+      <div class="sl"><div class="top"><span>λ lambda: shrink leaf values</span><b id="la5v">1.0</b></div><input type="range" id="la5" min="0" max="40" value="2" aria-label="Lambda"></div>
+      <div class="sl"><div class="top"><span>γ gamma: minimum gain to keep a split</span><b id="ga5v">0.00</b></div><input type="range" id="ga5" min="0" max="200" value="0" aria-label="Gamma"></div>
+      <div class="stat"><div><b id="kp5">-</b><span>Splits kept</span></div><div><b id="pr5">0</b><span>Splits pruned</span></div></div>
+      <div class="formula" id="fm5"></div>
+      <div class="mission" data-m="4"><span class="ck"><svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4.5"/></svg></span><p><small>Mission 5</small>Raise γ until it prunes at least 2 weak splits.</p><span class="xpt">+100 XP</span></div>
+    </div>
+  </div>
+  <div class="glossary rv">
+    <div><b>Gradient (g)</b><p>For squared error, it's just prediction minus truth. Positive means the guess is too high.</p></div>
+    <div><b>Hessian (h)</b><p>How fast the gradient changes. It's 1 for squared error. For yes/no problems it's smaller when the model is already sure.</p></div>
+    <div><b>Leaf value (w)</b><p>w = −G / (H + λ). Add up the gradients in the leaf and push the other way. A bigger λ means a smaller push.</p></div>
+    <div><b>Gain</b><p>How much better the two children are than the parent. If gain is below γ, the split isn't worth it.</p></div>
+  </div>
+</section>
+
+<!-- 06 ------------------------------------------------------------ -->
+<section class="ch" id="c6">
+  <div class="chead rv"><span class="num">06</span><div><p class="mono">Showdown</p><h2>Forest vs. Boost. Same data, 60 trees each.</h2></div></div>
+  <div class="copy rv">
+    <p>The forest grows 60 deep trees on random samples. XGBoost grows 60 shallow trees (depth 3, η = 0.3), each fixing the last. Both are graded on test dots neither has seen. Pick a dataset and start the race.</p>
+    <p class="plain">There's no permanent winner. Forests are hard to mess up. Boosting usually edges ahead once it's tuned, which is why XGBoost wins so many competitions on spreadsheet-style data.</p>
+  </div>
+  <div class="lab rv" style="grid-template-columns:1fr">
+    <div class="labbar">
+      <div class="row"><button class="btn go" id="race6"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>Start the race</button></div>
+      <div class="seg" id="d6"><button class="on" data-v="moons">Moons</button><button data-v="circles">Rings</button><button data-v="xor">Checker</button><button data-v="spiral">Spiral</button></div>
+    </div>
+    <div class="stage" style="padding:18px">
+      <div class="race">
+        <div class="racer" id="rf6"><h3>Random Forest <small>Trees <span id="rfn">0</span></small></h3><canvas class="sq" id="cv6a" aria-label="Random forest decision regions"></canvas><span class="crown">Winner</span><div class="row" style="justify-content:space-between"><span class="mono">Test accuracy</span><span class="accbig" id="rfa">-</span></div></div>
+        <div class="racer" id="xg6"><h3>XGBoost <small>Rounds <span id="xgn">0</span></small></h3><canvas class="sq" id="cv6b" aria-label="XGBoost decision regions"></canvas><span class="crown">Winner</span><div class="row" style="justify-content:space-between"><span class="mono">Test accuracy</span><span class="accbig" id="xga">-</span></div></div>
+      </div>
+      <canvas class="ch" id="ch6" style="height:150px" aria-label="Test accuracy of both models over the race"></canvas>
+      <div class="legend"><span><i class="l" style="--c:#f3f4f6"></i>Random Forest</span><span><i class="l" style="--c:#ffc857"></i>XGBoost</span></div>
+      <div id="ban6" hidden></div>
+      <div class="mission" data-m="5"><span class="ck"><svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4.5"/></svg></span><p><small>Mission 6</small>Run the showdown to the finish.</p><span class="xpt">+100 XP</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 07 ------------------------------------------------------------ -->
+<section class="ch" id="c7">
+  <div class="chead rv"><span class="num">07</span><div><p class="mono">Cheat sheet + quiz</p><h2>Lock it in.</h2></div></div>
+  <div class="tablewrap rv"><table class="cheat">
+    <tr><th></th><th>Random Forest</th><th>XGBoost</th></tr>
+    <tr><td>How trees are built</td><td>All at once, independently, each on a bootstrap sample</td><td>One at a time, each one trained on the last one's errors</td></tr>
+    <tr><td>Tree size</td><td>Deep, bushy trees</td><td>Small, shallow trees (depth 3 to 8)</td></tr>
+    <tr><td>What it fixes</td><td>Variance: one tree being too jumpy</td><td>Bias: the model being too simple</td></tr>
+    <tr><td>How it combines</td><td>Average or majority vote</td><td>Adds them up, each scaled by η</td></tr>
+    <tr><td>Main knobs</td><td>n_estimators, max_depth, max_features</td><td>n_estimators, learning_rate (η), max_depth, lambda, gamma</td></tr>
+    <tr><td>Overfit risk</td><td>Low. More trees almost never hurts</td><td>Higher. Too many rounds overfits, so use early stopping</td></tr>
+  </table></div>
+
+  <div class="quiz rv" id="quiz">
+    <div class="qmain" id="qmain"></div>
+    <div class="qside"><div><p class="mono">Streak</p><p class="streak" id="stk">0</p></div><div><p class="mono" style="margin-bottom:8px">Progress</p><div class="qprog" id="qprog"></div></div><div class="mission" data-m="6" style="grid-column:1/-1"><span class="ck"><svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4.5"/></svg></span><p><small>Mission 7</small>Finish the quiz.</p><span class="xpt">+100 XP</span></div></div>
+  </div>
+
+  <a class="wild rv" href="https://frc-predictor-c8bkzggpngxjfjmcdfntmr.streamlit.app/" target="_blank" rel="noopener">
+    <div><p class="mono" style="color:var(--acc-2)">See it in the wild</p><h3>My FRC Match Predictor runs on XGBoost.</h3><p>It's the same algorithm from chapter 4, trained on 18,000+ official robotics matches. It predicts the winner before the match starts.</p></div>
+    <span class="btn go">Try it <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M4 10 10 4M5 4h5v5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></span>
+  </a>
+</section>
+</main>
+
+<footer>
+  <span class="mono">© <span id="year"></span> Josh Koppanalil</span>
+  <a class="back" href="/allproj/" style="display:inline">All projects</a>
+</footer>
+<div class="toast" id="toast" role="status"><i>+100</i><span><small id="tsm">Mission complete</small><span id="tmsg">Nice.</span></span></div>
+
+<script>
+(()=>{
+'use strict';
+/* ================= basics ================= */
+const DPR=Math.min(2,window.devicePixelRatio||1),RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t,ease=t=>1-Math.pow(1-t,3);
+const BLUE=[58,109,255],CORAL=[255,107,74],CB='#3a6dff',CC='#ff6b4a';
+const col=c=>c?CC:CB;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const frame=()=>new Promise(r=>requestAnimationFrame(r));
+function tween(dur,fn){return new Promise(res=>{if(RM||dur<=0){fn(1);return res()}const t0=performance.now();const step=now=>{const t=clamp((now-t0)/dur,0,1);fn(t);t<1?requestAnimationFrame(step):res()};requestAnimationFrame(step)})}
+function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function gauss(r){let u=0;while(!u)u=r();return Math.sqrt(-2*Math.log(u))*Math.cos(6.2831853*r())}
+const store={get(){try{return JSON.parse(localStorage.getItem('treelab-v1')||'{}')}catch(e){return{}}},set(v){try{localStorage.setItem('treelab-v1',JSON.stringify(v))}catch(e){}}};
+const pct=v=>(v*100).toFixed(1)+'%';
+function setRange(el){const p=(el.value-el.min)/(el.max-el.min)*100;el.style.setProperty('--p',p+'%')}
+$$('input[type=range]').forEach(el=>{setRange(el);el.addEventListener('input',()=>setRange(el))});
+function segs(id,fn){const s=$(id);s.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.classList.contains('on'))return;$$('button',s).forEach(x=>x.classList.toggle('on',x===b));tone(520,.06);fn(b.dataset.v)})}
+function countTo(el,to,fmt,dur=550){if(!el)return;cancelAnimationFrame(el._raf);const from=el._cur??to;el._cur=from;if(RM||from===to){el._cur=to;el.textContent=fmt(to);return}const t0=performance.now();
+  const step=now=>{const t=clamp((now-t0)/dur,0,1);el._cur=lerp(from,to,ease(t));el.textContent=fmt(el._cur);if(t<1)el._raf=requestAnimationFrame(step)};el._raf=requestAnimationFrame(step)}
+function bump(el){el.classList.remove('bump');void el.offsetWidth;el.classList.add('bump')}
+
+/* canvas helpers */
+function cvs(cv){const w=cv.clientWidth,h=cv.clientHeight,W=Math.round(w*DPR),H=Math.round(h*DPR);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}const c=cv.getContext('2d');c.setTransform(DPR,0,0,DPR,0,0);return{c,w,h}}
+function bg(c,w,h,grid=10){c.clearRect(0,0,w,h);c.fillStyle='#0a0b0e';c.fillRect(0,0,w,h);c.strokeStyle='rgba(255,255,255,.045)';c.lineWidth=1;c.beginPath();for(let i=1;i<grid;i++){const x=Math.round(i/grid*w)+.5,y=Math.round(i/grid*h)+.5;c.moveTo(x,0);c.lineTo(x,h);c.moveTo(0,y);c.lineTo(w,y)}c.stroke()}
+function mkOff(res){const o=document.createElement('canvas');o.width=o.height=res;return o}
+function paint(off,fn){const res=off.width,c=off.getContext('2d'),img=c.createImageData(res,res),d=img.data;
+  for(let j=0;j<res;j++)for(let i=0;i<res;i++){const p=fn(i,j),k=(j*res+i)*4,cf=Math.abs(p-.5)*2;d[k]=BLUE[0]+(CORAL[0]-BLUE[0])*p;d[k+1]=BLUE[1]+(CORAL[1]-BLUE[1])*p;d[k+2]=BLUE[2]+(CORAL[2]-BLUE[2])*p;d[k+3]=22+105*cf}
+  c.putImageData(img,0,0);return off}
+function drawOff(c,off,w,h,a=1,smooth=true){c.save();c.globalAlpha=a;c.imageSmoothingEnabled=smooth;c.drawImage(off,0,0,w,h);c.restore()}
+function dot(c,x,y,r,cl,hollow){c.beginPath();c.arc(x,y,r,0,6.2832);if(hollow){c.strokeStyle=cl;c.lineWidth=1.6;c.stroke()}else{c.fillStyle=cl;c.fill();c.strokeStyle='#08080a';c.lineWidth=1.2;c.stroke()}}
+function dots(c,P,w,h,o={}){const r=o.r||Math.max(2.6,w/115);for(const p of P)dot(c,p[0]*w,p[1]*h,r,col(p[2]),o.hollow)}
+function lineChart(cv,series,o={}){const{c,w,h}=cvs(cv);c.clearRect(0,0,w,h);const pad=6,lo=o.min??0,hi=o.max??1,N=Math.max(2,o.n||Math.max(...series.map(s=>s.d.length)));
+  c.strokeStyle='rgba(255,255,255,.07)';c.lineWidth=1;c.beginPath();for(let i=0;i<=4;i++){const y=pad+(h-2*pad)*i/4;c.moveTo(0,y+.5);c.lineTo(w,y+.5)}c.stroke();
+  const X=i=>pad+(w-2*pad)*i/(N-1),Y=v=>h-pad-(h-2*pad)*clamp((v-lo)/(hi-lo),0,1);
+  for(const s of series){if(!s.d.length)continue;c.strokeStyle=s.c;c.lineWidth=s.lw||2;c.setLineDash(s.dash||[]);c.beginPath();
+    if(s.flat){c.moveTo(0,Y(s.d[0]));c.lineTo(w,Y(s.d[0]))}else s.d.forEach((v,i)=>i?c.lineTo(X(i),Y(v)):c.moveTo(X(i),Y(v)));c.stroke();c.setLineDash([]);
+    if(!s.flat&&s.d.length){const i=s.d.length-1;c.fillStyle=s.c;c.beginPath();c.arc(X(i),Y(s.d[i]),3.5,0,6.2832);c.fill()}}
+  if(o.label){c.font='400 9px "Martian Mono",monospace';c.fillStyle='#6b7079';c.fillText(o.label[0],pad,12);c.fillText(o.label[1],pad,h-pad-2)}
+  return{X,Y,c,w,h}}
+
+/* ================= fx: confetti + sound ================= */
+const fx=$('#fx'),fc=fx.getContext('2d');let parts=[],fxRaf=0;
+function fxSize(){fx.width=innerWidth*DPR;fx.height=innerHeight*DPR}fxSize();addEventListener('resize',fxSize);
+const FXC=['#3a6dff','#8fb0ff','#ff6b4a','#4be3a0','#ffc857','#f3f4f6'];
+function burst(x,y,n=40,pow=1){if(RM)return;for(let i=0;i<n;i++){const a=Math.random()*6.2832,v=(3+Math.random()*7)*pow;parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-4*pow,l:60+Math.random()*50|0,c:FXC[Math.random()*6|0],s:4+Math.random()*6,r:Math.random()*6,vr:(Math.random()-.5)*.4,sh:Math.random()<.35})}if(!fxRaf)fxRaf=requestAnimationFrame(fxLoop)}
+function burstEl(el,n,p){const r=el.getBoundingClientRect();burst(r.left+r.width/2,r.top+r.height/2,n,p)}
+function fxLoop(){fc.setTransform(DPR,0,0,DPR,0,0);fc.clearRect(0,0,innerWidth,innerHeight);parts=parts.filter(p=>p.l>0);
+  for(const p of parts){p.vx*=.97;p.vy=p.vy*.97+.28;p.x+=p.vx;p.y+=p.vy;p.r+=p.vr;p.l--;fc.globalAlpha=Math.min(1,p.l/25);fc.fillStyle=p.c;fc.save();fc.translate(p.x,p.y);fc.rotate(p.r);if(p.sh){fc.beginPath();fc.arc(0,0,p.s/2,0,6.2832);fc.fill()}else fc.fillRect(-p.s/2,-p.s/4,p.s,p.s/2);fc.restore()}
+  fc.globalAlpha=1;fxRaf=parts.length?requestAnimationFrame(fxLoop):0}
+let AC=null,soundOn=store.get().sound!==false;
+const unlock=()=>{if(!AC)try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}};['pointerdown','keydown','touchstart'].forEach(ev=>addEventListener(ev,unlock,{capture:true,passive:true}));
+function tone(f,d=.09,type='sine',v=.045,delay=0){if(!soundOn||!AC)return;try{if(AC.state==='suspended')AC.resume();const t=AC.currentTime+delay,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d+.03)}catch(e){}}
+const arp=(base=523)=>[0,4,7,12].forEach((s,i)=>tone(base*Math.pow(2,s/12),.22,'triangle',.05,i*.07));
+const snd=$('#snd');function sndUI(){snd.setAttribute('aria-label',soundOn?'Sound on':'Sound off');$('.w',snd).style.opacity=soundOn?1:.15}sndUI();
+snd.addEventListener('click',()=>{soundOn=!soundOn;const s=store.get();s.sound=soundOn;store.set(s);sndUI();tone(660,.08)});
+
+/* ================= missions + XP ================= */
+const RANKS=[[0,'Seedling'],[200,'Sapling'],[400,'Grove Keeper'],[600,'Forest Ranger'],[700,'Gradient Booster']];
+const MNAMES=['Split like a tree','Bootstrap 5 trees','Grow a 50-tree forest','Boost the error down','Prune with gamma','Finish the showdown','Finish the quiz'];
+const done=new Set(store.get().m||[]);
+const dotsNav=$('#dots');for(let i=0;i<7;i++){const a=document.createElement('a');a.href='#c'+(i+1);a.textContent=i+1;a.title=MNAMES[i];dotsNav.append(a)}
+let xpShown=null;
+function hud(pulse){const xp=done.size*100;let rk=RANKS[0][1];for(const[t,n]of RANKS)if(xp>=t)rk=n;$('#rank').textContent=rk;
+  const el=$('#xpn');if(xpShown===null){el.textContent=xp+' XP'}else countTo(el,xp,v=>Math.round(v)+' XP',900);el._cur=xp;xpShown=xp;$('#xpb').style.width=(xp/700*100)+'%';
+  $$('a',dotsNav).forEach((a,i)=>{a.classList.toggle('done',done.has(i));if(pulse===i){a.classList.remove('pulse');void a.offsetWidth;a.classList.add('pulse')}});
+  $$('.mission').forEach(m=>m.classList.toggle('done',done.has(+m.dataset.m)))}
+hud();
+let toastT=0;function toast(sm,msg){const t=$('#toast');$('#tsm').textContent=sm;$('#tmsg').textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2800)}
+function complete(i){if(done.has(i))return;const before=done.size*100;done.add(i);const s=store.get();s.m=[...done];store.set(s);
+  hud(i);const m=$(`.mission[data-m="${i}"]`);if(m)burstEl(m,70,1.1);arp(523);
+  const after=done.size*100;let up=null;for(const[t,n]of RANKS)if(before<t&&after>=t)up=n;
+  toast(up?'Rank up · '+up:'Mission '+(i+1)+' complete',up?MNAMES[i]+'. You leveled up!':MNAMES[i]+'. +100 XP');
+  if(done.size===7)setTimeout(()=>{burst(innerWidth/2,innerHeight/2,180,1.6);arp(784);toast('All missions done','You are officially a Gradient Booster.')},1600)}
+
+/* reveal on scroll */
+const rio=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');rio.unobserve(e.target)}}),{rootMargin:'0px 0px -10% 0px'});
+$$('.rv').forEach(el=>rio.observe(el));
+/* sparks on button clicks */
+addEventListener('click',e=>{const b=e.target.closest('.btn,.seg button,.ib');if(b&&e.detail)burst(e.clientX,e.clientY,10,.55)},true);
+
+/* ================= data + models ================= */
+function genData(name,n,seed,noise=1){const r=rng(seed),P=[];
+  for(let i=0;i<n;i++){let x,y,c=i%2;
+    if(name==='blobs'){x=(c?.66:.34)+gauss(r)*.115*noise;y=(c?.4:.6)+gauss(r)*.115*noise}
+    else if(name==='moons'){const t=r()*Math.PI;let X=c?1-Math.cos(t):Math.cos(t),Y=c?.5-Math.sin(t):Math.sin(t);X+=gauss(r)*.17*noise;Y+=gauss(r)*.17*noise;x=(X+1.25)/3.5;y=1-(Y+.85)/2.2}
+    else if(name==='circles'){const a=r()*6.2832,rad=(c?.36:.17)+gauss(r)*.05*noise;x=.5+Math.cos(a)*rad;y=.5+Math.sin(a)*rad}
+    else if(name==='xor'){x=.05+r()*.9;y=.05+r()*.9;c=((x>.5)!==(y>.5))?1:0;x+=gauss(r)*.035*noise;y+=gauss(r)*.035*noise}
+    else{const t=.18+r()*.82,a=t*3.2*Math.PI+(c?Math.PI:0),rad=t*.43;x=.5+Math.cos(a)*rad+gauss(r)*.028*noise;y=.5+Math.sin(a)*rad+gauss(r)*.028*noise}
+    if(r()<.04)c=1-c;P.push([clamp(x,.015,.985),clamp(y,.015,.985),c])}
+  return P}
+function splitData(P,frac,seed){const r=rng(seed+99),a=P.slice();for(let i=a.length-1;i>0;i--){const j=r()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}const k=Math.round(a.length*frac);return[a.slice(0,k),a.slice(k)]}
+const gini=(a,b)=>{const n=a+b;if(!n)return 0;const p=b/n;return 2*p*(1-p)};
+function bestSplit(P,feats){let best=null;const n=P.length;let t1=0;for(const p of P)t1+=p[2];
+  for(const f of feats){const s=P.slice().sort((a,b)=>a[f]-b[f]);let l1=0;
+    for(let i=0;i<n-1;i++){l1+=s[i][2];if(s[i][f]===s[i+1][f])continue;const nl=i+1,nr=n-nl,r1=t1-l1,g=(nl*gini(nl-l1,l1)+nr*gini(nr-r1,r1))/n;
+      if(!best||g<best.g-1e-12)best={f,t:(s[i][f]+s[i+1][f])/2,g}}}
+  return best}
+function buildTree(P,maxD,opt={},d=0){let n1=0;for(const p of P)n1+=p[2];const n=P.length,node={n,p:n?n1/n:.5,g:gini(n-n1,n1),d};
+  if(d>=maxD||n<2||n1===0||n1===n){node.leaf=true;return node}
+  let s;if(opt.rf){const f=opt.r()<.5?0:1;s=bestSplit(P,[f])||bestSplit(P,[1-f])}else s=bestSplit(P,[0,1]);
+  if(!s){node.leaf=true;return node}
+  node.f=s.f;node.t=s.t;const L=[],R=[];for(const p of P)(p[s.f]<s.t?L:R).push(p);
+  if(!L.length||!R.length){node.leaf=true;return node}
+  node.l=buildTree(L,maxD,opt,d+1);node.r=buildTree(R,maxD,opt,d+1);return node}
+function predT(n,x,y){while(!n.leaf)n=(n.f?y:x)<n.t?n.l:n.r;return n.p}
+function leaves(n){return n.leaf?1:leaves(n.l)+leaves(n.r)}
+function accOf(P,fn){let k=0;for(const p of P)if((fn(p[0],p[1])>=.5?1:0)===p[2])k++;return P.length?k/P.length:0}
+// XGBoost-style tree on gradients/hessians
+function xgbBuild(X,g,h,idx,o,d=0,path=''){let G=0,H=0;for(const i of idx){G+=g[i];H+=h[i]}
+  const node={G,H,n:idx.length,d,path,w:-G/(H+o.lambda)};
+  if(d>=o.maxD||idx.length<2){node.leaf=true;return node}
+  const nf=X[idx[0]].length,base=G*G/(H+o.lambda);let best=null;
+  for(let f=0;f<nf;f++){const s=idx.slice().sort((a,b)=>X[a][f]-X[b][f]);let GL=0,HL=0;
+    for(let k=0;k<s.length-1;k++){GL+=g[s[k]];HL+=h[s[k]];if(X[s[k]][f]===X[s[k+1]][f])continue;const GR=G-GL,HR=H-HL;if(HL<o.minH||HR<o.minH)continue;
+      const gain=.5*(GL*GL/(HL+o.lambda)+GR*GR/(HR+o.lambda)-base);if(!best||gain>best.gain)best={f,t:(X[s[k]][f]+X[s[k+1]][f])/2,gain}}}
+  if(!best||best.gain<=1e-9){node.leaf=true;return node}
+  node.f=best.f;node.t=best.t;node.gain=best.gain;const L=[],R=[];for(const i of idx)(X[i][best.f]<best.t?L:R).push(i);
+  node.l=xgbBuild(X,g,h,L,o,d+1,path+'L');node.r=xgbBuild(X,g,h,R,o,d+1,path+'R');return node}
+const leafish=n=>n.leaf||n.cut;
+function prune(n,gamma){if(n.leaf){n.cut=false;return}prune(n.l,gamma);prune(n.r,gamma);n.cut=leafish(n.l)&&leafish(n.r)&&n.gain<gamma}
+function predX(n,x){while(!leafish(n))n=x[n.f]<n.t?n.l:n.r;return n.w}
+const sigmoid=z=>1/(1+Math.exp(-z));
+
+/* ================= tree diagram ================= */
+function renderTree(svg,root,o){const items=[],edges=[];let lx=0;const maxD=o.maxDepth??99;
+  (function lay(n,d,path){const it={n,d,path};items.push(it);
+    if(!n.leaf&&d<maxD){const a=lay(n.l,d+1,path+'L'),b=lay(n.r,d+1,path+'R');it.x=(a.x+b.x)/2;edges.push([it,a,'yes'],[it,b,'no'])}else{it.x=lx++;it.trunc=!n.leaf}
+    return it})(root,0,'');
+  const W=112,H=82,NW=100,NH=46,depth=Math.max(...items.map(i=>i.d)),width=Math.max(1,lx)*W,height=(depth+1)*H;
+  const px=it=>it.x*W+W/2,py=it=>it.d*H+NH/2+4;
+  let s='';
+  for(const[a,b,lab]of edges){const x1=px(a),y1=py(a)+NH/2,x2=px(b),y2=py(b)-NH/2,my=(y1+y2)/2;
+    s+=`<path class="te" data-p="${b.path}" style="--d:${a.d}" pathLength="1" d="M${x1} ${y1}C${x1} ${my} ${x2} ${my} ${x2} ${y2}"/>`;
+    if(a.d===0)s+=`<text class="tel" x="${(x1+x2)/2+(lab==='yes'?-14:14)}" y="${my}">${lab}</text>`}
+  for(const it of items){const L=o.label(it.n,it.trunc),k=it.trunc?'more':it.n.leaf?'leaf':'split';
+    s+=`<g class="tn ${k} ${o.tone?o.tone(it.n,it.trunc):''}" data-p="${it.path}" transform="translate(${px(it)} ${py(it)})" style="--d:${it.d}"><g class="pop"><rect x="${-NW/2}" y="${-NH/2}" width="${NW}" height="${NH}" rx="11"/><text class="t1" y="-3">${L[0]}</text><text class="t2" y="13">${L[1]}</text></g></g>`}
+  svg.setAttribute('viewBox',`0 0 ${width} ${height}`);svg.style.minWidth=Math.min(width,lx*74)+'px';svg.style.maxWidth=width*1.15+'px';
+  svg.classList.toggle('noanim',!!o.noanim||RM);svg.innerHTML=s;return items}
+const fx2=v=>v.toFixed(2).replace(/^0\./,'.').replace(/^-0\./,'-.');
+
+/* ================= hero: a forest growing ================= */
+(function hero(){const cv=$('#heroCv');let T=[],t0=performance.now(),vis=true,raf=0,W=0,H=0;
+  function gen(){const r=rng(7);T=[];const n=Math.max(8,Math.round(W/62));for(let i=0;i<n;i++){const layer=r();T.push({x:(i+.5)/n*W+(r()-.5)*50,s:(.45+layer*.75)*Math.min(H*.22,150),dep:6+(r()*2|0),delay:.15+r()*1.3,seed:r()*1e9|0,layer})}T.sort((a,b)=>a.layer-b.layer)}
+  function size(){const{w,h}=cvs(cv);W=w;H=h;gen()}
+  function draw(now){const{c,w,h}=cvs(cv);const t=(now-t0)/1000;c.clearRect(0,0,w,h);
+    const gr=c.createLinearGradient(0,h*.4,0,h);gr.addColorStop(0,'rgba(58,109,255,0)');gr.addColorStop(1,'rgba(58,109,255,.13)');c.fillStyle=gr;c.fillRect(0,0,w,h);
+    const segs=[[],[],[],[],[],[],[],[],[]],tips=[];
+    for(const tr of T){const p=RM?1:ease(clamp((t-tr.delay)/2.2,0,1)),g=p*tr.dep,r=rng(tr.seed),base=h*(.97-tr.layer*.06);
+      (function br(x,y,a,len,d){const f=clamp(g-d,0,1);if(f<=0)return;const sw=RM?0:Math.sin(t*1.2+tr.x*.013+d)*.025*d,ang=a+sw,x2=x+Math.cos(ang)*len*f,y2=y+Math.sin(ang)*len*f;
+        segs[Math.min(d,8)].push(x,y,x2,y2,tr.layer);const s1=.3+r()*.3,s2=.3+r()*.3,k1=.68+r()*.12,k2=.68+r()*.12,ok=r();
+        if(d<tr.dep-1){br(x2,y2,ang-s1,len*k1,d+1);br(x2,y2,ang+s2,len*k2,d+1)}else if(f>=1)tips.push(x2,y2,tr.layer,ok)})(tr.x,base,-Math.PI/2,tr.s*.42,0)}
+    c.lineCap='round';
+    for(let d=0;d<9;d++){const S=segs[d];if(!S.length)continue;c.lineWidth=Math.max(.6,4.2-d*.55);c.strokeStyle=`rgba(143,176,255,${.22+.06*(8-d)/8})`;c.beginPath();for(let i=0;i<S.length;i+=5){c.moveTo(S[i],S[i+1]);c.lineTo(S[i+2],S[i+3])}c.stroke()}
+    for(let i=0;i<tips.length;i+=4){const L=tips[i+2],tw=RM?1:.6+.4*Math.sin(t*2+i);c.fillStyle=tips[i+3]<.5?`rgba(58,109,255,${.7*tw})`:`rgba(255,107,74,${.6*tw})`;c.beginPath();c.arc(tips[i],tips[i+1],1.6+L*1.6,0,6.2832);c.fill()}
+    if(vis&&!RM)raf=requestAnimationFrame(draw)}
+  size();new ResizeObserver(()=>{size();if(RM||!vis)draw(performance.now())}).observe(cv);
+  new IntersectionObserver(es=>{vis=es[0].isIntersecting;cancelAnimationFrame(raf);if(vis)raf=requestAnimationFrame(draw)}).observe(cv);
+  raf=requestAnimationFrame(draw)})();
+
+/* ================= 01: a single tree ================= */
+const C1={ds:'blobs',seed:3,f:0,t:.18,mode:'split',depth:1,auto:false,searching:false,curves:null,off:mkOff(128),prev:mkOff(128),rev:1};
+const cv1=$('#cv1');
+function c1Data(){C1.train=genData(C1.ds,165,C1.seed);C1.test=genData(C1.ds,600,C1.seed+500);C1.testShow=C1.test.slice(0,55);C1.best=bestSplit(C1.train,[0,1]);C1.curves=null;C1.auto=true;C1.t=.18;C1.f=0;$$('#f1 button').forEach(b=>b.classList.toggle('on',b.dataset.v==='0'));$('#best1').textContent='Best: ?';
+  c1Grow(true);c1Update();draw1();drawCh1()}
+function c1Counts(){let l0=0,l1=0,r0=0,r1=0;for(const p of C1.train){if(p[C1.f]<C1.t){p[2]?l1++:l0++}else{p[2]?r1++:r0++}}const n=C1.train.length;return{l0,l1,r0,r1,g:((l0+l1)*gini(l0,l1)+(r0+r1)*gini(r0,r1))/n}}
+function c1Update(){const k=c1Counts(),fn=['x','y'][C1.f];
+  $('#q1').innerHTML=`Is <em>${fn}</em> &lt; ${C1.t.toFixed(2)}?`;$('#t1v').textContent=C1.t.toFixed(2);
+  const t1=$('#t1');t1.value=Math.round(C1.t*1000);setRange(t1);
+  const L=k.l0+k.l1||1,R=k.r0+k.r1||1;$('#lb').style.width=k.l0/L*100+'%';$('#lc').style.width=k.l1/L*100+'%';$('#rb').style.width=k.r0/R*100+'%';$('#rc').style.width=k.r1/R*100+'%';
+  $('#lt').textContent=`${k.l0} blue · ${k.l1} coral`;$('#rt').textContent=`${k.r0} blue · ${k.r1} coral`;
+  $('#g1').textContent=k.g.toFixed(3);$('#gbar').style.width=clamp(k.g/.5,0,1)*100+'%';
+  const ok=k.g<=C1.best.g+.02;const m=$('#meter'),was=m.classList.contains('ok');m.classList.toggle('ok',ok);
+  if(ok&&!was&&!C1.searching){tone(880,.12,'triangle');if(!C1.auto)burstEl(m,18,.7)}
+  if(ok&&!C1.auto&&!C1.searching)complete(0);return k}
+function draw1(){const{c,w,h}=cvs(cv1);bg(c,w,h);
+  if(C1.mode==='grow'){drawOff(c,C1.prev,w,h,1,false);if(C1.rev<1){c.save();c.beginPath();c.arc(w/2,h/2,C1.rev*w*.75,0,6.2832);c.clip();c.fillStyle='#0a0b0e';c.fillRect(0,0,w,h);drawOff(c,C1.off,w,h,1,false);c.restore()}else drawOff(c,C1.off,w,h,1,false)}
+  else{const k=c1Counts(),L=k.l0+k.l1,R=k.r0+k.r1,lc=k.l1>k.l0?CORAL:BLUE,rc=k.r1>k.r0?CORAL:BLUE,lp=L?Math.max(k.l0,k.l1)/L:0,rp=R?Math.max(k.r0,k.r1)/R:0;
+    c.fillStyle=`rgba(${lc},${.05+.13*(lp-.5)*2})`;C1.f?c.fillRect(0,0,w,C1.t*h):c.fillRect(0,0,C1.t*w,h);
+    c.fillStyle=`rgba(${rc},${.05+.13*(rp-.5)*2})`;C1.f?c.fillRect(0,C1.t*h,w,h):c.fillRect(C1.t*w,0,w,h)}
+  dots(c,C1.testShow,w,h,{hollow:true,r:Math.max(2.4,w/125)});c.globalAlpha=1;dots(c,C1.train,w,h);
+  if(C1.mode==='split'){const ok=$('#meter').classList.contains('ok'),cl=ok?'#4be3a0':'#f3f4f6',x=C1.t*w,y=C1.t*h;
+    c.save();c.shadowColor=ok?'#4be3a0':'#3a6dff';c.shadowBlur=16;c.strokeStyle=cl;c.lineWidth=2.5;c.setLineDash([10,6]);c.beginPath();C1.f?(c.moveTo(0,y),c.lineTo(w,y)):(c.moveTo(x,0),c.lineTo(x,h));c.stroke();c.restore();
+    const hx=C1.f?w/2:x,hy=C1.f?y:h/2;c.fillStyle=cl;c.beginPath();c.arc(hx,hy,13,0,6.2832);c.fill();c.fillStyle='#08080a';c.font='700 13px Supreme,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(C1.f?'⇕':'⇔',hx,hy+1);
+    c.font='500 10px "Martian Mono",monospace';c.fillStyle='rgba(243,244,246,.75)';
+    if(C1.f){c.textAlign='left';c.fillText('YES ↑',10,Math.max(14,y-12));c.fillText('NO ↓',10,Math.min(h-10,y+16))}else{c.textAlign='right';c.fillText('← YES',Math.max(54,x-10),16);c.textAlign='left';c.fillText('NO →',Math.min(w-44,x+10),16)}}
+  c.textAlign='left';c.textBaseline='alphabetic'}
+function drawCh1(){const cv=$('#ch1'),cur=C1.curves;const{c,w,h}=cvs(cv);c.clearRect(0,0,w,h);
+  c.font='400 9px "Martian Mono",monospace';c.fillStyle='#6b7079';
+  if(!cur){c.fillText('IMPURITY FOR EVERY POSSIBLE SPLIT SHOWS UP HERE',4,h/2);return}
+  const X=v=>6+v*(w-12),Y=v=>h-10-(clamp(v,0,.5)/.5)*(h-22);
+  c.strokeStyle='rgba(255,255,255,.07)';c.beginPath();c.moveTo(0,Y(0)+.5);c.lineTo(w,Y(0)+.5);c.moveTo(0,Y(.5)+.5);c.lineTo(w,Y(.5)+.5);c.stroke();
+  [[cur[0],'#8fb0ff'],[cur[1],'#ffc857']].forEach(([s,cl])=>{if(!s.length)return;c.strokeStyle=cl;c.lineWidth=2;c.beginPath();s.forEach((p,i)=>i?c.lineTo(X(p[0]),Y(p[1])):c.moveTo(X(p[0]),Y(p[1])));c.stroke()});
+  c.fillStyle='#8fb0ff';c.fillRect(6,6,8,3);c.fillStyle='#6b7079';c.fillText('x splits',18,11);c.fillStyle='#ffc857';c.fillRect(80,6,8,3);c.fillStyle='#6b7079';c.fillText('y splits',92,11);
+  if(cur.done){const b=C1.best,cl=b.f?'#ffc857':'#8fb0ff';c.fillStyle=cl;c.beginPath();c.arc(X(b.t),Y(b.g),5,0,6.2832);c.fill();c.fillStyle='#f3f4f6';c.fillText('best',X(b.t)+8,Y(b.g)+3)}}
+function setT(v,user=true){C1.t=clamp(v,0,1);if(user)C1.auto=false;c1Update();draw1()}
+let drag1=false,lastTick=0;
+cv1.addEventListener('pointerdown',e=>{if(C1.mode!=='split'||C1.searching||e.pointerType==='touch')return;drag1=true;cv1.setPointerCapture(e.pointerId);p1(e);$('#tip1').style.opacity=0});
+cv1.addEventListener('pointermove',e=>{if(C1.mode==='split'&&e.pointerType!=='touch')cv1.style.cursor=C1.f?'ns-resize':'ew-resize';if(drag1)p1(e)});
+cv1.addEventListener('pointerup',()=>drag1=false);
+cv1.addEventListener('click',e=>{if(C1.mode!=='split'||C1.searching||e.pointerType==='mouse')return;p1(e);$('#tip1').style.opacity=0});
+function p1(e){const r=cv1.getBoundingClientRect();setT(C1.f?(e.clientY-r.top)/r.height:(e.clientX-r.left)/r.width);const now=performance.now();if(now-lastTick>45){lastTick=now;tone(300+(.5-c1Counts().g)*1400,.03,'sine',.025)}}
+$('#t1').addEventListener('input',e=>{if(C1.searching)return;setT(e.target.value/1000);$('#tip1').style.opacity=0;const now=performance.now();if(now-lastTick>45){lastTick=now;tone(300+(.5-c1Counts().g)*1400,.03,'sine',.025)}});
+segs('#f1',v=>{C1.f=+v;C1.auto=false;c1Update();draw1()});
+segs('#d1',v=>{C1.ds=v;c1Data()});
+$('#r1').addEventListener('click',()=>{C1.seed++;c1Data();tone(440,.06)});
+segs('#m1',v=>{C1.mode=v;$('#s1split').hidden=v!=='split';$('#s1grow').hidden=v!=='grow';$('#f1foot').hidden=v!=='grow';$('#tip1').textContent=v==='split'?(matchMedia('(pointer:coarse)').matches?'Tap to move the line':'Drag the line'):'Every box is one answer';$('#tip1').style.opacity=1;if(v==='grow')c1Grow();draw1()});
+$('#search1').addEventListener('click',async()=>{if(C1.searching)return;C1.searching=true;C1.auto=true;$('#search1').disabled=true;const cur=[[],[]];C1.curves=cur;
+  for(const f of[0,1]){C1.f=f;$$('#f1 button').forEach(b=>b.classList.toggle('on',+b.dataset.v===f));
+    const vals=[...new Set(C1.train.map(p=>p[f]))].sort((a,b)=>a-b),cand=[];for(let i=0;i<vals.length-1;i++)cand.push((vals[i]+vals[i+1])/2);
+    const step=Math.max(1,Math.floor(cand.length/70));for(let i=0;i<cand.length;i+=step){C1.t=cand[i];const g=c1Counts().g;cur[f].push([C1.t,g]);c1Update();draw1();drawCh1();if(i%(step*3)===0)tone(260+(.5-g)*1600,.035,'sine',.02);await frame()}}
+  cur.done=true;const b=C1.best;C1.f=b.f;$$('#f1 button').forEach(x=>x.classList.toggle('on',+x.dataset.v===b.f));
+  const from=C1.t;await tween(500,t=>{C1.t=lerp(from,b.t,ease(t));c1Update();draw1()});C1.t=b.t;
+  C1.searching=false;c1Update();draw1();drawCh1();$('#best1').textContent='Best: '+b.g.toFixed(3);arp(440);burstEl(cv1,40,.9);$('#search1').disabled=false;
+  toast('Found it','Best split: '+['x','y'][b.f]+' < '+b.t.toFixed(2)+'. Now match it yourself.')});
+function c1Grow(silent){const tree=buildTree(C1.train,C1.depth);C1.tree=tree;
+  const ctx=C1.prev.getContext('2d');ctx.clearRect(0,0,128,128);ctx.drawImage(C1.off,0,0);
+  paint(C1.off,(i,j)=>predT(tree,(i+.5)/128,(j+.5)/128));
+  $('#dep1v').textContent=C1.depth;const lv=leaves(tree),tra=accOf(C1.train,(x,y)=>predT(tree,x,y)),tea=accOf(C1.test,(x,y)=>predT(tree,x,y));
+  countTo($('#lv1'),lv,v=>Math.round(v));countTo($('#tra1'),tra*100,v=>v.toFixed(0)+'%');countTo($('#tea1'),tea*100,v=>v.toFixed(0)+'%');
+  $('#of1').hidden=!(tra-tea>.08&&C1.depth>=4);
+  if(C1.mode==='grow'){renderTree($('#tree1'),tree,{maxDepth:4,label:(n,tr)=>tr?['…','+'+(leaves(n)-1)+' more splits']:n.leaf?[(n.p>=.5?'Coral ':'Blue ')+Math.round(Math.max(n.p,1-n.p)*100)+'%','n '+n.n]:[['x','y'][n.f]+' < '+n.t.toFixed(2),'gini '+fx2(n.g)+' · n '+n.n],tone:(n,tr)=>tr||!n.leaf?'':n.p>=.5?'c':'b'});
+    if(!silent){C1.rev=0;tween(520,t=>{C1.rev=ease(t);draw1()})}else C1.rev=1}}
+$('#dep1').addEventListener('input',e=>{C1.depth=+e.target.value;c1Grow();tone(330+C1.depth*60,.07,'triangle',.04)});
+
+/* ================= 02 + 03: random forest ================= */
+const F={ds:'moons',seed:5,trees:[],res:64,busy:false,anim:null,probe:null,last:null,off:mkOff(64),loff:mkOff(64),growing:false};
+const cv2=$('#cv2'),cv3=$('#cv3'),thumbs=$('#thumbs'),votes=$('#votes');
+for(let i=0;i<100;i++)votes.append(document.createElement('i'));
+function fData(){F.train=genData(F.ds,200,F.seed,1.45);F.test=genData(F.ds,800,F.seed+500,1.45);F.testShow=F.test.slice(0,70);F.trees=[];F.last=null;F.anim=null;F.probe=null;
+  F.single=buildTree(F.train,14);F.singleAcc=accOf(F.test,(x,y)=>predT(F.single,x,y));
+  thumbs.innerHTML='<p class="empty">No trees yet. Grow one.</p>';['#u2','#o2'].forEach(s=>{$(s).textContent='-';$(s)._cur=undefined});
+  syncForest();draw2();voteUI()}
+function makeTree(){const r=rng(F.seed*7919+F.trees.length*104729+1),n=F.train.length,cnt=new Uint8Array(n),order=[];for(let i=0;i<n;i++){const j=r()*n|0;cnt[j]++;order.push(j)}
+  const S=[];for(let i=0;i<n;i++)for(let k=0;k<cnt[i];k++)S.push(F.train[i]);const tree=buildTree(S,14,{rf:true,r});
+  const res=F.res,cells=new Uint8Array(res*res);for(let j=0;j<res;j++)for(let i=0;i<res;i++)cells[j*res+i]=Math.round(predT(tree,(i+.5)/res,(j+.5)/res)*255);
+  const tp=new Float32Array(F.test.length);F.test.forEach((p,k)=>tp[k]=predT(tree,p[0],p[1]));let u=0;for(const c of cnt)if(c)u++;
+  return{tree,cnt,order,cells,tp,u}}
+function thumb(T){const res=F.res,o=mkOff(res);paint(o,(i,j)=>T.cells[j*res+i]/255);const cv=document.createElement('canvas');cv.width=cv.height=96;const c=cv.getContext('2d');c.fillStyle='#0a0b0e';c.fillRect(0,0,96,96);c.imageSmoothingEnabled=true;c.drawImage(o,0,0,96,96);return cv}
+function addThumb(T){const em=$('.empty',thumbs);if(em)em.remove();const n=F.trees.length;const more=$('.more',thumbs);
+  if(n<=29){const t=thumb(T);more?thumbs.insertBefore(t,more):thumbs.append(t)}else{(more||thumbs.appendChild(Object.assign(document.createElement('span'),{className:'more'}))).textContent='+'+(n-29)}}
+function rebuildThumbs(){thumbs.innerHTML='';if(!F.trees.length){thumbs.innerHTML='<p class="empty">No trees yet. Grow one.</p>';return}F.trees.forEach((T,i)=>{if(i<29)thumbs.append(thumb(T))});if(F.trees.length>29){const s=document.createElement('span');s.className='more';s.textContent='+'+(F.trees.length-29);thumbs.append(s)}}
+function forestAcc(k){if(!k)return 0;let ok=0;F.test.forEach((p,i)=>{let s=0;for(let t=0;t<k;t++)s+=F.trees[t].tp[i];if((s/k>=.5?1:0)===p[2])ok++});return ok/F.test.length}
+function syncForest(){const k=F.trees.length,res=F.res;
+  if(k){const sum=new Float32Array(res*res);for(const T of F.trees){const c=T.cells;for(let i=0;i<sum.length;i++)sum[i]+=c[i]}paint(F.off,(i,j)=>sum[j*res+i]/255/k)}
+  const n3=$('#n3');if(!F.growing){n3.value=k;setRange(n3);$('#n3v').textContent=k}countTo($('#n2'),k,v=>Math.round(v));
+  const fa=forestAcc(k);if(!F.accH)F.accH=[];F.accH.length=0;
+  const hist=[];if(k){const s=new Float32Array(F.test.length);for(let t=0;t<k;t++){const tp=F.trees[t].tp;let ok=0;for(let i=0;i<s.length;i++){s[i]+=tp[i];if((s[i]/(t+1)>=.5?1:0)===F.test[i][2])ok++}hist.push(ok/s.length)}}
+  countTo($('#fa3'),k?fa*100:0,v=>k?v.toFixed(1)+'%':'-');$('#sa3').textContent=pct(F.singleAcc);
+  const g=$('#gain3');if(k){const d=(fa-F.singleAcc)*100;g.textContent=(d>=0?'+':'')+d.toFixed(1)+' points';g.classList.toggle('neg',d<0)}else{g.textContent='-';g.classList.remove('neg')}
+  const lo3=Math.max(.5,Math.floor((Math.min(F.singleAcc,...hist)-.03)*50)/50);lineChart($('#ch3'),[{d:[F.singleAcc],c:CC,flat:true,dash:[5,4],lw:1.5},{d:hist,c:CB,lw:2.2}],{min:lo3,max:1,n:Math.max(10,k),label:['100%',Math.round(lo3*100)+'%']});
+  if(k>=5)complete(1);if(k>=50)complete(2);draw3();if(F.probe)voteUI(true)}
+function draw2(){const{c,w,h}=cvs(cv2);bg(c,w,h);const A=F.anim,r=Math.max(2.6,w/115);
+  if(A&&A.phase==='region'){drawOff(c,A.off,w,h,.25);c.save();c.beginPath();c.arc(w/2,h/2,A.t*w*.75,0,6.2832);c.clip();drawOff(c,A.off,w,h);c.restore()}
+  else if(!A&&F.last)drawOff(c,F.loff,w,h,.85);
+  const T=A?A.T:F.last;
+  if(!T){dots(c,F.train,w,h);return}
+  const seen=A&&A.phase==='draw'?new Uint8Array(F.train.length):null;if(seen)for(let i=0;i<A.k;i++)seen[T.order[i]]++;
+  F.train.forEach((p,i)=>{const cnt=seen?seen[i]:T.cnt[i],x=p[0]*w,y=p[1]*h;
+    if(!cnt){c.globalAlpha=seen?.35:(A?lerp(.35,.18,A.t):.22);dot(c,x,y,r,'#8b8f98',true);c.globalAlpha=1;return}
+    dot(c,x,y,r,col(p[2]));
+    if(cnt>1){c.font='700 9px "Martian Mono",monospace';c.fillStyle='#ffc857';c.fillText('×'+cnt,x+r+1,y-r)}});
+  if(seen&&A.k<T.order.length){const j=T.order[A.k],p=F.train[j];c.strokeStyle='#f3f4f6';c.lineWidth=2;c.beginPath();c.arc(p[0]*w,p[1]*h,r+6+Math.sin(A.k)*2,0,6.2832);c.stroke()}}
+function draw3(){const{c,w,h}=cvs(cv3);bg(c,w,h);const k=F.trees.length;
+  if(k)drawOff(c,F.off,w,h);dots(c,F.testShow,w,h,{hollow:true,r:Math.max(2.4,w/125)});dots(c,F.train,w,h);
+  if(!k){c.fillStyle='rgba(8,8,10,.6)';c.fillRect(0,0,w,h);c.fillStyle='#c5c8cf';c.font='600 15px Supreme,sans-serif';c.textAlign='center';c.fillText('No forest yet. Drag the slider below,',w/2,h/2-8);c.fillText('or grow trees in chapter 2.',w/2,h/2+14);c.textAlign='left'}
+  if(F.probe){const[x,y]=F.probe;c.save();c.shadowColor='#fff';c.shadowBlur=14;c.strokeStyle='#fff';c.lineWidth=2.5;c.beginPath();c.arc(x*w,y*h,10,0,6.2832);c.stroke();c.restore();c.fillStyle='#fff';c.beginPath();c.arc(x*w,y*h,3,0,6.2832);c.fill()}}
+function voteUI(quiet){const cells=votes.children,k=F.trees.length;
+  if(!F.probe||!k){for(const v of cells)v.className='';$('#tb').style.width='50%';$('#tc').style.width='50%';$('#vd3').textContent=k?'Drop a dot on the plot.':'Grow some trees first.';return}
+  const[x,y]=F.probe;let nb=0,nc=0,ps=0;
+  F.trees.forEach((T,i)=>{const p=predT(T.tree,x,y);ps+=p;const v=p>=.5?'c':'b';v==='c'?nc++:nb++;
+    if(i<100){const el=cells[i];if(!el.classList.contains(v)){el.className=v;if(!quiet&&!RM){el.style.transitionDelay=(i*6)+'ms';el.classList.add('flip');setTimeout(()=>el.classList.remove('flip'),300+i*6)}}}});
+  for(let i=k;i<100;i++)cells[i].className='';
+  $('#tb').style.width=nb/k*100+'%';$('#tc').style.width=nc/k*100+'%';
+  const avg=ps/k,win=avg>=.5?'Coral':'Blue',share=avg>=.5?avg:1-avg;
+  $('#vd3').innerHTML=`<span class="${avg>=.5?'c':'b'}">${win}</span>, with ${Math.round(share*100)}% confidence <span class="note" style="font:400 12px var(--mono)">(${nb} blue · ${nc} coral votes)</span>`}
+function probe(e){const r=cv3.getBoundingClientRect();F.probe=[clamp((e.clientX-r.left)/r.width,0,1),clamp((e.clientY-r.top)/r.height,0,1)];$('#tip3').style.opacity=0;draw3();voteUI()}
+cv3.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')probe(e)});
+cv3.addEventListener('click',e=>{probe(e);tone(700,.07,'triangle');burst(e.clientX,e.clientY,12,.5)});
+async function grow2(){if(F.busy||F.growing||F.trees.length>=100)return;F.busy=true;$('#grow2').disabled=true;$('#tip2').style.opacity=0;const T=makeTree(),n=F.train.length;
+  const A={T,phase:'draw',k:0,t:0,off:paint(mkOff(F.res),(i,j)=>T.cells[j*F.res+i]/255)};F.anim=A;
+  let lastK=-1;await tween(1100,t=>{A.k=Math.floor(n*t);if(A.k-lastK>=9){lastK=A.k;tone(480+(A.k%5)*70,.025,'sine',.018)}draw2()});A.k=n;
+  A.phase='oob';countTo($('#u2'),T.u/n*100,v=>v.toFixed(0)+'%');countTo($('#o2'),(n-T.u)/n*100,v=>v.toFixed(0)+'%');await tween(450,t=>{A.t=t;draw2()});
+  A.phase='region';tone(392,.15,'triangle');await tween(600,t=>{A.t=ease(t);draw2()});await wait(RM?0:350);
+  F.last=T;F.loff.getContext('2d').drawImage(A.off,0,0);F.anim=null;F.trees.push(T);addThumb(T);bump($('#n2'));tone(660,.12,'triangle');const th=thumbs.lastElementChild;if(th)burstEl(th,14,.6);
+  syncForest();draw2();F.busy=false;$('#grow2').disabled=false}
+$('#grow2').addEventListener('click',grow2);
+$('#grow10').addEventListener('click',async()=>{if(F.busy||F.growing)return;F.busy=true;$('#tip2').style.opacity=0;
+  for(let i=0;i<10&&F.trees.length<100;i++){const T=makeTree();F.trees.push(T);addThumb(T);F.last=T;paint(F.loff,(a,b)=>T.cells[b*F.res+a]/255);tone(520+i*40,.05,'triangle',.03);
+    countTo($('#u2'),T.u/F.train.length*100,v=>v.toFixed(0)+'%');countTo($('#o2'),(F.train.length-T.u)/F.train.length*100,v=>v.toFixed(0)+'%');syncForest();draw2();await wait(RM?0:70)}F.busy=false});
+segs('#d2',v=>{F.ds=v;fData()});
+$('#n3').addEventListener('input',e=>{const v=+e.target.value;$('#n3v').textContent=v;if(F.busy)return;
+  if(v<F.trees.length){F.target=v;if(F.growing)return;F.trees.length=v;F.last=F.trees[v-1]||null;if(F.last)paint(F.loff,(a,b)=>F.last.cells[b*F.res+a]/255);rebuildThumbs();syncForest();draw2()}
+  else if(v>F.trees.length){F.target=v;if(F.growing)return;F.growing=true;(async function loop(){while(F.trees.length<F.target){for(let q=0;q<2&&F.trees.length<F.target;q++){const T=makeTree();F.trees.push(T);addThumb(T);F.last=T}
+      if(F.trees.length%5===0)tone(500+F.trees.length*4,.03,'sine',.02);syncForest();await frame()}
+    if(F.last)paint(F.loff,(a,b)=>F.last.cells[b*F.res+a]/255);F.growing=false;syncForest();draw2()})()}});
+
+/* ================= 04: boosting ================= */
+const B={lr:.3,depth:2,seed:11,busy:false,anim:null,NG:200};
+const cv4=$('#cv4'),cv4r=$('#cv4r');
+const fTrue=x=>.55*Math.sin(6.2*x)+.35*x-.15;
+function bData(){const r=rng(B.seed);B.tr=[];B.te=[];for(let i=0;i<70;i++){const x=.02+r()*.96;B.tr.push([x,fTrue(x)+gauss(r)*.13])}for(let i=0;i<40;i++){const x=.02+r()*.96;B.te.push([x,fTrue(x)+gauss(r)*.13])}
+  B.X=B.tr.map(p=>[p[0]]);B.y=B.tr.map(p=>p[1]);B.idx=B.tr.map((_,i)=>i);B.base=B.y.reduce((a,b)=>a+b,0)/B.y.length;bReset()}
+function bReset(){B.F=new Float32Array(B.tr.length).fill(B.base);B.Ft=new Float32Array(B.te.length).fill(B.base);B.Fg=new Float32Array(B.NG).fill(B.base);B.trees=[];B.last=null;B.anim=null;
+  B.hist=[{tr:mse(B.F,B.tr),te:mse(B.Ft,B.te)}];B.loss0=B.hist[0].tr;bUI();draw4()}
+function mse(F,P){let s=0;P.forEach((p,i)=>{const d=p[1]-F[i];s+=d*d});return s/P.length}
+const gx=i=>i/(B.NG-1);
+function m4(w,h){const pad=14;return{X:x=>pad+x*(w-2*pad),Y:y=>h/2-y*(h*.4)}}
+function draw4(){const{c,w,h}=cvs(cv4);bg(c,w,h,8);const{X,Y}=m4(w,h),A=B.anim,k=A&&A.phase==='morph'?ease(A.t):0;
+  const Fv=(arr,d,i)=>arr[i]+(d?d[i]*k:0);
+  c.strokeStyle='rgba(255,255,255,.12)';c.setLineDash([4,6]);c.beginPath();c.moveTo(0,Y(0));c.lineTo(w,Y(0));c.stroke();c.setLineDash([]);
+  c.lineWidth=2;c.strokeStyle='rgba(255,107,74,.75)';c.beginPath();B.tr.forEach((p,i)=>{c.moveTo(X(p[0]),Y(p[1]));c.lineTo(X(p[0]),Y(Fv(B.F,A&&A.dF,i)))});c.stroke();
+  B.te.forEach(p=>dot(c,X(p[0]),Y(p[1]),3.6,'#8b8f98',true));B.tr.forEach(p=>dot(c,X(p[0]),Y(p[1]),3.8,'#f3f4f6'));
+  c.save();c.shadowColor=CB;c.shadowBlur=18;c.strokeStyle=CB;c.lineWidth=3.5;c.lineJoin='round';c.beginPath();for(let i=0;i<B.NG;i++){const x=X(gx(i)),y=Y(Fv(B.Fg,A&&A.dFg,i));i?c.lineTo(x,y):c.moveTo(x,y)}c.stroke();c.restore();
+  c.font='500 10px "Martian Mono",monospace';c.fillStyle='#8b8f98';c.fillText(B.trees.length?`model = average + ${B.trees.length} tree${B.trees.length>1?'s':''} × η`:'model = just the average',12,18);
+  draw4r()}
+function draw4r(){const{c,w,h}=cvs(cv4r);bg(c,w,h,8);const{X}=m4(w,h),Y=y=>h/2-y*(h*.62),A=B.anim,k=A&&A.phase==='morph'?ease(A.t):0;
+  c.strokeStyle='rgba(255,255,255,.15)';c.beginPath();c.moveTo(0,Y(0));c.lineTo(w,Y(0));c.stroke();
+  const bw=Math.max(2,w/170);c.fillStyle='rgba(255,107,74,.8)';B.tr.forEach((p,i)=>{const r=p[1]-(B.F[i]+(A&&A.dF?A.dF[i]*k:0)),y0=Y(0),y1=Y(r);c.fillRect(X(p[0])-bw/2,Math.min(y0,y1),bw,Math.abs(y1-y0))});
+  const T=A?A.tree:B.last;if(T){const reveal=A&&A.phase==='fit'?ease(A.t):1;c.save();c.shadowColor=CB;c.shadowBlur=12;c.strokeStyle=CB;c.lineWidth=3;c.beginPath();
+    const N=Math.max(2,Math.floor(B.NG*reveal));for(let i=0;i<N;i++){const x=X(gx(i)),y=Y(predX(T,[gx(i)]));i?c.lineTo(x,y):c.moveTo(x,y)}c.stroke();c.restore()}
+  c.font='500 10px "Martian Mono",monospace';c.fillStyle='#8b8f98';c.fillText(T?'blue = what the newest tree learned to predict':'coral bars = how wrong the model is right now',12,16)}
+function bUI(){const L=B.hist[B.hist.length-1];$('#rd4').textContent=B.trees.length;
+  countTo($('#tr4'),L.tr,v=>v.toFixed(3));countTo($('#te4'),L.te,v=>v.toFixed(3));countTo($('#pc4'),L.tr/B.loss0*100,v=>v.toFixed(0)+'%');
+  const top=Math.max(B.loss0,...B.hist.map(h=>h.te))*1.05;lineChart($('#ch4'),[{d:B.hist.map(h=>h.tr),c:CB,lw:2.2},{d:B.hist.map(h=>h.te),c:'#ffc857',lw:2}],{min:0,max:top,n:Math.max(12,B.hist.length)});
+  if(L.tr<=B.loss0*.2)complete(3)}
+async function bRound(dur){const g=B.tr.map((p,i)=>B.F[i]-p[1]),h=B.tr.map(()=>1);const tree=xgbBuild(B.X,g,h,B.idx,{maxD:B.depth,lambda:1,minH:1});prune(tree,0);
+  const dF=new Float32Array(B.tr.length),dFt=new Float32Array(B.te.length),dFg=new Float32Array(B.NG);
+  B.tr.forEach((p,i)=>dF[i]=B.lr*predX(tree,[p[0]]));B.te.forEach((p,i)=>dFt[i]=B.lr*predX(tree,[p[0]]));for(let i=0;i<B.NG;i++)dFg[i]=B.lr*predX(tree,[gx(i)]);
+  const A={tree,dF,dFg,phase:'fit',t:0};B.anim=A;
+  await tween(dur*.45,t=>{A.t=t;draw4()});A.phase='morph';A.t=0;await tween(dur*.55,t=>{A.t=t;draw4()});
+  for(let i=0;i<B.F.length;i++)B.F[i]+=dF[i];for(let i=0;i<B.Ft.length;i++)B.Ft[i]+=dFt[i];for(let i=0;i<B.NG;i++)B.Fg[i]+=dFg[i];
+  B.trees.push(tree);B.last=tree;B.anim=null;B.hist.push({tr:mse(B.F,B.tr),te:mse(B.Ft,B.te)});draw4();bUI()}
+$('#b1').addEventListener('click',async()=>{if(B.busy)return;B.busy=true;tone(392,.08,'triangle');await bRound(1000);tone(523+B.trees.length*3,.1,'triangle');bump($('#tr4'));B.busy=false});
+$('#b10').addEventListener('click',async()=>{if(B.busy)return;B.busy=true;for(let i=0;i<10;i++){await bRound(RM?0:180);tone(440+i*35,.05,'triangle',.03)}bump($('#tr4'));B.busy=false});
+$('#b0').addEventListener('click',()=>{if(B.busy)return;bReset();tone(300,.08)});
+$('#lr4').addEventListener('input',e=>{B.lr=e.target.value/100;$('#lr4v').textContent=B.lr.toFixed(2)});
+$('#dp4').addEventListener('input',e=>{B.depth=+e.target.value;$('#dp4v').textContent=B.depth});
+
+/* ================= 05: under the hood ================= */
+const X5={lambda:1,gamma:0,sel:'',shown:null,items:null,sig:''};
+const cv5=$('#cv5'),svg5=$('#tree5');
+function walk(n,fn){fn(n);if(!n.leaf){walk(n.l,fn);walk(n.r,fn)}}
+function x5Build(){const g=B.tr.map(p=>B.base-p[1]),h=B.tr.map(()=>1);const t=xgbBuild(B.X,g,h,B.idx,{maxD:3,lambda:X5.lambda,minH:1});X5.tree=t;
+  let mx=0;walk(t,n=>{if(!n.leaf)mx=Math.max(mx,n.gain)});X5.maxGain=mx;
+  const sig=[];walk(t,n=>sig.push(n.leaf?'L':n.f+':'+n.t.toFixed(4)));const s=sig.join('|'),changed=s!==X5.sig;X5.sig=s;
+  X5.items=renderTree(svg5,t,{label:n=>n.leaf?['w '+(n.w>=0?'+':'')+n.w.toFixed(2),'n '+n.n]:['x < '+n.t.toFixed(2),'gain '+n.gain.toFixed(2)],tone:n=>n.leaf?(n.w>=0?'c':'b'):'',noanim:!changed});
+  if(!X5.find(X5.sel))X5.sel='';x5Prune(true)}
+X5.find=p=>{let n=X5.tree;for(const ch of p){if(!n||n.leaf)return null;n=ch==='L'?n.l:n.r}return n};
+function x5Prune(quiet){const t=X5.tree;prune(t,X5.gamma);let kept=0,cut=0;
+  const gone=new Set();(function mark(n,anc){if(anc)gone.add(n.path);if(!n.leaf){mark(n.l,anc||n.cut);mark(n.r,anc||n.cut)}})(t,false);
+  walk(t,n=>{if(!n.leaf){if(n.cut||gone.has(n.path))cut++;else kept++}});
+  $$('.tn',svg5).forEach(el=>{const p=el.dataset.p,n=X5.find(p);if(!n)return;el.classList.toggle('gone',gone.has(p));const wasCut=el.classList.contains('cut');el.classList.toggle('cut',!!n.cut&&!gone.has(p));el.classList.toggle('sel',p===X5.sel);
+    if(!n.leaf){const[t1,t2]=$$('text',el);if(n.cut&&!gone.has(p)){t1.textContent='w '+(n.w>=0?'+':'')+n.w.toFixed(2);t2.textContent='pruned · gain '+n.gain.toFixed(2)}else{t1.textContent='x < '+n.t.toFixed(2);t2.textContent='gain '+n.gain.toFixed(2)}
+      if(!quiet&&n.cut&&!wasCut&&!gone.has(p)){tone(220,.12,'sawtooth',.025);const r=el.getBoundingClientRect();burst(r.left+r.width/2,r.top+r.height/2,14,.6)}}});
+  $$('.te',svg5).forEach(el=>el.classList.toggle('gone',gone.has(el.dataset.p)));
+  const prevCut=X5.cut??cut;X5.cut=cut;countTo($('#kp5'),kept,v=>Math.round(v));countTo($('#pr5'),cut,v=>Math.round(v));if(cut!==prevCut)bump($('#pr5'));
+  if(cut>=2)complete(4);x5Formula();x5Steps()}
+function x5Formula(){const n=X5.find(X5.sel)||X5.tree,lam=X5.lambda,f=v=>v.toFixed(2);let s=`<div class="mono" style="margin-bottom:6px">${X5.sel?'Selected box':'Root (top box)'} · tap any box</div>`;
+  s+=`<div>G = sum of gradients = <b>${f(n.G)}</b> · H = sum of hessians = <b>${f(n.H)}</b></div>`;
+  s+=`<div class="eq">w = −G / (H + λ) = −${f(n.G)} / (${f(n.H)} + ${lam.toFixed(1)}) = <span class="${-n.G/(n.H+lam)>=0?'x':'b'}">${f(-n.G/(n.H+lam))}</span></div>`;
+  if(!n.leaf){const l=n.l,r=n.r,sc=(G,H)=>G*G/(H+lam);s+=`<div style="margin-top:6px">Left: G <b>${f(l.G)}</b>, H <b>${f(l.H)}</b> · Right: G <b>${f(r.G)}</b>, H <b>${f(r.H)}</b></div>`;
+    s+=`<div class="eq">gain = ½ [ ${f(sc(l.G,l.H))} + ${f(sc(r.G,r.H))} − ${f(sc(n.G,n.H))} ] = <b>${f(n.gain)}</b></div>`;
+    const keep=n.gain>=X5.gamma;s+=`<div>gain ${keep?'≥':'<'} γ (${X5.gamma.toFixed(2)}) → <span class="${keep?'k':'x'}">${keep?'keep this split':'not worth it, prune'}</span></div>`}
+  $('#fm5').innerHTML=s}
+let st5=null,st5raf=0;
+function x5Steps(){const N=160,tgt=new Float32Array(N);for(let i=0;i<N;i++)tgt[i]=predX(X5.tree,[i/(N-1)]);const from=st5||tgt.slice();cancelAnimationFrame(st5raf);const t0=performance.now();
+  const step=now=>{const t=RM?1:clamp((now-t0)/380,0,1),k=ease(t),cur=from.map((v,i)=>lerp(v,tgt[i],k));st5=cur;drawSteps5(cur);if(t<1)st5raf=requestAnimationFrame(step)};st5raf=requestAnimationFrame(step)}
+function drawSteps5(cur){const{c,w,h}=cvs(cv5);bg(c,w,h,8);const pad=14,X=x=>pad+x*(w-2*pad),Y=y=>h/2-y*(h*.55);
+  c.strokeStyle='rgba(255,255,255,.15)';c.beginPath();c.moveTo(0,Y(0));c.lineTo(w,Y(0));c.stroke();
+  B.tr.forEach(p=>dot(c,X(p[0]),Y(p[1]-B.base),3.4,'rgba(255,107,74,.9)'));
+  c.save();c.shadowColor=CB;c.shadowBlur=14;c.strokeStyle=CB;c.lineWidth=3;c.beginPath();cur.forEach((v,i)=>{const x=X(i/(cur.length-1)),y=Y(v);i?c.lineTo(x,y):c.moveTo(x,y)});c.stroke();c.restore()}
+svg5.addEventListener('click',e=>{const g=e.target.closest('.tn');if(!g)return;X5.sel=g.dataset.p;tone(600,.06,'triangle');x5Prune(true)});
+$('#la5').addEventListener('input',e=>{X5.lambda=e.target.value/2;$('#la5v').textContent=X5.lambda.toFixed(1);x5Build();x5GammaRange()});
+$('#ga5').addEventListener('input',e=>{X5.gamma=e.target.value/200*X5.gmax;$('#ga5v').textContent=X5.gamma.toFixed(2);x5Prune(false)});
+function x5GammaRange(){X5.gmax=Math.max(.5,Math.ceil(X5.maxGain*1.08*10)/10);const ga=$('#ga5');X5.gamma=Math.min(X5.gamma,X5.gmax);ga.value=Math.round(X5.gamma/X5.gmax*200);setRange(ga);$('#ga5v').textContent=X5.gamma.toFixed(2)}
+
+/* ================= 06: showdown ================= */
+const S={ds:'moons',seed:21,running:false,res:80,R:60,offA:mkOff(80),offB:mkOff(80)};
+const cv6a=$('#cv6a'),cv6b=$('#cv6b');
+function sData(){S.train=genData(S.ds,245,S.seed,1.25);S.test=genData(S.ds,800,S.seed+500,1.25);S.testShow=S.test.slice(0,115);S.Xtr=S.train.map(p=>[p[0],p[1]]);S.idx=S.train.map((_,i)=>i);
+  const res=S.res;S.rfCell=new Float32Array(res*res);S.rfTest=new Float32Array(S.test.length);S.k=0;
+  S.xgCell=new Float32Array(res*res);S.xgTr=new Float32Array(S.train.length);S.xgTe=new Float32Array(S.test.length);S.histA=[];S.histB=[];S.accA=0;S.accB=0;
+  ['#rfa','#xga'].forEach(s=>{$(s).textContent='-';$(s)._cur=undefined});$('#rfn').textContent=0;$('#xgn').textContent=0;$('#ban6').hidden=true;$('#rf6').classList.remove('win');$('#xg6').classList.remove('win');draw6();lineChart($('#ch6'),[],{min:.5,max:1,n:S.R})}
+function sStep(){const res=S.res,r=rng(S.seed*131+S.k*977+3),n=S.train.length,Sm=[];for(let i=0;i<n;i++)Sm.push(S.train[r()*n|0]);
+  const t=buildTree(Sm,14,{rf:true,r});for(let j=0;j<res;j++)for(let i=0;i<res;i++)S.rfCell[j*res+i]+=predT(t,(i+.5)/res,(j+.5)/res);S.test.forEach((p,i)=>S.rfTest[i]+=predT(t,p[0],p[1]));
+  const g=new Float32Array(n),h=new Float32Array(n);S.train.forEach((p,i)=>{const q=sigmoid(S.xgTr[i]);g[i]=q-p[2];h[i]=Math.max(q*(1-q),1e-6)});
+  const xt=xgbBuild(S.Xtr,g,h,S.idx,{maxD:3,lambda:1,minH:.3});prune(xt,0);const eta=.3;
+  S.train.forEach((p,i)=>S.xgTr[i]+=eta*predX(xt,p));S.test.forEach((p,i)=>S.xgTe[i]+=eta*predX(xt,p));for(let j=0;j<res;j++)for(let i=0;i<res;i++)S.xgCell[j*res+i]+=eta*predX(xt,[(i+.5)/res,(j+.5)/res]);
+  S.k++;let a=0,b=0;S.test.forEach((p,i)=>{if((S.rfTest[i]/S.k>=.5?1:0)===p[2])a++;if((S.xgTe[i]>=0?1:0)===p[2])b++});S.accA=a/S.test.length;S.accB=b/S.test.length;S.histA.push(S.accA);S.histB.push(S.accB)}
+function chart6(){const lo=Math.max(.4,Math.floor((Math.min(...S.histA,...S.histB)-.03)*50)/50);lineChart($('#ch6'),[{d:S.histA,c:'#f3f4f6',lw:2.2},{d:S.histB,c:'#ffc857',lw:2.2}],{min:lo,max:1,n:S.R,label:['100%',Math.round(lo*100)+'%']})}
+function draw6(){const res=S.res;
+  [[cv6a,S.offA,i=>S.k?S.rfCell[i]/S.k:null],[cv6b,S.offB,i=>S.k?sigmoid(S.xgCell[i]):null]].forEach(([cv,off,fn])=>{const{c,w,h}=cvs(cv);bg(c,w,h);
+    if(S.k){paint(off,(i,j)=>fn(j*res+i));drawOff(c,off,w,h)}dots(c,S.testShow,w,h,{hollow:true,r:Math.max(2.2,w/135)});dots(c,S.train,w,h,{r:Math.max(2.2,w/130)})})}
+$('#race6').addEventListener('click',async()=>{if(S.running)return;S.running=true;$('#race6').disabled=true;sData();tone(392,.1,'triangle');await wait(150);
+  for(let i=0;i<S.R;i++){sStep();draw6();$('#rfn').textContent=S.k;$('#xgn').textContent=S.k;countTo($('#rfa'),S.accA*100,v=>v.toFixed(1)+'%',200);countTo($('#xga'),S.accB*100,v=>v.toFixed(1)+'%',200);
+    chart6();
+    if(i%3===0)tone(330+i*9,.04,'square',.012);await wait(RM?0:45)}
+  const A=S.accA,Bq=S.accB,el=$('#ban6');el.hidden=false;el.className='banner';
+  if(Math.abs(A-Bq)<.004){el.innerHTML=`<b>A tie</b> at ${pct(A)}. On easy data both models find the same answer. Try the Spiral.`}
+  else{const xw=Bq>A,win=xw?$('#xg6'):$('#rf6');win.classList.add('win');burstEl($('.crown',win),90,1.2);
+    el.innerHTML=xw?`<b>XGBoost wins</b>, ${pct(Bq)} vs ${pct(A)}. Sixty small trees, each fixing the last, beat sixty big independent ones here.`:`<b>Random Forest wins</b>, ${pct(A)} vs ${pct(Bq)}. Averaging deep trees was enough here, and XGBoost would need more tuning to catch up.`}
+  arp(523);complete(5);S.running=false;$('#race6').disabled=false;$('#race6').lastChild.textContent='Race again'});
+segs('#d6',v=>{if(S.running)return;S.ds=v;sData()});
+
+/* ================= 07: quiz ================= */
+const Q=[
+  ['A random forest trains each tree on...',['The exact same data','A bootstrap sample, drawn with replacement','Only the points the last tree got wrong','A single feature'],1,'Each tree gets its own random sample with repeats. That\'s the "bagging" in chapter 2.'],
+  ['About what share of points does one bootstrap sample leave out?',['None','About 10%','About 37%','Exactly half'],2,'The chance a point is never picked in n draws is (1 − 1/n)ⁿ ≈ 1/e ≈ 37%.'],
+  ['In boosting, each new tree is trained to predict...',['The original labels','The current model\'s errors (residuals / gradients)','Random noise','The test set'],1,'Each tree learns what is still wrong, then gets added to the model.'],
+  ['You raise XGBoost\'s learning rate η from 0.1 to 1. What happens?',['Each tree counts for more: faster progress, but more overfitting risk','The trees get deeper','Nothing, η only affects speed on a GPU','The model uses fewer features'],0,'η scales each tree\'s contribution. Big steps get there fast but can overshoot into noise.'],
+  ['What does γ (gamma) do in XGBoost?',['Sets how many trees to grow','Prunes splits whose gain is below it','Shrinks the learning rate over time','Picks random features'],1,'A split has to earn at least γ gain to stay. That\'s what you did in chapter 5.'],
+  ['A single deep tree gets 100% train accuracy but 78% test accuracy. That\'s...',['Underfitting','Overfitting','Perfect, ship it','A bug in Gini impurity'],1,'It memorized the training data, noise included. Forests and limited depth both help.'],
+  ['Which one usually overfits LESS as you add more trees?',['Random Forest','XGBoost','They overfit equally','Neither ever overfits'],0,'Averaging more independent trees only reduces variance. More boosting rounds keep fitting the training data harder.']];
+let qi=0,score=0,streak=0,res=[];const qm=$('#qmain'),qp=$('#qprog');
+function qProg(){qp.innerHTML=Q.map((_,i)=>`<i class="${res[i]===true?'ok':res[i]===false?'no':i===qi?'cur':''}"></i>`).join('')}
+function qShow(){qProg();if(qi>=Q.length){const msg=score===Q.length?'Flawless. You could teach this.':score>=5?'Strong. You get how trees think.':score>=3?'Solid start. Replay a chapter or two.':'Run back through the lab and try again.';
+    qm.innerHTML=`<div class="final"><p class="mono">Final score</p><p class="big">${score}<span style="color:var(--dim)">/${Q.length}</span></p><p class="qq" style="font-size:20px">${msg}</p><button class="btn go" id="qre">Retake quiz</button></div>`;
+    $('#qre').onclick=()=>{qi=0;score=0;streak=0;res=[];$('#stk').textContent=0;$('#stk').classList.remove('hot');qShow()};
+    complete(6);if(score>=5){burstEl($('.big',qm),120,1.3);arp(659)}return}
+  const[q,opts,ans,exp]=Q[qi];qm.innerHTML=`<p class="mono">Question ${qi+1} of ${Q.length}</p><p class="qq">${q}</p><div class="opts">${opts.map((o,i)=>`<button class="opt" data-i="${i}"><span>${'ABCD'[i]}</span>${o}</button>`).join('')}</div>`;
+  $$('.opt',qm).forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.i,ok=i===ans;$$('.opt',qm).forEach(x=>x.disabled=true);
+    $$('.opt',qm)[ans].classList.add('ok');res[qi]=ok;
+    if(ok){score++;streak++;burstEl(b,streak>=3?60:30,streak>=3?1.1:.8);tone(659,.1,'triangle');tone(988,.16,'triangle',.05,.08)}else{b.classList.add('no');streak=0;tone(196,.22,'sawtooth',.03)}
+    const sk=$('#stk');sk.textContent=streak;sk.classList.toggle('hot',streak>=3);bump(sk);qProg();
+    const ex=document.createElement('div');ex.className='qexp';ex.innerHTML=`<b>${ok?'Correct.':'Not quite.'}</b> ${exp}`;qm.append(ex);
+    const nx=document.createElement('button');nx.className='btn go';nx.style.justifySelf='start';nx.textContent=qi===Q.length-1?'See my score':'Next question';nx.onclick=()=>{qi++;qShow()};qm.append(nx)}))}
+
+/* ================= boot ================= */
+$('#year').textContent=new Date().getFullYear();if(matchMedia('(pointer:coarse)').matches)$('#tip1').textContent='Tap or use the slider';
+c1Data();fData();bData();x5Build();x5GammaRange();sData();qShow();
+let rt=0;new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(()=>{draw1();drawCh1();draw2();draw3();syncForest();draw4();if(st5)drawSteps5(st5);draw6();bUI();if(S.histA.length)chart6()},80)}).observe(document.body);
+})();
+</script>
+</body>
+</html>
