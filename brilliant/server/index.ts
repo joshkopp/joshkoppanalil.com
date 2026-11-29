@@ -17,10 +17,10 @@ const isAllowed = (o: string) =>
   ALLOWED.includes(o) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
 
 const VISION_MODELS = (Deno.env.get("GROQ_VISION_MODELS") ||
-  "meta-llama/llama-4-scout-17b-16e-instruct,meta-llama/llama-4-maverick-17b-128e-instruct,qwen/qwen3.6-27b")
+  "qwen/qwen3.8-27b,meta-models/muse-spark-open,meta-llama/llama-4-scout-17b-16e-instruct")
   .split(",").map((s) => s.trim()).filter(Boolean);
 const TEXT_MODELS = (Deno.env.get("GROQ_TEXT_MODELS") ||
-  "llama-3.3-70b-versatile,meta-llama/llama-4-scout-17b-16e-instruct,openai/gpt-oss-120b")
+  "qwen/qwen3.8-27b,openai/gpt-oss-120b,llama-3.3-70b-versatile")
   .split(",").map((s) => s.trim()).filter(Boolean);
 const CF_AI_URL = Deno.env.get("CF_AI_URL") || "https://jk-flashcards-ai.josh-koppanalil.workers.dev";
 
@@ -115,7 +115,7 @@ async function groq(key: string, models: string[], messages: any[]): Promise<str
     const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-      body: JSON.stringify({ model, messages, temperature: 0.9, max_completion_tokens: 1200 }),
+      body: JSON.stringify({ model, messages, temperature: 0.9, max_completion_tokens: 4000 }),
     });
     const d = await r.json().catch(() => ({}));
     if (r.ok) {
@@ -125,6 +125,7 @@ async function groq(key: string, models: string[], messages: any[]): Promise<str
       continue;
     }
     last = d?.error?.message || `groq ${r.status}`;
+    console.error(`brilliant: ${model} -> ${r.status} ${last}`);
     if (r.status === 429) throw Object.assign(new Error("busy"), { status: 429 });
     if (r.status === 401) throw Object.assign(new Error("bad key"), { status: 500 });
     // model gone / not vision / bad request for this model: try the next one
