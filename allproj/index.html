@@ -320,6 +320,20 @@ h1 .acc{color:var(--acc)}
 .mla-checks .bad{color:#ffc2b6;border-color:rgba(255,140,120,.55);background:rgba(255,120,100,.14)}
 @keyframes mlaIn{0%,8%{opacity:0;transform:translateX(10px)}16%,92%{opacity:1;transform:none}100%{opacity:0}}
 
+/* cursor: the homepage's dot + lagging ring; it inverts over the light cards so it never disappears */
+.cur{position:fixed;left:0;top:0;z-index:250;pointer-events:none;display:none}
+.fine .cur{display:block}
+.fine,.fine a,.fine button{cursor:none}
+.fine input{cursor:text}
+.cur .dot{position:fixed;left:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:#fff;will-change:transform}
+.cur .ring{position:fixed;left:-20px;top:-20px;width:40px;height:40px;will-change:transform}
+.cur .ring i{position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.55);transition:transform .45s var(--ease),background .35s,box-shadow .35s}
+.cur .ring span{position:absolute;inset:0;display:grid;place-items:center;font:500 9px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#fff;opacity:0;transform:scale(.6);transition:opacity .3s,transform .45s var(--ease)}
+.cur:not(.on){mix-blend-mode:difference}
+.cur.on .ring i{transform:scale(2);background:rgba(58,109,255,.9);box-shadow:none}
+.cur.on .ring span{opacity:1;transform:scale(1)}
+.cur.on .dot{opacity:0}
+
 /* intro: the title rises once, the rest follows */
 .js h1 .wi{animation:rise 1.2s var(--ease) both}
 .js h1 .wl+.wl .wi{animation-delay:.12s}
@@ -343,6 +357,7 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
 </style>
 </head>
 <body>
+<div class="cur" aria-hidden="true"><i class="ring"><i></i><span></span></i><i class="dot"></i></div>
 <div class="grain" aria-hidden="true"></div>
 <div class="prog" aria-hidden="true"><i id="pbar"></i></div>
 <header class="top">
@@ -361,7 +376,7 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
   </section>
 
   <div class="grid" id="grid">
-    <a class="card t-frc feat" data-t="frc match predictor machine learning xgboost python robotics" href="https://frc-predictor-c8bkzggpngxjfjmcdfntmr.streamlit.app/" target="_blank" rel="noopener">
+    <a data-cursor="open" class="card t-frc feat" data-t="frc match predictor machine learning xgboost python robotics" href="https://frc-predictor-c8bkzggpngxjfjmcdfntmr.streamlit.app/" target="_blank" rel="noopener">
       <div class="pv" aria-hidden="true"><div class="frc">
   <div class="frc-hd"><span>Qualification 42</span><span class="frc-live">● predicting</span></div>
   <div class="frc-row r"><em>Red</em><b style="--i:0">254</b><b style="--i:1">1678</b><b style="--i:2">971</b></div>
@@ -372,11 +387,10 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
       <div class="tx">
         <h3><span>FRC Match Predictor</span></h3>
         <p class="desc">Pick six robotics teams and it calls the winner before the match. Trained on 18,000+ official 2026 matches and tested on ones it never saw.</p>
-        <p class="tags">Python <i>/</i> XGBoost <i>/</i> Machine Learning</p>
         <span class="go">Try it <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
       </div>
     </a>
-    <a class="card t-br" data-t="brilliant response text message reply generator screenshot ai vision ocr tesseract groq supabase texting" href="/brilliant/">
+    <a data-cursor="open" class="card t-br" data-t="brilliant response text message reply generator screenshot ai vision ocr tesseract groq supabase texting" href="/brilliant/">
       <div class="pv" aria-hidden="true"><div class="br">
   <div class="br-them">u free saturday??</div>
   <div class="br-dots"><i></i><i></i><i></i></div>
@@ -386,11 +400,10 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
       <div class="tx">
         <h3><span>Brilliant Response</span></h3>
         <p class="desc">Drop a screenshot of a text, pick how long and what vibe, and get three replies you can copy or send right away.</p>
-        <p class="tags">Vision AI <i>/</i> OCR <i>/</i> Edge function</p>
         <span class="go">Open <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
       </div>
     </a>
-    <a class="card t-dg" data-t="digit classifier zip code neural network cnn mnist machine learning numpy javascript computer vision" href="/digits/">
+    <a data-cursor="open" class="card t-dg" data-t="digit classifier zip code neural network cnn mnist machine learning numpy javascript computer vision" href="/digits/">
       <div class="pv" aria-hidden="true"><div class="dg">
   <div class="dg-box"><svg viewBox="0 0 100 100" aria-hidden="true"><path class="dg-ink" pathLength="1" d="M26 24 H74 L44 80"/><path class="dg-ink dg-ink2" pathLength="1" d="M38 52 H62"/></svg><span class="dg-lbl">write here</span></div>
   <div class="dg-out"><span class="dg-say">That's a</span><b>7</b><div class="dg-bars"><i style="--h:4"><u>0</u></i><i style="--h:10"><u>1</u></i><i style="--h:6"><u>2</u></i><i style="--h:5"><u>3</u></i><i style="--h:3"><u>4</u></i><i style="--h:6"><u>5</u></i><i style="--h:2"><u>6</u></i><i style="--h:94"><u>7</u></i><i style="--h:8"><u>8</u></i><i style="--h:12"><u>9</u></i></div></div>
@@ -398,11 +411,10 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
       <div class="tx">
         <h3><span>Digit Classifier</span></h3>
         <p class="desc">Write a digit, or a whole ZIP code, and a neural network I trained reads it live. Watch every layer fire, right in your browser. 99.1% accurate on MNIST.</p>
-        <p class="tags">Neural network <i>/</i> NumPy <i>/</i> JavaScript</p>
         <span class="go">Open <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
       </div>
     </a>
-    <a class="card t-tl" data-t="tree lab random forest xgboost gradient boosting decision tree machine learning interactive visual education gini bagging" href="/treelab/">
+    <a data-cursor="open" class="card t-tl" data-t="tree lab random forest xgboost gradient boosting decision tree machine learning interactive visual education gini bagging" href="/treelab/">
       <div class="pv" aria-hidden="true"><div class="tl">
   <svg viewBox="0 0 300 150" aria-hidden="true"><g transform="translate(22 18)" style="--i:0"><path class="tl-br" pathLength="1" d="M30 0 V22 M30 22 L12 50 M30 22 L48 50 M12 50 L4 76 M12 50 L20 76 M48 50 L40 76 M48 50 L56 76"/><circle class="tl-lf a" cx="4" cy="80" r="5.5" style="--j:0"/><circle class="tl-lf a" cx="20" cy="80" r="5.5" style="--j:1"/><circle class="tl-lf b" cx="40" cy="80" r="5.5" style="--j:2"/><circle class="tl-lf a" cx="56" cy="80" r="5.5" style="--j:3"/><text class="tl-vote blue" x="30" y="112">blue</text></g><g transform="translate(120 18)" style="--i:1"><path class="tl-br" pathLength="1" d="M30 0 V22 M30 22 L12 50 M30 22 L48 50 M12 50 L4 76 M12 50 L20 76 M48 50 L40 76 M48 50 L56 76"/><circle class="tl-lf b" cx="4" cy="80" r="5.5" style="--j:0"/><circle class="tl-lf a" cx="20" cy="80" r="5.5" style="--j:1"/><circle class="tl-lf a" cx="40" cy="80" r="5.5" style="--j:2"/><circle class="tl-lf a" cx="56" cy="80" r="5.5" style="--j:3"/><text class="tl-vote blue" x="30" y="112">blue</text></g><g transform="translate(218 18)" style="--i:2"><path class="tl-br" pathLength="1" d="M30 0 V22 M30 22 L12 50 M30 22 L48 50 M12 50 L4 76 M12 50 L20 76 M48 50 L40 76 M48 50 L56 76"/><circle class="tl-lf b" cx="4" cy="80" r="5.5" style="--j:0"/><circle class="tl-lf b" cx="20" cy="80" r="5.5" style="--j:1"/><circle class="tl-lf a" cx="40" cy="80" r="5.5" style="--j:2"/><circle class="tl-lf b" cx="56" cy="80" r="5.5" style="--j:3"/><text class="tl-vote coral" x="30" y="112">coral</text></g>
   </svg>
@@ -411,11 +423,10 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
       <div class="tx">
         <h3><span>Tree Lab</span></h3>
         <p class="desc">Random forests and XGBoost, explained by playing with them. Split data yourself, grow a forest and watch it vote, boost trees one mistake at a time, prune with gamma, then race the two. Seven missions to clear.</p>
-        <p class="tags">Random Forest <i>/</i> XGBoost <i>/</i> Canvas</p>
         <span class="go">Open <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
       </div>
     </a>
-    <a class="card t-ch" data-t="chemistry lab v2 lewis dot structure visualizer education chemistry 3d vsepr" href="/lds/">
+    <a data-cursor="open" class="card t-ch" data-t="chemistry lab v2 lewis dot structure visualizer education chemistry 3d vsepr" href="/lds/">
       <div class="pv" aria-hidden="true"><div class="ch">
   <div class="ch-hd"><span>H₂O</span><span>water</span></div>
   <svg viewBox="0 0 220 130" aria-hidden="true">
@@ -429,11 +440,10 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
       <div class="tx">
         <h3><span>Chemistry Lab v2</span></h3>
         <p class="desc">Type any of 500+ compounds and watch its Lewis structure build step by step, then spin it in 3D. Includes VSEPR shapes, resonance forms, an element explorer and practice questions.</p>
-        <p class="tags">Chemistry <i>/</i> JavaScript <i>/</i> 3D</p>
         <span class="go">Open <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
       </div>
     </a>
-    <a class="card t-pw" data-t="password strength checker cybersecurity javascript entropy" href="/password/">
+    <a data-cursor="open" class="card t-pw" data-t="password strength checker cybersecurity javascript entropy" href="/password/">
       <div class="pv" aria-hidden="true"><div class="pw">
   <div class="pw-lbl">Password to check</div>
   <div class="pw-field"><span class="pw-type">correct-horse-battery</span><i class="pw-caret"></i></div>
@@ -443,11 +453,10 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
       <div class="tx">
         <h3><span>Password Strength Checker</span></h3>
         <p class="desc">Scores passwords by entropy, common-password detection, patterns, and crack time. Runs fully in your browser.</p>
-        <p class="tags">JavaScript <i>/</i> Client-side</p>
         <span class="go">Open <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
       </div>
     </a>
-    <a class="card t-so" data-t="sorting algorithms library math computer science visualizer bubble quick merge heap radix javascript" href="/sorting/">
+    <a data-cursor="open" class="card t-so" data-t="sorting algorithms library math computer science visualizer bubble quick merge heap radix javascript" href="/sorting/">
       <div class="pv" aria-hidden="true"><div class="so">
   <div class="so-hd"><span>Merge sort</span><span>n = 12</span></div>
   <div class="so-bars"><i style="--a:0.62;--b:0.1;--i:0"></i><i style="--a:0.18;--b:0.18;--i:1"></i><i style="--a:0.9;--b:0.26;--i:2"></i><i style="--a:0.34;--b:0.34;--i:3"></i><i style="--a:0.76;--b:0.4;--i:4"></i><i style="--a:0.1;--b:0.48;--i:5"></i><i style="--a:0.48;--b:0.56;--i:6"></i><i style="--a:0.84;--b:0.62;--i:7"></i><i style="--a:0.26;--b:0.7;--i:8"></i><i style="--a:0.56;--b:0.76;--i:9"></i><i style="--a:0.4;--b:0.84;--i:10"></i><i style="--a:0.7;--b:0.9;--i:11"></i></div>
@@ -456,11 +465,10 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
       <div class="tx">
         <h3><span>Sorting Algorithm Library</span></h3>
         <p class="desc">38 sorting algorithms, visualized step by step with their rules and complexity. Race any two head to head.</p>
-        <p class="tags">Algorithms <i>/</i> JavaScript <i>/</i> Canvas</p>
         <span class="go">Open <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
       </div>
     </a>
-    <a class="card t-am" data-t="argument map debate case claims evidence weak links logic fallacies ai graph javascript" href="/argmap/">
+    <a data-cursor="open" class="card t-am" data-t="argument map debate case claims evidence weak links logic fallacies ai graph javascript" href="/argmap/">
       <div class="pv" aria-hidden="true"><div class="am">
   <svg viewBox="0 0 300 160" preserveAspectRatio="none" aria-hidden="true"><path class="am-ln" pathLength="1" d="M150 40 L78 96"/><path class="am-ln am-weak" pathLength="1" d="M150 40 L222 96"/><path class="am-ln" pathLength="1" d="M78 116 L78 134"/></svg>
   <div class="am-c am-claim">Ban TikTok in schools</div>
@@ -472,11 +480,10 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
       <div class="tx">
         <h3><span>Argument Map</span></h3>
         <p class="desc">Paste a debate case, run it through any AI with the prompt it gives you, and see its skeleton: every claim, what holds it up, and the weak links an opponent will go after.</p>
-        <p class="tags">JavaScript <i>/</i> Graph layout <i>/</i> AI prompt</p>
         <span class="go">Open <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
       </div>
     </a>
-    <a class="card t-ab" data-t="above board dice provably fair solana devnet blockchain crypto commit reveal hmac sha256 hackathon ubc casino verifiable randomness" href="/onchain/">
+    <a data-cursor="open" class="card t-ab" data-t="above board dice provably fair solana devnet blockchain crypto commit reveal hmac sha256 hackathon ubc casino verifiable randomness" href="/onchain/">
       <div class="pv" aria-hidden="true"><div class="ab">
   <div class="ab-dice"><div class="ab-d" style="--i:0"><i></i><i></i><i></i><i></i><i></i></div><div class="ab-d d2" style="--i:1"><i></i><i></i><i></i></div></div>
   <div class="ab-roll">rolled <b>8</b> · bet over 7 · <b>win</b></div>
@@ -485,11 +492,10 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
       <div class="tx">
         <h3><span>Above Board</span></h3>
         <p class="desc">A dice game where the house seals its seed before you bet and reveals it after, so you can recompute every roll yourself. Runs on Solana devnet.</p>
-        <p class="tags">Solana <i>/</i> Web Crypto <i>/</i> JavaScript</p>
         <span class="go">Open <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
       </div>
     </a>
-    <a class="card t-mx" data-t="monyx payments app venmo paypal username send request money crypto wallet tracer solana api market agents x402 devnet blockchain hackathon" href="/monyx/">
+    <a data-cursor="open" class="card t-mx" data-t="monyx payments app venmo paypal username send request money crypto wallet tracer solana api market agents x402 devnet blockchain hackathon" href="/monyx/">
       <div class="pv" aria-hidden="true"><div class="mx">
   <div class="mx-wave"><i style="--i:0;--h:0.3"></i><i style="--i:1;--h:0.6"></i><i style="--i:2;--h:0.9"></i><i style="--i:3;--h:0.5"></i><i style="--i:4;--h:1"></i><i style="--i:5;--h:0.7"></i><i style="--i:6;--h:0.4"></i><i style="--i:7;--h:0.8"></i><i style="--i:8;--h:0.55"></i><i style="--i:9;--h:0.95"></i><i style="--i:10;--h:0.45"></i><i style="--i:11;--h:0.7"></i><i style="--i:12;--h:0.35"></i><i style="--i:13;--h:0.6"></i><i style="--i:14;--h:0.25"></i></div>
   <div class="mx-said">“pay maya fourteen for pizza”</div>
@@ -498,11 +504,10 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
       <div class="tx">
         <h3><span>Monyx</span></h3>
         <p class="desc">A payments app like Venmo, built on Solana. Pay anyone by @username, split bills, and buy, sell and swap crypto. Monyx Pro has a wallet tracer and an agent API market.</p>
-        <p class="tags">Solana <i>/</i> x402 <i>/</i> Supabase</p>
         <span class="go">Open <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
       </div>
     </a>
-    <a class="card t-fc" data-t="flashcard generator education javascript cloudflare study notes" href="https://joshkopp.github.io/FlashcardGen/" target="_blank" rel="noopener">
+    <a data-cursor="open" class="card t-fc" data-t="flashcard generator education javascript cloudflare study notes" href="https://joshkopp.github.io/FlashcardGen/" target="_blank" rel="noopener">
       <div class="pv" aria-hidden="true"><div class="fc">
   <div class="fc-stack"><div class="fc-c fc-b2"></div><div class="fc-c fc-b1"></div>
     <div class="fc-flip"><div class="fc-c fc-f"><small>Biology · 3 of 10</small><b>Mitochondria</b></div><div class="fc-c fc-k"><small>Answer</small><b>Makes energy (ATP) for the cell</b></div></div>
@@ -512,11 +517,10 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
       <div class="tx">
         <h3><span>Flashcard Generator</span></h3>
         <p class="desc">Turns notes, PDFs, or Word docs into flashcards that weight the terms that matter most.</p>
-        <p class="tags">JavaScript <i>/</i> Cloudflare</p>
         <span class="go">Open <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
       </div>
     </a>
-    <a class="card t-mla feat rev" data-t="mla format checker education essay python pyodide" href="https://joshkopp.github.io/mlaChecker/" target="_blank" rel="noopener">
+    <a data-cursor="open" class="card t-mla feat rev" data-t="mla format checker education essay python pyodide" href="https://joshkopp.github.io/mlaChecker/" target="_blank" rel="noopener">
       <div class="pv" aria-hidden="true"><div class="mla">
   <div class="mla-page">
     <div class="mla-hd"><span style="--i:0">Josh Koppanalil</span><span style="--i:1">Ms. Rivera</span><span style="--i:2">English 10</span><span style="--i:3">29 November 2026</span></div>
@@ -528,7 +532,6 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
       <div class="tx">
         <h3><span>MLA Format Checker</span></h3>
         <p class="desc">Checks an essay against MLA 9 and marks every problem right in your text, with a note on how to fix each one.</p>
-        <p class="tags">Python <i>/</i> Pyodide</p>
         <span class="go">Open <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
       </div>
     </a>
@@ -560,5 +563,11 @@ const bar=$('pbar');function prog(){const m=document.documentElement.scrollHeigh
 addEventListener('scroll',prog,{passive:true});addEventListener('resize',prog);prog();
 })();
 </script>
+<script>(()=>{const d=document.documentElement;if(!(matchMedia('(hover:hover) and (pointer:fine)').matches&&innerWidth>860))return;d.classList.add('fine');
+  const cur=document.querySelector('.cur'),dot=cur.querySelector('.dot'),ring=cur.querySelector('.ring'),lab=ring.querySelector('span');let x=-99,y=-99,rx=-99,ry=-99,raf=0;
+  const tick=()=>{rx+=(x-rx)*.18;ry+=(y-ry)*.18;ring.style.transform=`translate(${rx}px,${ry}px)`;raf=Math.abs(x-rx)+Math.abs(y-ry)>.1?requestAnimationFrame(tick):0};
+  addEventListener('pointermove',e=>{x=e.clientX;y=e.clientY;dot.style.transform=`translate(${x}px,${y}px)`;if(!raf)raf=requestAnimationFrame(tick)},{passive:true});
+  document.addEventListener('pointerover',e=>{const t=e.target.closest('[data-cursor]');cur.classList.toggle('on',!!t);if(t)lab.textContent=t.dataset.cursor});
+  document.addEventListener('pointerleave',()=>{x=y=rx=ry=-99;dot.style.transform=ring.style.transform='translate(-99px,-99px)'})})();</script>
 </body>
 </html>
