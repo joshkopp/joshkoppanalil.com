@@ -18,7 +18,7 @@ export function buildCasino(scene, opts = {}) {
     woodDark: new THREE.MeshStandardMaterial({ color: 0x1d0e07, roughness: .55 }),
     leather: new THREE.MeshStandardMaterial({ color: 0x2a0a0c, roughness: .42 }),
     black: new THREE.MeshStandardMaterial({ color: 0x0c0c0f, roughness: .45 }),
-    marble: new THREE.MeshStandardMaterial({ color: 0xcfc6b6, roughness: .32, metalness: 0 }),
+    marble: new THREE.MeshStandardMaterial({ color: 0x8a7b64, roughness: .28, metalness: 0 }), // warm travertine, not a white runway
     velvet: new THREE.MeshStandardMaterial({ color: 0x7a0f1c, roughness: .95 }),
     glass: new THREE.MeshStandardMaterial({ color: 0x9fd8ff, roughness: .05, metalness: .1, transparent: true, opacity: .16, depthWrite: false }),
     red: new THREE.MeshStandardMaterial({ color: 0xb3122e, roughness: .4, metalness: .2 }),
@@ -75,7 +75,7 @@ export function buildCasino(scene, opts = {}) {
   }
 
   /* ================================================= the hall */
-  const carpetMat = new THREE.MeshStandardMaterial({ map: carpetTex(['#3a0b14', '#b8892e', '#0f5a4a', '#5a1420']), roughness: .95 });
+  const carpetMat = new THREE.MeshStandardMaterial({ map: carpetTex(['#2b0910', '#9c7a3c', '#123f36', '#3d0f19']), roughness: .95 });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(HALL.x1 - HALL.x0, HALL.z1 - HALL.z0), carpetMat); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
   // marble promenade from the entrance + ring round the bar
   const prom = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 16), M.marble); prom.rotation.x = -Math.PI / 2; prom.position.set(0, .006, 14); prom.receiveShadow = true; scene.add(prom);

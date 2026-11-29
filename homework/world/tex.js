@@ -47,26 +47,33 @@ export function setGlowScale(s, tint) {
 
 /* ------------------------------------------------ the floor, walls, ceiling */
 export function carpetTex(pal) {
+  // a classic casino carpet: deep ground, a fine gold lattice, small medallions and leaves in between
   return canvasTex(512, 512, (g, w) => {
     g.fillStyle = pal[0]; g.fillRect(0, 0, w, w);
-    const T = 128;
-    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
-      const cx = x * T + T / 2, cy = y * T + T / 2;
-      g.strokeStyle = pal[1]; g.lineWidth = 5; g.beginPath(); g.arc(cx, cy, 40, 0, 7); g.stroke();
-      g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, 30, 0, 7); g.stroke();
-      g.fillStyle = pal[2]; g.beginPath(); g.moveTo(cx, cy - 20); g.lineTo(cx + 14, cy); g.lineTo(cx, cy + 20); g.lineTo(cx - 14, cy); g.closePath(); g.fill();
-      g.fillStyle = pal[1]; g.beginPath(); g.arc(cx, cy, 5, 0, 7); g.fill();
-      // corner flourishes
-      g.fillStyle = pal[3];
-      for (const [ox, oy] of [[0, 0], [T, 0], [0, T], [T, T]]) { g.beginPath(); g.arc(x * T + ox, y * T + oy, 12, 0, 7); g.fill(); }
-      g.strokeStyle = pal[3]; g.lineWidth = 3;
-      for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; g.beginPath(); g.moveTo(cx + Math.cos(a) * 46, cy + Math.sin(a) * 46); g.lineTo(cx + Math.cos(a) * 60, cy + Math.sin(a) * 60); g.stroke(); }
+    const T = 64;
+    // soft tonal swirls in the ground so it never looks flat
+    for (let i = 0; i < 60; i++) { g.strokeStyle = pal[3]; g.globalAlpha = .35; g.lineWidth = 3; const x = Math.random() * w, y = Math.random() * w, r = 10 + Math.random() * 26, a0 = Math.random() * 6, a1 = a0 + 2 + Math.random() * 3;
+      for (const ox of [-w, 0, w]) for (const oy of [-w, 0, w]) { g.beginPath(); g.arc(x + ox, y + oy, r, a0, a1); g.stroke(); } } // drawn wrapped so the tile repeats without seams
+    g.globalAlpha = 1;
+    // diagonal lattice
+    g.strokeStyle = pal[1]; g.globalAlpha = .55; g.lineWidth = 1.6;
+    for (let k = -w; k < w * 2; k += T) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + w, w); g.stroke(); g.beginPath(); g.moveTo(k, w); g.lineTo(k + w, 0); g.stroke(); }
+    g.globalAlpha = 1;
+    for (let y = 0; y <= w; y += T) for (let x = 0; x <= w; x += T) {
+      // medallion on every crossing
+      g.fillStyle = pal[2]; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill();
+      g.strokeStyle = pal[1]; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 9, 0, 7); g.stroke();
+      g.fillStyle = pal[1]; g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.fill();
+      // a small four-leaf motif in each diamond
+      const cx = x + T / 2, cy = y + T / 2; g.fillStyle = pal[2]; g.globalAlpha = .9;
+      for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; g.beginPath(); g.ellipse(cx + Math.cos(a) * 7, cy + Math.sin(a) * 7, 6, 3, a, 0, 7); g.fill(); }
+      g.globalAlpha = 1; g.fillStyle = pal[1]; g.beginPath(); g.arc(cx, cy, 2, 0, 7); g.fill();
     }
-    // subtle weave noise
+    // weave noise
     const id = g.getImageData(0, 0, w, w), d = id.data;
-    for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - .5) * 18; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+    for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - .5) * 14; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
     g.putImageData(id, 0, 0);
-  }, { repeat: [14, 10], aniso: 8 });
+  }, { repeat: [22, 16], aniso: 8 });
 }
 
 export function panelTex() {
