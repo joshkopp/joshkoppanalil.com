@@ -35,7 +35,9 @@ select option{background:#24164a}
 .logo h1{font-size:58px;line-height:.85;font-weight:800;letter-spacing:-.01em;background:linear-gradient(90deg,var(--a),var(--b),var(--c));-webkit-background-clip:text;background-clip:text;color:transparent}
 .logo small{display:block;font-size:20px;color:var(--dim);font-weight:700;-webkit-text-fill-color:var(--dim)}
 .tag{color:var(--dim);font-size:16px;line-height:1.35}
-.row{display:flex;gap:10px;align-items:center}.row>*{flex:1}
+.row{display:flex;gap:10px;align-items:center}.row>*{flex:1;min-width:0}
+.homeLink{align-self:flex-start;color:var(--dim);font-weight:700;font-size:14px;text-decoration:none;opacity:.85}.homeLink:hover{color:var(--fg);opacity:1}
+@media (max-width:480px){.mcard{padding:22px 18px}.logo h1{font-size:48px}.logo .bombI{width:60px;height:60px}#code{letter-spacing:.2em}}
 #emojiBtn{flex:0 0 54px;height:50px;font-size:28px;border-radius:14px;background:rgba(0,0,0,.25);border:2px solid var(--line)}
 #code{text-transform:uppercase;letter-spacing:.35em;text-align:center;font-family:'JetBrains Mono',monospace;font-weight:800;font-size:22px}
 .err{min-height:22px;color:#ff98a6;font-weight:700}
@@ -130,6 +132,7 @@ select option{background:#24164a}
 
 <!-- MENU -->
 <section id="menu"><div class="mcard">
+  <a class="homeLink" href="/">← joshkoppanalil.com</a>
   <div class="logo"><svg class="bombI"><use href="#bombS"/></svg><h1>JKML<small>Word Bomb</small></h1></div>
   <div class="tag">A party word game for 1–16 friends. When the bomb is on you, type a word that contains the letters before it blows up.</div>
   <div class="row"><button id="emojiBtn" title="Change avatar">🦊</button><input id="name" maxlength="16" placeholder="Your nickname" autocomplete="off" spellcheck="false"></div>

@@ -203,7 +203,9 @@ function onEvent(m) {
     case 'over': if (m.winner === myId || !m.winner) A.win(); else A.ok(); sys(m.winner ? `🏆 ${nameOf(m.winner)} wins!` : 'Game over.'); break;
   }
 }
-function exampleFor(p) { if (!WORDS) return ''; let best = null; for (const w of WORDS) { if (w.length > 5 && w.length < 10 && w.includes(p)) { best = w; if (Math.random() < 0.02) break; } } return best ? ' — e.g. ' + best.toUpperCase() : ''; }
+// Never show crude or offensive words as an auto example in the room chat.
+const EX_BLOCK = /fuck|shit|bitch|cunt|whore|slut|puss|twat|wank|cock|dick|jizz|tits?$|^cum|piss|dyke|coon|retard|chink|spic|bastard|damn|hell|sex|porn|nazi|rape|kill|nig|fag|kike|gook|homo|queer|tranny|bugger|arse|boob|nipple|penis|vagin|anal|anus|orgasm|ejacul|erect|horny|naked|nude|fart|crap|turd|semen|sperm|negro|mammy|redskin|gypsy|gyp|jap|wop|kraut|honky|cracker|hooker|pimp|drug|crack|meth|weed|stoned|suicid|murder|lynch|slave|hitler/;
+function exampleFor(p) { if (!WORDS) return ''; let best = null; for (const w of WORDS) { if (w.length > 5 && w.length < 10 && w.includes(p) && !EX_BLOCK.test(w)) { best = w; if (Math.random() < 0.02) break; } } return best ? ' — e.g. ' + best.toUpperCase() : ''; }
 function flashWord(id, w, cls) { const el = document.querySelector(`.seat[data-id="${id}"] .typed`); if (el) { el.innerHTML = hl(w, G.st && G.st.prompt); el.className = 'typed ' + cls; setTimeout(() => { el.className = 'typed'; }, 900); } }
 function hl(word, prompt) { const w = esc(word.toUpperCase()); if (!prompt) return w; const P2 = prompt.toUpperCase(), i = w.indexOf(P2); return i < 0 ? w : w.slice(0, i) + '<em>' + P2 + '</em>' + w.slice(i + P2.length); }
 // typing: sent straight to everyone, cheap and unreliable
