@@ -59,7 +59,7 @@ input{font:inherit;color:inherit}
 
 main{padding:0 var(--gut)}
 .hero{padding:clamp(120px,20vh,200px) 0 clamp(40px,7vh,80px);display:grid;grid-template-columns:1fr auto;align-items:end;gap:28px 48px;border-bottom:1px solid var(--line)}
-h1{grid-column:1/-1;font:700 clamp(34px,10.5vw,176px)/.92 var(--disp);letter-spacing:-.03em;text-transform:uppercase}
+h1{grid-column:1/-1;justify-self:start;font:700 clamp(32px,5vw,80px)/1.05 var(--disp);letter-spacing:-.02em} /* a section-sized title, set in particles like the homepage headings */
 h1 .wl{display:block;overflow:hidden;padding-bottom:.04em}
 h1 .wi{display:block}
 h1 .acc{color:var(--acc)}
@@ -334,6 +334,12 @@ h1 .acc{color:var(--acc)}
 .cur.on .ring span{opacity:1;transform:scale(1)}
 .cur.on .dot{opacity:0}
 
+/* particle headings (same system as the homepage) */
+.dotty{background:radial-gradient(circle closest-side,currentColor 0 62%,transparent 72%) 0 0/4px 4px;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.dotfx{position:relative;background:none!important;-webkit-text-fill-color:transparent!important}
+.dotfx .dch{display:inline!important;font:inherit!important;color:inherit!important;letter-spacing:inherit!important;text-transform:inherit!important;-webkit-text-fill-color:transparent;opacity:0}
+.dtc{position:absolute;pointer-events:none}
+
 /* intro: the title rises once, the rest follows */
 .js h1 .wi{animation:rise 1.2s var(--ease) both}
 .js h1 .wl+.wl .wi{animation-delay:.12s}
@@ -367,7 +373,7 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
 
 <main>
   <section class="hero">
-    <h1><span class="wl"><span class="wi">All</span></span><span class="wl"><span class="wi">projects<span class="acc">.</span></span></span></h1>
+    <h1 class="dotty">All projects<span class="acc">.</span></h1>
     <p class="lede">Machine learning, security, math, and tools for students. Click anything to open it.</p>
     <div class="find">
       <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span class="sr">Search projects</span><input id="q" type="search" placeholder="Search projects" autocomplete="off"></label>
@@ -569,5 +575,36 @@ addEventListener('scroll',prog,{passive:true});addEventListener('resize',prog);p
   addEventListener('pointermove',e=>{x=e.clientX;y=e.clientY;dot.style.transform=`translate(${x}px,${y}px)`;if(!raf)raf=requestAnimationFrame(tick)},{passive:true});
   document.addEventListener('pointerover',e=>{const t=e.target.closest('[data-cursor]');cur.classList.toggle('on',!!t);if(t)lab.textContent=t.dataset.cursor});
   document.addEventListener('pointerleave',()=>{x=y=rx=ry=-99;dot.style.transform=ring.style.transform='translate(-99px,-99px)'})})();</script>
+<script>(()=>{ // the title is real particles: they gather on load and the pointer nudges them, like the homepage headings
+  const MOB=()=>innerWidth<860,rnd=(a,b)=>a+Math.random()*(b-a),clamp=v=>v<0?0:v>1?1:v,P={x:-1e4,y:-1e4};
+  addEventListener('pointermove',e=>{P.x=e.clientX;P.y=e.clientY},{passive:true});
+  addEventListener('pointerdown',e=>{P.x=e.clientX;P.y=e.clientY},{passive:true});
+  addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')P.x=P.y=-1e4},{passive:true});
+  const split=el=>{const walk=n=>[...n.childNodes].forEach(c=>{if(c.nodeType===3){const f=document.createDocumentFragment();[...c.textContent].forEach(ch=>{if(/\s/.test(ch))f.append(ch);else{const s=document.createElement('span');s.className='dch';s.textContent=ch;f.append(s)}});c.replaceWith(f)}else if(c.nodeType===1&&c.tagName!=='CANVAS')walk(c)});walk(el)};
+  class DotText{
+    constructor(el){this.el=el;split(el);el.classList.add('dotfx');el.classList.remove('dotty');this.cv=document.createElement('canvas');this.cv.className='dtc';this.cv.setAttribute('aria-hidden','true');el.append(this.cv);this.g=this.cv.getContext('2d');this.pts=[];this.start=Infinity;this.busy=true;this.sample()}
+    sample(){const el=this.el,r=el.getBoundingClientRect(),pad=this.pad=18,W=this.W=Math.ceil(r.width+pad*2),H=this.H=Math.ceil(r.height+pad*2),dpr=this.dpr=Math.min(2,devicePixelRatio||1);
+      Object.assign(this.cv.style,{left:-pad+'px',top:-pad+'px',width:W+'px',height:H+'px'});this.cv.width=Math.round(W*dpr);this.cv.height=Math.round(H*dpr);
+      const oc=document.createElement('canvas');oc.width=W;oc.height=H;const g=oc.getContext('2d',{willReadFrequently:true}),cols=[],step=MOB()?3:innerWidth>=1600?5:4,mine=new Map(this.pts.map(p=>[p.k,p]));
+      el.querySelectorAll('.dch').forEach(c=>{const cs=getComputedStyle(c),F=parseFloat(cs.fontSize),cr=c.getBoundingClientRect();g.font=`${cs.fontWeight} ${F}px ${cs.fontFamily}`;const m=g.measureText('M'),A=m.fontBoundingBoxAscent||F*.9,D=m.fontBoundingBoxDescent||F*.25;
+        let ci=cols.indexOf(cs.color);if(ci<0){ci=cols.length;cols.push(cs.color)}g.fillStyle=`rgb(${ci+1},0,0)`;g.fillText(cs.textTransform==='uppercase'?c.textContent.toUpperCase():c.textContent,cr.left-r.left+pad,cr.top-r.top+pad+(cr.height-(A+D))/2+A)});
+      const d=g.getImageData(0,0,W,H).data,pts=[];
+      for(let y=Math.floor(step/2);y<H;y+=step)for(let x=Math.floor(step/2)+((y/step&1)?step/2|0:0);x<W;x+=step){const i=(y*W+x)*4;if(d[i+3]>150){const k=x+','+y,o=mine.get(k);pts.push({k,x,y,c:Math.max(0,Math.round(d[i]*255/d[i+3])-1),ox:o?o.ox:0,oy:o?o.oy:0,sx:rnd(-1,1),sy:rnd(-1,1),d:Math.random()*.45})}}
+      this.cols=cols;this.pts=pts;this.s=Math.max(1.3,step*.62);this.busy=true}
+    frame(now){const r=this.el.getBoundingClientRect();if(r.bottom<-40||r.top>innerHeight+40)return;
+      const R=MOB()?34:52,px=P.x-r.left+this.pad,py=P.y-r.top+this.pad,near=px>-R&&py>-R&&px<this.W+R&&py<this.H+R,T=(now-this.start)/1000;if(!near&&!this.busy)return;
+      let moving=T<1.6;const g=this.g;g.setTransform(this.dpr,0,0,this.dpr,0,0);g.clearRect(0,0,this.W,this.H);const groups=this.cols.map(()=>[]);
+      for(const p of this.pts){let gx=0,gy=0;if(near){const dx=p.x-px,dy=p.y-py,d2=dx*dx+dy*dy;if(d2<R*R){const dd=Math.sqrt(d2)||.01,f=Math.pow(1-dd/R,1.5)*R*.32;gx=dx/dd*f;gy=dy/dd*f}}
+        const k=gx||gy?.18:.08;p.ox+=(gx-p.ox)*k;p.oy+=(gy-p.oy)*k;if(Math.abs(p.ox)<.03)p.ox=0;if(Math.abs(p.oy)<.03)p.oy=0;if(p.ox||p.oy)moving=true;
+        let x=p.x+p.ox,y=p.y+p.oy;if(T<1.6){const e=T<p.d?0:1-Math.pow(1-clamp((T-p.d)/1.1),3);if(e<=0)continue;x+=p.sx*70*(1-e);y+=p.sy*46*(1-e)}
+        (groups[p.c]||groups[0]).push(x,y)}
+      const s=this.s;groups.forEach((a,ci)=>{if(!a.length)return;g.fillStyle=this.cols[ci];g.beginPath();for(let i=0;i<a.length;i+=2)g.rect(a[i]-s/2,a[i+1]-s/2,s,s);g.fill()});this.busy=moving}}
+  const els=[...document.querySelectorAll('.dotty')];if(!els.length)return;
+  const go=()=>{const DT=els.map(el=>new DotText(el)),t0=performance.now()+150;DT.forEach(t=>t.start=t0);
+    const loop=now=>{requestAnimationFrame(loop);DT.forEach(t=>t.frame(now))};requestAnimationFrame(loop);
+    let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>DT.forEach(t=>t.sample()),200)});
+    document.fonts&&document.fonts.ready.then(()=>DT.forEach(t=>t.sample()))};
+  (document.fonts?Promise.race([document.fonts.load('700 80px "Panchang"').catch(()=>{}),new Promise(r=>setTimeout(r,1500))]):Promise.resolve()).then(go);
+})();</script>
 </body>
 </html>
