@@ -209,6 +209,7 @@ footer a{color:var(--ink);text-decoration:underline wavy var(--pink);text-underl
   .go{font-size:26px}
 }
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+html{overflow-x:clip} /* off-screen bits were adding sideways scroll on phones */
 #result.stale{opacity:.4;filter:saturate(.4);transition:opacity .3s}
 </style>
 </head>
