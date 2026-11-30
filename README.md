@@ -1,1 +1,34 @@
+# joshkoppanalil.com
 
+The source for my personal site, [joshkoppanalil.com](https://joshkoppanalil.com). It's a portfolio plus the projects themselves: machine-learning demos, security and study tools, and browser games, all running client-side.
+
+## Highlights
+
+| Project | What it is | Path |
+| --- | --- | --- |
+| Monyx | Voice-first dollar wallet on Solana | [monyx.pro](https://www.monyx.pro) |
+| FRC Match Predictor | XGBoost model that predicts FIRST Robotics match winners | [Streamlit app](https://frc-predictor-c8bkzggpngxjfjmcdfntmr.streamlit.app/) |
+| Brilliant Response | Screenshot a text, get three replies in the vibe you pick | `/brilliant/` |
+| Chemistry Lab | Lewis structures, VSEPR shapes and a 3D view for 510 compounds | `/lds/` |
+| Argument Map | Turns a debate case into a graph of claims, evidence and weak links | `/argmap/` |
+| Digit Classifier | A neural network I trained on MNIST, running in the browser | `/digits/` |
+| Password Checker | Entropy-based strength checker that catches common patterns | `/password/` |
+| Sorting Library | 38 sorting algorithms, visualized and raced | `/sorting/` |
+| Tree Lab | Animated explainer of random forests and gradient boosting | `/treelab/` |
+
+All projects are listed at [joshkoppanalil.com/allproj](https://joshkoppanalil.com/allproj/).
+
+## Tech
+
+Plain HTML, CSS and JavaScript with no build step, hosted on GitHub Pages. The homepage uses GSAP and canvas particles; the games use Three.js and WebGL; a few projects call small serverless functions (Supabase Edge Functions) for AI features.
+
+## Run it locally
+
+```sh
+python3 -m http.server 8000
+# then open http://localhost:8000
+```
+
+## Contact
+
+josh.koppanalil@gmail.com
