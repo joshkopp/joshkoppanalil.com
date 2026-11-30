@@ -137,6 +137,8 @@ button,input{font:inherit;color:inherit}
 .name .c .g,.name .c .s{display:inline-block}
 .name .c .g{position:absolute;left:0;top:0;filter:blur(14px);opacity:0}
 @keyframes blink{50%{opacity:0}}
+.sub{margin-top:clamp(14px,2.2vh,26px);font:500 clamp(11px,1.05vw,14px)/1 var(--mono);letter-spacing:.32em;text-transform:uppercase;color:var(--mute);transition:opacity .9s ease,transform .9s var(--ease)}
+.fxon .sub{opacity:0}
 .hint{position:absolute;left:50%;bottom:max(26px,5vh);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px}
 .hint i{position:relative;width:1px;height:42px;background:rgba(255,255,255,.14);overflow:hidden}
 .hint i::after{content:"";position:absolute;left:0;top:-40%;width:1px;height:40%;background:#fff;animation:drop 2.2s cubic-bezier(.6,0,.3,1) infinite}
@@ -216,6 +218,10 @@ button,input{font:inherit;color:inherit}
 .ct-det{display:block}
 .ct-det dl{display:flex;flex-wrap:wrap;gap:clamp(18px,3vh,28px) clamp(40px,6vw,96px)}
 .ct-hint{margin-bottom:14px;color:var(--acc)}
+.ct-det dl{flex-direction:column;flex-wrap:nowrap}
+.ct-mail .ct-v{font-size:clamp(30px,5vw,84px);letter-spacing:-.02em} /* email is the one way to reach me, so it leads */
+.ct-gh .ct-v{display:inline-flex;align-items:center;gap:.35em;font-size:clamp(18px,1.9vw,28px);color:#c9ccd3;text-decoration:none}
+.ct-gh .ct-v svg{width:.6em;height:.6em}
 .ct-det div{display:grid;gap:8px;min-width:0}
 button.ct-v{border:0;padding:0 0 4px;cursor:pointer;text-align:left;background-color:transparent}
 .ct-det dt{font:400 11px var(--mono);font-stretch:87.5%;letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
@@ -326,6 +332,8 @@ button.ct-v{border:0;padding:0 0 4px;cursor:pointer;text-align:left;background-c
   .ft{justify-content:center;text-align:center}
   .ct-det dl{flex-direction:column}
   .ct-v{font-size:clamp(20px,6.2vw,30px)}
+  .ct-mail .ct-v{font-size:clamp(18px,6vw,40px);white-space:nowrap}
+  .ct-gh .ct-v{font-size:18px}
     .top .cta-top{font-size:11px}
 }
 @media (max-width:860px) and (max-height:740px){.xp li span{display:none}.pn .st{display:none}}
@@ -354,6 +362,7 @@ button.ct-v{border:0;padding:0 0 4px;cursor:pointer;text-align:left;background-c
   <section class="sc s-intro" id="intro" aria-label="Introduction">
     <canvas id="fx" aria-hidden="true"></canvas>
     <div class="vel"><h1 class="name" id="name">Josh Koppanalil</h1></div>
+    <p class="sub" id="sub">15-year-old developer</p>
     <p class="hint mono" id="hint" aria-hidden="true"><i></i>Scroll</p>
   </section>
 
@@ -447,14 +456,14 @@ button.ct-v{border:0;padding:0 0 4px;cursor:pointer;text-align:left;background-c
     <div class="glow" style="width:90vmax;height:90vmax;left:50%;top:50%;margin:-45vmax 0 0 -45vmax;opacity:.8"></div>
     <div class="ct-in">
       <div class="ct-det">
-        <p class="mono ct-hint" id="cthint">Click to copy</p>
+        <p class="mono ct-hint" id="cthint">Click the email to copy it</p>
         <dl>
-          <div><dt>Email</dt><dd><button class="ct-v copy" type="button" data-copy="josh.koppanalil@gmail.com" data-cursor="copy">josh.koppanalil@gmail.com</button></dd></div>
-          <div><dt>Phone or text</dt><dd><button class="ct-v copy" type="button" data-copy="(737) 420-8829" data-cursor="copy">(737) 420-8829</button></dd></div>
+          <div class="ct-mail"><dt>Email</dt><dd><button class="ct-v copy" type="button" data-copy="josh.koppanalil@gmail.com" data-cursor="copy">josh.koppanalil@gmail.com</button></dd></div>
+          <div class="ct-gh"><dt>GitHub</dt><dd><a class="ct-v" href="https://github.com/joshkopp" target="_blank" rel="noopener" data-cursor="open">github.com/joshkopp<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></a></dd></div>
         </dl>
       </div>
       <h2 class="big vel" id="ct-h"><span class="wl"><span class="wi dotty">Let's build</span></span><span class="wl"><span class="wi acc-t dotty">something</span></span></h2>
-      <p class="ct-sub">Questions about a project, or an idea you want to make real? Email or text, whichever is easier.</p>
+      <p class="ct-sub">Questions about a project, or an idea you want to make real? Send me an email.</p>
       <footer class="ft">
         <span>© <span id="year"></span> Josh Koppanalil<span id="viewsbox" hidden> · <span id="views"></span> views</span></span>
         <input class="acc" id="acc" type="text" placeholder="access code" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Access code">
@@ -469,7 +478,7 @@ button.ct-v{border:0;padding:0 0 4px;cursor:pointer;text-align:left;background-c
 (()=>{const $=id=>document.getElementById(id);
   const c=document.createElement('canvas');c.width=c.height=180;const x=c.getContext('2d'),d=x.createImageData(180,180);for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255|0;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255}x.putImageData(d,0,0);document.querySelector('.grain').style.backgroundImage=`url(${c.toDataURL()})`;
   $('year').textContent=new Date().getFullYear();
-  if(matchMedia('(hover:none)').matches)$('cthint').textContent='Tap to copy';
+  if(matchMedia('(hover:none)').matches)$('cthint').textContent='Tap the email to copy it';
   // project previews: drawn as line art, no image downloads
   const A='#3a6dff',W='#f3f4f6',M='rgba(243,244,246,.28)',D='rgba(243,244,246,.12)';
   const art=[
@@ -540,7 +549,7 @@ const nameEl=$('#name'),NAME=nameEl.textContent;nameEl.setAttribute('aria-label'
 nameEl.innerHTML=[...NAME].map(c=>c===' '?'<span class="c sp" aria-hidden="true">&nbsp;</span>':`<span class="c" aria-hidden="true">${c}</span>`).join('');
 const chars=$$('#name .c:not(.sp)');
 const MOB=()=>innerWidth<860;
-const stage=$('#stage'),about=$('.s-about'),abIn=$('.ab-in'),introSc=$('.s-intro'),fade=[$('#hint')];
+const stage=$('#stage'),about=$('.s-about'),abIn=$('.ab-in'),introSc=$('.s-intro'),fade=[$('#hint')],subEl=$('#sub');
 let Z=1;
 function fitName(){
   nameEl.style.fontSize='';nameEl.classList.toggle('two',MOB());
@@ -678,8 +687,10 @@ function applyHero(){
   about.style.opacity=s.toFixed(3);about.style.visibility=s<=0?'hidden':'';about.style.pointerEvents=p>=1?'auto':'none';
   abIn.style.transform=s>=1?'':`translate3d(0,${((1-s)*34).toFixed(1)}px,0) scale(${(1.08-.08*s).toFixed(4)})`;
   const f=clamp(1-p*4);fade.forEach(e=>{e.style.opacity=tagStarted?f:0;e.style.transform=f<1?`translateX(-50%) translateY(${(-24*(1-f)).toFixed(1)}px)`:''});
+  if(subEl){subEl.style.opacity=tagStarted?f:0;subEl.style.transform=`translateY(${tagStarted?(-16*(1-f)).toFixed(1):10}px)`}
   introSc.style.visibility=p>=.999?'hidden':'';
-  d.classList.toggle('hero-top',p<.97&&FX&&!tagStarted); // nav shows on the first screen once the intro has playedd.classList.toggle('inhero',FILM&&p<.97);
+  d.classList.toggle('hero-top',p<.97&&FX&&!tagStarted); // nav shows on the first screen once the intro has played
+  d.classList.toggle('inhero',FILM&&p<.97);
   if(sky)sky.style.opacity=sstep(.7,1,p).toFixed(3);
   if(meDT){if(s>.55)meDT.reveal(performance.now()+150);else if(p<.3&&meDT.start!==Infinity){meDT.start=Infinity;meDT.busy=true}}
   if(!FX)nameEl.style.opacity=f;
@@ -862,7 +873,7 @@ addEventListener('resize',()=>{clearTimeout(window.__rz);window.__rz=setTimeout(
 <script>
 /* access code + view counter: identical behaviour to before */
 // access codes are checked on Enter (not every keystroke), so typing 'carpet' no longer jumps to /car/
-function goCode(v){if([...v].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619)>>>0,2166136261)===994824158){try{sessionStorage.removeItem('br-x')}catch(_){}location.href='/ngsh/';return true}if([...v].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619)>>>0,2166136261)===96429129){try{sessionStorage.removeItem('br-x')}catch(_){}location.href='/asianmath/';return true}if(v==='horror'){location.href='/lastshift/';return true}if(v==='recess'){location.href='/recess/';return true}if(v==='jkml'){location.href='/jkml/';return true}if(v==='car'){location.href='/car/';return true}if(v==='cop'){location.href='/policedepartment/';return true}if(v==='navy'){location.href='/seals/';return true}if(v==='pk'){try{sessionStorage.removeItem('br-x')}catch(_){}location.href='/pklearns/';return true}if(v==='jet'){location.href='/jet/';return true}if(v==='val'){location.href='/val/';return true}if(v==='cas'||v==='dam'){try{v==='dam'?sessionStorage.setItem('br-x','1'):sessionStorage.removeItem('br-x')}catch(_){}location.href='/homework/';return true}if(v==='fps'){location.href='/fps/';return true}return false}
+function goCode(v){if([...v].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619)>>>0,2166136261)===994824158){try{sessionStorage.removeItem('br-x')}catch(_){}location.href='/homework2/';return true}if([...v].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619)>>>0,2166136261)===96429129){try{sessionStorage.removeItem('br-x')}catch(_){}location.href='/homework1/';return true}if(v==='horror'){location.href='/lastshift/';return true}if(v==='recess'){location.href='/recess/';return true}if(v==='jkml'){location.href='/jkml/';return true}if(v==='car'){location.href='/car/';return true}if(v==='cop'){location.href='/policedepartment/';return true}if(v==='navy'){location.href='/seals/';return true}if(v==='pk'){try{sessionStorage.removeItem('br-x')}catch(_){}location.href='/homework3/';return true}if(v==='jet'){location.href='/jet/';return true}if(v==='val'){location.href='/val/';return true}if(v==='cas'||v==='dam'){try{v==='dam'?sessionStorage.setItem('br-x','1'):sessionStorage.removeItem('br-x')}catch(_){}location.href='/homework/';return true}if(v==='fps'){location.href='/fps/';return true}return false}
 (()=>{const a=document.getElementById('acc');a.setAttribute('enterkeyhint','go');a.addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();const v=a.value.trim().toLowerCase();if(!v||goCode(v))return;a.value='';a.classList.remove('bad');void a.offsetWidth;a.classList.add('bad');a.placeholder='wrong code';setTimeout(()=>{a.placeholder='access code';a.classList.remove('bad')},1600)})})();
 (()=>{const OFFSET=359;fetch('https://joshkopp.goatcounter.com/counter/TOTAL.json').then(r=>r.json()).then(d=>{const n=parseInt(String(d.count).replace(/\D/g,''),10)||0;document.getElementById('views').textContent=(n+OFFSET).toLocaleString();document.getElementById('viewsbox').hidden=false}).catch(()=>{})})();
 </script>

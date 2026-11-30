@@ -193,6 +193,8 @@ details.conv[open] summary::after{content:"−"}
 .how .big{font-size:38px;line-height:1}
 .how h3{font:400 26px/1 var(--disp);text-transform:uppercase;margin:12px 0 6px}
 .how p{color:var(--ink2);font-size:15px}
+.privacy{margin-top:12px;padding:12px 14px;border:1.5px solid var(--ink);border-radius:14px;background:var(--paper);font:400 13.5px/1.5 var(--body,system-ui);color:var(--ink2)}
+.privacy b{display:block;margin-bottom:2px;font-weight:700;color:var(--ink)}
 footer{text-align:center;padding:30px var(--gut) 40px;font:400 20px var(--hand);color:var(--ink2)}
 footer a{color:var(--ink);text-decoration:underline wavy var(--pink);text-underline-offset:4px}
 
@@ -253,6 +255,7 @@ html{overflow-x:clip} /* off-screen bits were adding sideways scroll on phones *
           <button class="ghost" id="clearShot" type="button" hidden>✕ Remove</button>
           <button class="ghost" id="typeBtn" type="button">✏️ Type it instead</button>
         </div>
+        <p class="privacy" id="privacy"><b>🔒 Privacy</b> Your screenshot, or what you type, is sent to this site's server and to Groq, the AI service that reads it, only to write your replies. This site doesn't save it, but crop out names, numbers or anything private before you upload.</p>
         <textarea id="typed" hidden placeholder="Type what they said. For a back and forth, start lines with &quot;me:&quot; or &quot;them:&quot;"></textarea>
       </div>
 
