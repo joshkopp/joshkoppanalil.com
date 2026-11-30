@@ -149,10 +149,9 @@ button,input{font:inherit;color:inherit}
 @keyframes kpulse{0%{box-shadow:0 0 0 0 rgba(58,109,255,.55)}80%,100%{box-shadow:0 0 0 9px rgba(58,109,255,0)}}
 .hm{position:absolute;bottom:max(26px,5vh);margin:0;display:flex;flex-direction:column;gap:6px;font-size:10.5px;letter-spacing:.26em;text-transform:uppercase;color:var(--mute);line-height:1.3}
 .hm span:first-child{color:rgba(243,244,246,.82)}
-.hm-l{left:var(--gut);text-align:left}
 .hm-r{right:var(--gut);text-align:right;align-items:flex-end}
-.hm-l::before,.hm-r::before{content:"";position:absolute;bottom:calc(100% + 12px);width:22px;height:1px;background:rgba(255,255,255,.22)}
-.hm-l::before{left:0}.hm-r::before{right:0}
+.hm-r::before{content:"";position:absolute;bottom:calc(100% + 12px);width:22px;height:1px;background:rgba(255,255,255,.22)}
+.hm-r::before{right:0}
 #htime{font-variant-numeric:tabular-nums}
 .h-glow{position:absolute;left:50%;top:50%;width:min(1100px,92vw);height:min(420px,46vh);translate:-50% -50%;border-radius:50%;background:radial-gradient(closest-side,rgba(58,109,255,.16),rgba(58,109,255,.05) 55%,rgba(58,109,255,0));filter:blur(10px);opacity:0;transition:opacity 2s ease;pointer-events:none;animation:hglow 7s ease-in-out infinite}
 .tag-on .h-glow{opacity:1}
@@ -184,11 +183,44 @@ button,input{font:inherit;color:inherit}
 .ab-pic img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 40%;filter:saturate(.8) contrast(1.06) brightness(.94);transform:scale(1.03);transition:transform 1.6s var(--ease)}
 .ab-card:hover .ab-pic img{transform:scale(1.08)}
 .ab-pic::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(58,109,255,.12),rgba(58,109,255,0) 38%,rgba(16,18,24,0) 62%,#101218)}
-.ab-pic figcaption{position:absolute;left:14px;top:14px;z-index:1;display:flex;align-items:center;gap:8px;padding:7px 12px 7px 10px;border-radius:99px;background:rgba(8,9,12,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:rgba(243,244,246,.9)}
+.ab-pic figcaption{position:absolute;left:16px;bottom:14px;z-index:1;display:flex;align-items:center;gap:8px;padding:7px 12px 7px 10px;border-radius:99px;background:rgba(8,9,12,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:rgba(243,244,246,.9)}
 .ab-pic figcaption i{width:6px;height:6px;border-radius:50%;background:#3a6dff;animation:kpulse 2.4s ease-out infinite}
 .ab-card .meta{gap:0;padding:4px 22px 14px}
 .ab-card .meta div{padding:12px 0;border-top:1px solid rgba(255,255,255,.07)}
 .ab-card .meta div:first-child{border-top:0}
+/* the card hangs on a lanyard: drag and throw it, it swings on its clip; tap it to flip to the pass on the back */
+.lany{position:relative;flex:0 1 430px;max-width:430px;width:100%}
+.lany-strap{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:0}
+.lany-strap .st{fill:none;stroke:#2346c4;stroke-width:13}
+.lany-strap .stt{font:600 7.5px/1 var(--mono);letter-spacing:2.2px;fill:rgba(255,255,255,.78);dominant-baseline:central}
+.badge{position:relative;z-index:1;display:block;transform-origin:50% -26px;transform-style:preserve-3d;cursor:grab;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;outline:none}
+.badge.grab{cursor:grabbing}
+.badge:focus-visible .front,.badge:focus-visible .back{box-shadow:0 0 0 2px #3a6dff,0 40px 90px -40px rgba(0,0,0,.9)}
+.badge-in{position:relative;transform-style:preserve-3d;transition:transform 1s cubic-bezier(.3,1.35,.45,1)}
+.badge.flipped .badge-in{transform:rotateY(180deg)}
+.face{-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.ab-card{max-width:none}
+.slot{position:absolute;left:50%;top:13px;z-index:3;width:46px;height:9px;translate:-50% 0;border-radius:9px;background:#05060a;box-shadow:inset 0 1px 3px rgba(0,0,0,.9),0 1px 0 rgba(255,255,255,.14)}
+.clip{position:absolute;left:50%;top:-26px;z-index:4;width:20px;height:42px;translate:-50% 0;pointer-events:none}
+.clip::before{content:"";position:absolute;left:3px;top:0;width:14px;height:14px;box-sizing:border-box;border-radius:50%;border:2.5px solid #b7bcc8;box-shadow:0 1px 2px rgba(0,0,0,.5)}
+.clip i{position:absolute;left:0;top:11px;width:20px;height:31px;border-radius:5px 5px 8px 8px;background:linear-gradient(90deg,#7f8592,#eef0f5 42%,#a9aeb9 70%,#7c828e);box-shadow:0 3px 8px rgba(0,0,0,.55),inset 0 -6px 0 rgba(0,0,0,.12)}
+.clip i::after{content:"";position:absolute;left:5px;right:5px;top:6px;height:3px;border-radius:2px;background:rgba(0,0,0,.28)}
+.back{position:absolute;inset:0;transform:rotateY(180deg);display:flex;flex-direction:column;justify-content:space-between;gap:14px;padding:46px 26px 22px;border-radius:22px;overflow:hidden;isolation:isolate;
+  background:radial-gradient(120% 70% at 50% 0%,rgba(58,109,255,.38),rgba(58,109,255,0) 62%),repeating-linear-gradient(135deg,rgba(255,255,255,.025) 0 2px,transparent 2px 9px),linear-gradient(180deg,#111427,#0a0b10);
+  box-shadow:0 0 0 1px rgba(255,255,255,.1),0 40px 90px -40px rgba(0,0,0,.9),0 0 80px -30px rgba(58,109,255,.35)}
+.bk-top,.bk-foot{display:flex;justify-content:space-between;align-items:center;font-size:10px;letter-spacing:.24em;text-transform:uppercase;color:var(--mute)}
+.bk-all{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:99px;color:#fff;background:rgba(58,109,255,.22);box-shadow:inset 0 0 0 1px rgba(58,109,255,.6)}
+.bk-all i{width:6px;height:6px;border-radius:50%;background:#3a6dff;animation:kpulse 2.4s ease-out infinite}
+.bk-mark{font:800 clamp(96px,10vw,150px)/.8 var(--disp);letter-spacing:-.06em;color:#fff;text-align:center;text-shadow:0 0 40px rgba(58,109,255,.45)}
+.bk-mark span{color:#3a6dff}
+.bk-id{text-align:center}
+.bk-name{margin:0;font:600 clamp(22px,2vw,28px)/1.1 var(--body);letter-spacing:-.02em}
+.bk-role{margin:8px 0 0;font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--mute)}
+.bk-code{display:flex;justify-content:center;align-items:stretch;gap:2px;height:40px;opacity:.85}
+.bk-code i{display:block;background:#e9ebf1;border-radius:1px}
+.lany-hint{margin:16px 0 0;text-align:center;font-size:10px;letter-spacing:.26em;text-transform:uppercase;color:var(--dim);transition:opacity .8s ease}
+.lany.played .lany-hint{opacity:0}
+@media (prefers-reduced-motion:reduce){.badge-in{transition:none}.bk-all i{animation:none}}
 .meta{display:grid;gap:12px}
 .meta div{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:12px;font:400 15px/1.5 var(--body);color:var(--ink)}
 .meta dt{color:var(--mute);text-transform:uppercase;letter-spacing:.1em;font:400 10px/1.5 var(--mono);font-stretch:87.5%;padding-top:4px}
@@ -343,7 +375,14 @@ button.ct-v{border:0;padding:0 0 4px;cursor:pointer;text-align:left;background-c
 @media (max-width:860px){
   .ab-in{grid-template-columns:1fr;gap:28px}
   .ab-side{justify-content:flex-start}
-  .ab-card{max-width:520px;border-radius:18px}
+  .ab-in{gap:52px}
+  .lany{flex-basis:520px;max-width:520px}
+  .ab-card,.back{border-radius:18px}
+  .back{padding:38px 20px 16px}
+  .bk-mark{font-size:84px}
+  .lany-hint{margin-top:10px}
+  .back{gap:10px}
+  .bk-code{height:28px}
   .ab-pic{aspect-ratio:2/1}
   .ab-pic img{object-position:50% 32%}
   .ab-card .meta{padding:2px 18px 10px}
@@ -396,7 +435,6 @@ button.ct-v{border:0;padding:0 0 4px;cursor:pointer;text-align:left;background-c
     <div class="h-glow" aria-hidden="true"></div>
     <canvas id="fx" aria-hidden="true"></canvas>
     <div class="hframe" id="hframe" aria-hidden="true">
-      <p class="hm hm-l mono hd" style="--dl:.35s"><span>Programming</span><span>FRC Team 2687</span></p>
       <p class="hm hm-r mono hd" style="--dl:.45s"><span>Austin, Texas</span><span id="htime">&nbsp;</span></p>
     </div>
     <div class="vel"><h1 class="name" id="name">Josh Koppanalil</h1></div>
@@ -412,14 +450,42 @@ button.ct-v{border:0;padding:0 0 4px;cursor:pointer;text-align:left;background-c
         <p class="ab-lines" id="abl">Hi, I'm <span class="me dotty">Josh</span>, a student developer and programmer on <span class="key">FRC team 2687</span>. I build <span class="key">machine-learning tools</span> and apps people actually use.</p>
       </div>
       <div class="ab-side" id="abside">
-        <div class="ab-card">
-          <figure class="ab-pic"><img src="work/josh-lake.webp" alt="Josh looking out over the water" width="676" height="576" loading="lazy" decoding="async">
-            <figcaption class="mono"><i></i>Building monyx.pro</figcaption></figure>
-          <dl class="meta">
-            <div><dt>Based in</dt><dd>Austin, Texas</dd></div>
-            <div><dt>Stack</dt><dd>Python, JavaScript, Solana, Supabase, LabVIEW</dd></div>
-            <div><dt>Off-duty</dt><dd>Jet-skiing, mountain biking, soccer, piano</dd></div>
-          </dl>
+        <div class="lany" id="lany">
+          <svg class="lany-strap" aria-hidden="true">
+            <defs>
+              <linearGradient id="lsGrad" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="-200" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient>
+              <mask id="lsMask" maskUnits="userSpaceOnUse" x="-3000" y="-3000" width="6000" height="6000"><rect x="-3000" y="-3000" width="6000" height="6000" fill="url(#lsGrad)"/></mask>
+            </defs>
+            <g mask="url(#lsMask)">
+              <path id="lsA" class="st"/><path id="lsB" class="st"/>
+              <text class="stt"><textPath href="#lsA" startOffset="6">JOSH KOPPANALIL · FRC 2687 · JOSH KOPPANALIL · FRC 2687 · JOSH KOPPANALIL</textPath></text>
+              <text class="stt"><textPath href="#lsB" startOffset="40">BUILD SOMETHING · JK · BUILD SOMETHING · JK · BUILD SOMETHING · JK</textPath></text>
+            </g>
+          </svg>
+          <div class="badge" id="badge" tabindex="0" role="button" aria-label="Josh's badge. Press to flip it over">
+            <span class="clip" aria-hidden="true"><i></i></span>
+            <div class="badge-in">
+            <div class="face front ab-card">
+              <span class="slot" aria-hidden="true"></span>
+              <figure class="ab-pic"><img draggable="false" src="work/josh-lake.webp" alt="Josh looking out over the water" width="676" height="576" loading="lazy" decoding="async">
+                <figcaption class="mono"><i></i>Building monyx.pro</figcaption></figure>
+              <dl class="meta">
+                <div><dt>Based in</dt><dd>Austin, Texas</dd></div>
+                <div><dt>Stack</dt><dd>Python, JavaScript, Solana, Supabase, LabVIEW</dd></div>
+                <div><dt>Off-duty</dt><dd>Jet-skiing, mountain biking, soccer, piano</dd></div>
+              </dl>
+            </div>
+              <div class="face back" aria-hidden="true">
+                <span class="slot"></span>
+                <div class="bk-top mono"><span>Access pass</span><span class="bk-all"><i></i>All areas</span></div>
+                <div class="bk-mark"><span>J</span>K</div>
+                <div class="bk-id"><p class="bk-name">Josh Koppanalil</p><p class="bk-role mono">Student developer · FRC 2687</p></div>
+                <div class="bk-code" id="bkcode"></div>
+                <div class="bk-foot mono"><span>joshkoppanalil.com</span><span>No. 2687</span></div>
+              </div>
+            </div>
+          </div>
+          <p class="lany-hint mono" aria-hidden="true">Drag it · tap to flip</p>
         </div>
       </div>
     </div>
@@ -785,6 +851,59 @@ if(FILM){
   addEventListener('scroll',()=>{const y=scrollY;if(y!==lastY)lastDir=y>lastY?1:-1;lastY=y;
     if(playing)return;clearTimeout(snapT);if(y>1&&y<Z-1)snapT=setTimeout(()=>{if(!playing&&scrollY>1&&scrollY<Z-1)play(lastDir)},90)},{passive:true});
 }
+
+/* ----- the about card is a badge on a lanyard: grab it, swing it, throw it; a tap flips it over ----- */
+(()=>{const lany=$('#lany'),badge=$('#badge');if(!lany||!badge)return;
+  const pA=$('#lsA'),pB=$('#lsB'),grad=$('#lsGrad'),code=$('#bkcode'),still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // barcode on the back, from the letters of the name so it never changes
+  if(code){let h='';[...'JOSHKOPPANALIL2687'].forEach((c,i)=>{const n=c.charCodeAt(0);h+=`<i style="width:${1+n%3}px"></i><i style="width:${1+(n>>2)%2}px;opacity:0"></i>`;if(i%5===4)h+='<i style="width:3px;opacity:0"></i>'});code.innerHTML=h}
+  if(matchMedia('(pointer:fine)').matches){const h=lany.querySelector('.lany-hint');if(h)h.textContent='Drag it · click to flip'}
+  const OFF=26,K=.12,GR=.62;let W=0,L=0,A={x:0,y:0},P={x:0,y:0},V={x:0,y:0},phi=0,om=0,tx=0,ty=0,drag=null,hov=null,awake=false,last=0,arm=0;
+  const rest=()=>({x:W/2,y:-OFF});
+  const layout=()=>{W=lany.clientWidth;L=MOB()?30:Math.min(200,Math.max(110,innerHeight*.2));const r=rest();A={x:r.x,y:r.y-L-GR/K};arm=Math.max(120,badge.offsetHeight*.5);if(!awake)P=r;draw()};
+  function draw(){
+    badge.style.transform=`translate3d(${(P.x-W/2).toFixed(2)}px,${(P.y+OFF).toFixed(2)}px,0) rotate(${phi.toFixed(4)}rad) rotateX(${tx.toFixed(2)}deg) rotateY(${ty.toFixed(2)}deg)`;
+    // two straps come down from above and meet at the clip; they sag when the badge is pushed up
+    const sp=MOB()?9:20,d=Math.hypot(P.x-A.x,P.y-A.y),slack=Math.max(0,L+GR/K-d);
+    const path=o=>{const ax=A.x+o,ay=A.y,cx=(ax+P.x)/2+slack*.35*Math.sign(o),cy=(ay+P.y)/2+slack*.7;return`M${ax.toFixed(1)} ${ay.toFixed(1)}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${(P.x+o*.18).toFixed(1)} ${(P.y+6).toFixed(1)}`};
+    pA.setAttribute('d',path(-sp));pB.setAttribute('d',path(sp));
+    grad.setAttribute('y1',A.y.toFixed(1));grad.setAttribute('y2',(A.y+Math.max(18,(P.y-A.y)*.32)).toFixed(1))}
+  function step(now){if(!awake)return;requestAnimationFrame(step);
+    const s=Math.min(3,Math.max(.2,(now-last)/16.667));last=now;const vx0=V.x,vy0=V.y;
+    if(drag){let dx=drag.x-drag.ox-A.x,dy=drag.y-drag.oy-A.y;const dd=Math.hypot(dx,dy),mx=(L+GR/K)*1.3+60;if(dd>mx){dx*=mx/dd;dy*=mx/dd}
+      const qx=A.x+dx,qy=A.y+dy;V.x=V.x*.45+(qx-P.x)/s*.55;V.y=V.y*.45+(qy-P.y)/s*.55;P.x=qx;P.y=qy}
+    else{V.y+=GR*s;const dx=P.x-A.x,dy=P.y-A.y,d=Math.hypot(dx,dy)||1,ux=dx/d,uy=dy/d;
+      if(d>L){const f=(d-L)*K*s;V.x-=ux*f;V.y-=uy*f;const vr=V.x*ux+V.y*uy;if(vr>0){V.x-=ux*vr*.1*s;V.y-=uy*vr*.1*s}}
+      const dm=Math.pow(.991,s);V.x*=dm;V.y*=dm;P.x+=V.x*s;P.y+=V.y*s}
+    // it pivots on the clip like a real badge: gravity rights it, the clip's acceleration swings it (hard throws can spin it all the way round)
+    const ax=Math.max(-6,Math.min(6,(V.x-vx0)/s)),ay=Math.max(-6,Math.min(6,(V.y-vy0)/s));
+    om+=-((GR-ay)*Math.sin(phi)+ax*Math.cos(phi))/arm*s;om*=Math.pow(drag?.93:.986,s);phi+=om*s;
+    if(phi>Math.PI)phi-=2*Math.PI;else if(phi<-Math.PI)phi+=2*Math.PI;
+    const hy=hov?hov.x*12:0,hx=hov?-hov.y*9:0,cl=(v,m)=>Math.max(-m,Math.min(m,v));
+    ty+=(cl(V.x*1.6,30)+hy-ty)*Math.min(1,.16*s);tx+=(cl(-V.y*.6,18)+hx-tx)*Math.min(1,.16*s);
+    draw();
+    const r=rest();
+    if(!drag&&!hov&&Math.abs(V.x)+Math.abs(V.y)<.02&&Math.abs(om)<.0003&&Math.abs(phi)<.0015&&Math.abs(tx)+Math.abs(ty)<.04&&Math.abs(P.x-r.x)+Math.abs(P.y-r.y)<.4){awake=false;P=r;phi=om=tx=ty=0;draw()}}
+  const wake=()=>{if(awake||still)return;awake=true;last=performance.now();requestAnimationFrame(step)};
+  const local=e=>{const b=lany.getBoundingClientRect(),k=b.width/(lany.offsetWidth||b.width)||1;return{x:(e.clientX-b.left)/k,y:(e.clientY-b.top)/k}};
+  const played=()=>lany.classList.add('played');
+  const flip=()=>{badge.classList.toggle('flipped');played();if(!still){om+=(Math.random()<.5?-1:1)*.035;V.y-=3;wake()}};
+  badge.addEventListener('pointerdown',e=>{if(e.button)return;const q=local(e);drag={id:e.pointerId,x:q.x,y:q.y,ox:q.x-P.x,oy:q.y-P.y,t:performance.now(),mv:0,sx:e.clientX,sy:e.clientY};
+    // grabbing off-centre twists it a little, like holding a real card by its corner
+    om+=(q.x-P.x)/W*-.01;badge.classList.add('grab');try{badge.setPointerCapture(e.pointerId)}catch(_){}wake()});
+  badge.addEventListener('pointermove',e=>{if(drag&&e.pointerId===drag.id){const q=local(e);drag.mv=Math.max(drag.mv,Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy));drag.x=q.x;drag.y=q.y;if(drag.mv>6)played();return}
+    if(e.pointerType==='mouse'){const b=badge.getBoundingClientRect();hov={x:clamp((e.clientX-b.left)/b.width)*2-1,y:clamp((e.clientY-b.top)/b.height)*2-1};wake()}});
+  const end=e=>{if(!drag||e.pointerId!==drag.id)return;const tap=drag.mv<6&&performance.now()-drag.t<450&&e.type==='pointerup';drag=null;badge.classList.remove('grab');if(tap)flip()};
+  badge.addEventListener('pointerup',end);badge.addEventListener('pointercancel',end);
+  badge.addEventListener('pointerleave',()=>{hov=null});
+  badge.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip()}});
+  // a little swing to say hello whenever About comes into view
+  let seen=false;const hello=()=>{if(still)return;V.x+=(Math.random()<.5?-1:1)*2.6;om+=.006;wake()};
+  const check=()=>{const vis=FILM?scrollY>=Z*.97&&scrollY<Z+innerHeight*.8:(()=>{const b=lany.getBoundingClientRect();return b.top<innerHeight*.8&&b.bottom>0})();if(vis&&!seen)hello();seen=vis};
+  addEventListener('scroll',check,{passive:true});
+  let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(layout,150)});
+  layout();check();
+})();
 
 /* ----- the rest of the page moves as it scrolls in ----- */
 if(FILM){
