@@ -138,7 +138,30 @@ button,input{font:inherit;color:inherit}
 .name .c .g{position:absolute;left:0;top:0;filter:blur(14px);opacity:0}
 @keyframes blink{50%{opacity:0}}
 .sub{margin-top:clamp(14px,2.2vh,26px);font:500 clamp(11px,1.05vw,14px)/1 var(--mono);letter-spacing:.32em;text-transform:uppercase;color:var(--mute);transition:opacity .9s ease,transform .9s var(--ease)}
-.film .sub{opacity:0} /* hidden from the very first paint; it fades in only once the name has finished assembling */
+.film .sub{opacity:0}
+/* hero dressing: a kicker over the name, flanking rules on the tagline, corner notes and a soft glow; all wait for the name to assemble */
+.sub{display:flex;align-items:center;justify-content:center;gap:16px}
+.sub::before,.sub::after{content:"";width:clamp(18px,3.4vw,54px);height:1px;background:linear-gradient(90deg,transparent,rgba(58,109,255,.8))}
+.sub::after{transform:scaleX(-1)}
+.hframe{position:absolute;inset:0;pointer-events:none;z-index:1}
+.hd{opacity:0;transform:translateY(10px);transition:opacity 1.1s ease var(--dl,0s),transform 1.3s var(--ease) var(--dl,0s)}
+.tag-on .hd{opacity:1;transform:none}
+.kick{position:absolute;left:50%;top:calc(50% - clamp(28px,6vw,150px)*.52 - clamp(46px,8vh,92px));translate:-50% 0;margin:0;display:flex;align-items:center;gap:10px;font-size:11px;letter-spacing:.34em;text-transform:uppercase;color:var(--mute);white-space:nowrap}
+.kick b{font-weight:400;color:rgba(255,255,255,.22)}
+.kick i{width:6px;height:6px;border-radius:50%;background:#3a6dff;box-shadow:0 0 0 0 rgba(58,109,255,.6);animation:kpulse 2.4s ease-out infinite}
+@keyframes kpulse{0%{box-shadow:0 0 0 0 rgba(58,109,255,.55)}80%,100%{box-shadow:0 0 0 9px rgba(58,109,255,0)}}
+.hm{position:absolute;bottom:max(26px,5vh);margin:0;display:flex;flex-direction:column;gap:6px;font-size:10.5px;letter-spacing:.26em;text-transform:uppercase;color:var(--mute);line-height:1.3}
+.hm span:first-child{color:rgba(243,244,246,.82)}
+.hm-l{left:var(--gut);text-align:left}
+.hm-r{right:var(--gut);text-align:right;align-items:flex-end}
+.hm-l::before,.hm-r::before{content:"";position:absolute;bottom:calc(100% + 12px);width:22px;height:1px;background:rgba(255,255,255,.22)}
+.hm-l::before{left:0}.hm-r::before{right:0}
+#htime{font-variant-numeric:tabular-nums}
+.h-glow{position:absolute;left:50%;top:50%;width:min(1100px,92vw);height:min(420px,46vh);translate:-50% -50%;border-radius:50%;background:radial-gradient(closest-side,rgba(58,109,255,.16),rgba(58,109,255,.05) 55%,rgba(58,109,255,0));filter:blur(10px);opacity:0;transition:opacity 2s ease;pointer-events:none;animation:hglow 7s ease-in-out infinite}
+.tag-on .h-glow{opacity:1}
+@keyframes hglow{0%,100%{scale:1}50%{scale:1.07}}
+@media (max-width:600px){.hm{display:none}.kick{font-size:9.5px;letter-spacing:.28em;top:calc(50% - 22vw - 54px)}.sub{gap:10px}}
+@media (prefers-reduced-motion:reduce){.kick i,.h-glow{animation:none}} /* hidden from the very first paint; it fades in only once the name has finished assembling */
 .hint{position:absolute;left:50%;bottom:max(26px,5vh);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px}
 .hint i{position:relative;width:1px;height:42px;background:rgba(255,255,255,.14);overflow:hidden}
 .hint i::after{content:"";position:absolute;left:0;top:-40%;width:1px;height:40%;background:#fff;animation:drop 2.2s cubic-bezier(.6,0,.3,1) infinite}
@@ -267,6 +290,7 @@ button.ct-v{border:0;padding:0 0 4px;cursor:pointer;text-align:left;background-c
 
 /* the rest of the site wears the opening's look: a slow starfield behind everything, headings built from dots */
 #sky{position:fixed;inset:0;z-index:0;pointer-events:none;display:none}
+#flow{position:fixed;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}
 .film #sky{display:block}
 .dotty,.dotty sup{background:radial-gradient(circle closest-side,currentColor 0 62%,transparent 72%) 0 0/4px 4px;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .chip{background:rgba(14,15,19,.72)}
@@ -358,9 +382,15 @@ button.ct-v{border:0;padding:0 0 4px;cursor:pointer;text-align:left;background-c
 <main id="film">
   <div class="hero" id="hero"><div class="stage" id="stage">
   <section class="sc s-intro" id="intro" aria-label="Introduction">
+    <div class="h-glow" aria-hidden="true"></div>
     <canvas id="fx" aria-hidden="true"></canvas>
+    <div class="hframe" id="hframe" aria-hidden="true">
+      <p class="kick mono hd" style="--dl:.05s"><i></i>Portfolio <b>/</b> <span id="hyr">2026</span></p>
+      <p class="hm hm-l mono hd" style="--dl:.35s"><span>Programming</span><span>FRC Team 2687</span></p>
+      <p class="hm hm-r mono hd" style="--dl:.45s"><span>Austin, Texas</span><span id="htime">&nbsp;</span></p>
+    </div>
     <div class="vel"><h1 class="name" id="name">Josh Koppanalil</h1></div>
-    <p class="sub" id="sub">15-year-old developer</p>
+    <p class="sub" id="sub"><span>15-year-old developer</span></p>
     <p class="hint mono" id="hint" aria-hidden="true"><i></i>Scroll</p>
   </section>
 
@@ -519,7 +549,7 @@ const nameEl=$('#name'),NAME=nameEl.textContent;nameEl.setAttribute('aria-label'
 nameEl.innerHTML=[...NAME].map(c=>c===' '?'<span class="c sp" aria-hidden="true">&nbsp;</span>':`<span class="c" aria-hidden="true">${c}</span>`).join('');
 const chars=$$('#name .c:not(.sp)');
 const MOB=()=>innerWidth<860;
-const stage=$('#stage'),about=$('.s-about'),abIn=$('.ab-in'),introSc=$('.s-intro'),fade=[$('#hint')],subEl=$('#sub');
+const stage=$('#stage'),about=$('.s-about'),abIn=$('.ab-in'),introSc=$('.s-intro'),fade=[$('#hint')],subEl=$('#sub'),hframe=$('#hframe');
 let Z=1;
 function fitName(){
   nameEl.style.fontSize='';nameEl.classList.toggle('two',MOB());
@@ -605,7 +635,7 @@ function frame(now){
   const intro=clamp(t/900),fadeOut=1-sstep(.8,.98,hp);
   ctx.globalAlpha=intro*fadeOut;
   const sweep=((t/1000*.32)%1.7-.35)*W,F=Math.max(W,H)*.9;
-  if(hp<.012){
+  if(hp<=.0015){
     // dots, grouped by colour so each group is one fill. A band of light sweeps across the letters
     const B=[[],[],[],[],[],[]],CL=[`rgba(${WHITE},.92)`,'rgba(190,207,255,1)',`rgba(${BLUE},1)`,`rgba(${WHITE},.3)`,`rgba(${WHITE},.6)`,`rgba(${BLUE},.55)`];
     for(const p of P){if(p.gone&&t>assembleAt+p.d*1000+1500)continue;const[x,y]=base(p,t);let bi;
@@ -615,16 +645,9 @@ function frame(now){
     if(glow>0&&glowC){ctx.save();ctx.globalAlpha=glow*.95*intro;ctx.globalCompositeOperation='lighter';ctx.drawImage(glowC,0,0,W,H);ctx.drawImage(glowC,0,0,W,H);ctx.restore();ctx.globalAlpha=intro*fadeOut}
     B.forEach((arr,bi)=>{if(!arr.length)return;ctx.fillStyle=CL[bi];ctx.beginPath();for(let i=0;i<arr.length;i+=3)ctx.rect(arr[i]-arr[i+2]/2,arr[i+1]-arr[i+2]/2,arr[i+2],arr[i+2]);ctx.fill()});
   }else{
-    // hyperspace: every point streaks toward the camera, the whole field twisting as it goes
-    const q0=Math.max(0,hp-.045),L=[[],[],[],[],[],[]];
-    for(const p of P){if(p.gone)continue;const[x,y]=base(p,t),[x1,y1,f]=warp(x,y,p,hp,F),[x0,y0]=warp(x,y,p,q0,F);
-      if((x1<-50&&x0<-50)||(x1>W+50&&x0>W+50)||(y1<-50&&y0<-50)||(y1>H+50&&y0>H+50))continue;
-      const wi=f<2.2?0:f<7?1:2;L[wi+(p.blue?3:0)].push(x0,y0,x1,y1)}
-    ctx.lineCap='round';
-    L.forEach((arr,bi)=>{if(!arr.length)return;ctx.strokeStyle=`rgba(${bi>2?BLUE:WHITE},${bi%3===0?.75:.95})`;ctx.lineWidth=[1.3,2.2,3.4][bi%3];ctx.beginPath();for(let i=0;i<arr.length;i+=4){ctx.moveTo(arr[i],arr[i+1]);ctx.lineTo(arr[i+2],arr[i+3])}ctx.stroke()});
-    // the jump: a blue bloom from the center right before About appears
-    const fl=sstep(.5,.78,hp)*(1-sstep(.8,.97,hp));
-    if(fl>0){ctx.globalAlpha=fl*.85;const g=ctx.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.max(W,H)*.75);g.addColorStop(0,'rgba(143,176,255,.95)');g.addColorStop(.35,'rgba(58,109,255,.55)');g.addColorStop(1,'rgba(58,109,255,0)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H)}
+    // the name's dots now belong to the page-wide flow (#flow); here only the background stars stay, fading out
+    const S=[];for(const p of P){if(!p.star||p.gone)continue;const[x,y]=base(p,t);S.push(x,y,p.s)}
+    ctx.globalAlpha=intro*(1-sstep(0,.5,hp));ctx.fillStyle=`rgba(${WHITE},.5)`;ctx.beginPath();for(let i=0;i<S.length;i+=3)ctx.rect(S[i]-S[i+2]/2,S[i+1]-S[i+2]/2,S[i+2],S[i+2]);ctx.fill();
   }
   ctx.globalAlpha=1;
 }
@@ -641,6 +664,9 @@ function skyFrame(now){requestAnimationFrame(skyFrame);
     sg.fillStyle=st.b?`rgba(${BLUE},${a.toFixed(2)})`:`rgba(${WHITE},${a.toFixed(2)})`;sg.fillRect(st.x-r/2,y-r/2,r,r)}}
 if(sg)requestAnimationFrame(skyFrame);
 let tagStarted=false;
+{const ht=$('#htime'),hy=$('#hyr');if(hy)hy.textContent=new Date().getFullYear();
+ if(ht){let fmt;try{fmt=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'})}catch(e){}
+  const tick=()=>{if(fmt)ht.textContent=fmt.format(new Date())+' CT'};tick();setInterval(tick,20000)}}
 function startTagline(){if(tagStarted)return;tagStarted=true;applyHero();
   $('#hint').style.transition='opacity 1s ease .6s';$('#hint').style.opacity=1}
 if(FX){
@@ -657,6 +683,7 @@ function applyHero(){
   about.style.opacity=s.toFixed(3);about.style.visibility=s<=0?'hidden':'';about.style.pointerEvents=p>=1?'auto':'none';
   abIn.style.transform=s>=1?'':`translate3d(0,${((1-s)*34).toFixed(1)}px,0) scale(${(1.08-.08*s).toFixed(4)})`;
   const f=clamp(1-p*4);fade.forEach(e=>{e.style.opacity=tagStarted?f:0;e.style.transform=f<1?`translateX(-50%) translateY(${(-24*(1-f)).toFixed(1)}px)`:''});
+  if(hframe){hframe.style.opacity=f;introSc.classList.toggle('tag-on',tagStarted&&p<.6)}
   if(subEl){subEl.style.opacity=tagStarted?f:0;subEl.style.transform=`translateY(${tagStarted?(-16*(1-f)).toFixed(1):10}px)`}
   introSc.style.visibility=p>=.999?'hidden':'';
   d.classList.toggle('hero-top',p<.97&&FX&&!tagStarted); // nav shows on the first screen once the intro has played
@@ -676,6 +703,7 @@ function buildTargets(){ // once the font is in: sample, then collapse the galax
   if(!FX)return;const was=targetsReady&&performance.now()>=doneAt;
   if(was)makeParticles();sample();
   const now=performance.now();
+  if(window.__flowReset)window.__flowReset();
   if(was){assembleAt=now-4000;doneAt=now}else{assembleAt=Math.max(now+150,born+1100);doneAt=assembleAt+2300}
 }
 if(FX)requestAnimationFrame(frame);else tagStarted=true;
@@ -817,10 +845,99 @@ if(FILM){
   }
   const dio=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;const t=DT.find(x=>x.el===e.target);if(t){dio.unobserve(e.target);t.reveal(performance.now()+120)}}),{threshold:.2});
   const addDT=el=>{const t=new DotText(el);DT.push(t);dio.observe(el);return t};
-  $$('.dotty').forEach(el=>{if(el.matches('.me')){meDT=new DotText(el);DT.push(meDT);return}addDT(el)});
+  const FLOWSEL='.me,.num b,#work-h,.pn h3 a,#ct-h .wi'; // these are drawn by the page-wide flow of dots instead
+  $$('.dotty').forEach(el=>{if(FX&&el.matches(FLOWSEL))return;if(el.matches('.me')){meDT=new DotText(el);DT.push(meDT);return}addDT(el)});
   const dtLoop=now=>{requestAnimationFrame(dtLoop);for(const t of DT)t.frame(now)};requestAnimationFrame(dtLoop);
   let dtRz;addEventListener('resize',()=>{clearTimeout(dtRz);dtRz=setTimeout(()=>DT.forEach(t=>t.sample()),200)});
   document.fonts&&document.fonts.ready.then(()=>DT.forEach(t=>t.sample()));
+  /* ===== one flow of dots for the whole page =====
+     The dots that form the name don't disappear: as you scroll they pour into "Josh", then stream on to build the
+     numbers, "Projects", each project title and finally "Let's build something". A word that needs fewer dots
+     leaves the rest as faint dust; a bigger word gathers dust back up. One canvas, one swarm, scroll-driven. */
+  if(FX){
+    const fc=document.createElement('canvas');fc.id='flow';fc.setAttribute('aria-hidden','true');document.body.append(fc);
+    const fg=fc.getContext('2d');let FW=1,FH=1,FD=1;
+    const fsize=()=>{FW=innerWidth;FH=innerHeight;FD=Math.min(MOB()?1.5:2,devicePixelRatio||1);fc.width=Math.round(FW*FD);fc.height=Math.round(FH*FD)};fsize();
+    const groupsEls=[[$('.me')],$$('.num b'),[$('#work-h')],...$$('.pn h3 a').map(a=>[a]),$$('#ct-h .wi')].filter(g=>g.length&&g.every(Boolean));
+    const COLS=[];const ci=c=>{let i=COLS.indexOf(c);if(i<0){i=COLS.length;COLS.push(c)}return i};
+    // sample a group of elements into points relative to the group's box (same dot grid as the intro name)
+    const sampleGroup=els=>{
+      const rs=els.map(e=>e.getBoundingClientRect()),L=Math.min(...rs.map(r=>r.left)),T=Math.min(...rs.map(r=>r.top)),R=Math.max(...rs.map(r=>r.right)),B=Math.max(...rs.map(r=>r.bottom)),pad=6;
+      const W0=Math.ceil(R-L+pad*2),H0=Math.ceil(B-T+pad*2),oc=document.createElement('canvas');oc.width=W0;oc.height=H0;const g=oc.getContext('2d',{willReadFrequently:true}),loc=[];
+      els.forEach(el=>el.querySelectorAll('.dch').forEach(c=>{const cs=getComputedStyle(c),F=parseFloat(cs.fontSize),cr=c.getBoundingClientRect();
+        g.font=`${cs.fontWeight} ${F}px ${cs.fontFamily}`;const m=g.measureText('M'),A=m.fontBoundingBoxAscent||F*.9,D=m.fontBoundingBoxDescent||F*.25;
+        const k=ci(cs.color);g.fillStyle=`rgb(${k+1},0,0)`;g.fillText(cs.textTransform==='uppercase'?c.textContent.toUpperCase():c.textContent,cr.left-L+pad,cr.top-T+pad+(cr.height-(A+D))/2+A)}));
+      const d=g.getImageData(0,0,W0,H0).data,step=MOB()?3:innerWidth>=1600?5:4,pts=[];
+      for(let y=Math.floor(step/2);y<H0;y+=step)for(let x=Math.floor(step/2)+((y/step&1)?step/2|0:0);x<W0;x+=step){const i=(y*W0+x)*4;if(d[i+3]>150)pts.push(x-pad,y-pad,Math.max(0,Math.round(d[i]*255/d[i+3])-1))}
+      // shuffle point order so the stream mixes as it moves between words
+      const n=pts.length/3;for(let i=n-1;i>0;i--){const j=Math.random()*(i+1)|0;for(let q=0;q<3;q++){const t=pts[i*3+q];pts[i*3+q]=pts[j*3+q];pts[j*3+q]=t}}
+      return{els,pts,n,s:Math.max(1.3,step*.62)}};
+    let G=[],N=0,F=[],ready=false;
+    const build=()=>{
+      groupsEls.flat().forEach(el=>{if(!el.classList.contains('dotfx')){splitChars(el);el.classList.add('dotfx');el.classList.remove('dotty')}});
+      G=groupsEls.map(sampleGroup);
+      const nameN=P.filter(p=>!p.star).length;N=Math.max(nameN,...G.map(g=>g.n));
+      const old=F;F=[];for(let i=0;i<N;i++){const o=old[i];F.push({hx:o?o.hx:Math.random(),hy:o?o.hy:Math.random(),st:Math.random(),sw:(Math.random()<.5?-1:1)*rnd(.35,1),ph:rnd(0,6.28),ox:0,oy:0,px:NaN,py:NaN})}
+      ready=true};
+    const scr=[];let fpx=-1e4,fpy=-1e4;
+    addEventListener('pointermove',e=>{fpx=e.clientX;fpy=e.clientY},{passive:true});
+    addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')fpx=fpy=-1e4},{passive:true});
+    const box=els=>{let L=1e9,T=1e9;for(const e of els){const r=e.getBoundingClientRect();if(r.left<L)L=r.left;if(r.top<T)T=r.top}return[L,T]};
+    const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+    // where particle i sits on stage k (screen coords), its colour, size and alpha; dust if the word doesn't need it
+    const at=(k,i,o)=>{const p=F[i];
+      if(k===0){const q=nameIdx[i];if(q!==undefined){const sp=P[q],sr=stageRect;o.x=sr.left+sp.tx+sp.ox;o.y=sr.top+sp.ty+sp.oy;o.c=sp.blue?1:0;o.s=sp.s;o.a=1;o.dust=false;return o}}
+      else{const g=G[k-1];if(i<g.n){const b=boxes[k-1];o.x=b[0]+g.pts[i*3];o.y=b[1]+g.pts[i*3+1];o.c=COLMAP[g.pts[i*3+2]];o.s=g.s;o.a=1;o.dust=false;return o}}
+      o.x=p.hx*FW;o.y=p.hy*FH;o.c=0;o.s=1;o.a=.05;o.dust=true;return o};
+    let nameIdx=[],stageRect=null,boxes=[],COLMAP=[],lastSig=0,lastY=-1,lastPX=0,lastPY=0,busy=true,wasOn=false;
+    const A={},B={};
+    const flowLoop=now=>{requestAnimationFrame(flowLoop);
+      if(!ready||!targetsReady)return;
+      const hp=clamp(scrollY/Z),on=hp>.0015;
+      if(!on){if(wasOn){fg.setTransform(1,0,0,1,0,0);fg.clearRect(0,0,fc.width,fc.height);wasOn=false}return}
+      // words can still be sliding in (reveal transitions) while the page is still, so watch their boxes too
+      stageRect=stage.getBoundingClientRect();boxes=G.map(g=>box(g.els));
+      let sig=stageRect.left+stageRect.top*3;for(const b of boxes)sig+=b[0]*1.7+b[1]*2.3;
+      const moved=scrollY!==lastY||fpx!==lastPX||fpy!==lastPY||sig!==lastSig;if(!moved&&!busy&&wasOn)return;
+      lastY=scrollY;lastPX=fpx;lastPY=fpy;lastSig=sig;wasOn=true;busy=false;
+      if(nameIdx.length===0){P.forEach((p,i)=>{if(!p.star)nameIdx.push(i)})}
+      COLMAP=COLS.map(c=>/58, 109, 255|58,109,255/.test(c)?1:0);
+      // stage k rests around anchor a[k]; between anchors the dots travel
+      const a=[0,Z];for(let k=1;k<G.length;k++){const b=boxes[k],r=G[k].els[0].getBoundingClientRect();a.push(Math.max(a[a.length-1]+40,scrollY+b[1]+r.height/2-FH*.45))}
+      let k=0;while(k<a.length-1&&scrollY>=a[k+1])k++;
+      let t;if(k===0){t=clamp((hp-.04)/.86)}else if(k>=a.length-1){t=0}else{const g=a[k+1]-a[k];t=clamp((scrollY-a[k]-g*.18)/(g*.64))}
+      const k2=Math.min(k+1,a.length-1);
+      fg.setTransform(FD,0,0,FD,0,0);fg.clearRect(0,0,FW,FH);
+      const R=MOB()?34:52,dots=[[],[],[]],trails=[[],[]];
+      for(let i=0;i<N;i++){const p=F[i];at(k,i,A);at(k2,i,B);
+        let e=k===k2?0:ease(clamp((t-p.st*.38)/.62)),x=A.x+(B.x-A.x)*e,y=A.y+(B.y-A.y)*e;
+        if(e>0&&e<1){ // swirl sideways mid-flight so it reads as a stream, not a slide
+          const dx=B.x-A.x,dy=B.y-A.y,len=Math.hypot(dx,dy)||1,sw=Math.sin(e*Math.PI)*p.sw*Math.min(A.dust||B.dust?60:260,len*.35);
+          x+=-dy/len*sw+Math.sin(e*6.28+p.ph)*14*Math.sin(e*Math.PI);y+=dx/len*sw}
+        const settled=(e===0&&!A.dust)||(e===1&&!B.dust);let gx=0,gy=0;
+        if(settled&&fpx>-1e3){const ddx=x-fpx,ddy=y-fpy,d2=ddx*ddx+ddy*ddy;if(d2<R*R){const dd=Math.sqrt(d2)||.01,f=Math.pow(1-dd/R,1.5)*R*.32;gx=ddx/dd*f;gy=ddy/dd*f}}
+        const kk=gx||gy?.18:.08;p.ox+=(gx-p.ox)*kk;p.oy+=(gy-p.oy)*kk;if(Math.abs(p.ox)<.03)p.ox=0;if(Math.abs(p.oy)<.03)p.oy=0;if(p.ox||p.oy)busy=true;
+        x+=p.ox;y+=p.oy;
+        if(x<-20||x>FW+20||y<-20||y>FH+20){p.px=NaN;continue}
+        const c=e<.5?A.c:B.c,al=A.a+(B.a-A.a)*e,s=A.s+(B.s-A.s)*e;
+        if(e>0&&e<1&&!A.dust&&!B.dust&&!isNaN(p.px)){const tx=x-p.px,ty=y-p.py,tl=Math.abs(tx)+Math.abs(ty);if(tl>3){const m=Math.min(1,26/tl);trails[c?1:0].push(x-tx*m,y-ty*m,x,y)}}
+        (al<.5?dots[2]:dots[c?1:0]).push(x,y,s);p.px=x;p.py=y}
+      // every word on screen keeps a faint outline of its dots, so a word the stream has left (or not reached yet) still reads
+      fg.fillStyle='rgba(243,244,246,.075)';fg.beginPath();
+      const abo=+getComputedStyle(about).opacity;
+      G.forEach((g,j)=>{const b=boxes[j],r=g.els[0].getBoundingClientRect();if(b[1]>FH+20||b[1]+r.height*2.4<-20||(j===0&&abo<.6))return;const s=g.s*.8,pts=g.pts;
+        for(let i=0;i<pts.length;i+=3)fg.rect(b[0]+pts[i]-s/2,b[1]+pts[i+1]-s/2,s,s)});
+      fg.fill();
+      fg.lineCap='round';fg.lineWidth=1.1;
+      trails.forEach((arr,j)=>{if(!arr.length)return;fg.strokeStyle=j?'rgba(58,109,255,.4)':'rgba(243,244,246,.22)';fg.beginPath();for(let i=0;i<arr.length;i+=4){fg.moveTo(arr[i],arr[i+1]);fg.lineTo(arr[i+2],arr[i+3])}fg.stroke()});
+      const CL=['rgba(243,244,246,.95)','rgb(58,109,255)','rgba(243,244,246,.18)'];
+      dots.forEach((arr,j)=>{if(!arr.length)return;fg.fillStyle=CL[j];fg.beginPath();for(let i=0;i<arr.length;i+=3)fg.rect(arr[i]-arr[i+2]/2,arr[i+1]-arr[i+2]/2,arr[i+2],arr[i+2]);fg.fill()});
+      if(t>0&&t<1)busy=true};
+    const start=()=>{build();requestAnimationFrame(flowLoop)};
+    (document.fonts?document.fonts.ready:Promise.resolve()).then(()=>setTimeout(start,60));
+    let frz;addEventListener('resize',()=>{clearTimeout(frz);frz=setTimeout(()=>{fsize();if(ready){nameIdx=[];build();busy=true;lastY=-1}},250)});
+    window.__flowReset=()=>{nameIdx=[];busy=true;lastY=-1};
+  }
   // project previews tilt toward the pointer
   if(FINE)$$('.pv').forEach(v=>{
     v.addEventListener('pointermove',e=>{if(!v.classList.contains('in'))return;const r=v.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;
