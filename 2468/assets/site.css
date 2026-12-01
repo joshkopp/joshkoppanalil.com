@@ -59,7 +59,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 
 /* buttons and links */
 .btns{display:flex;flex-wrap:wrap;gap:10px 12px;margin-top:22px}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border-radius:8px;background:var(--red);color:#fff;font-weight:650;font-size:15.5px;text-decoration:none;border:2px solid var(--red);transition:background .15s,border-color .15s,color .15s}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border-radius:8px;background:var(--red);color:#fff;font-weight:650;font-size:15.5px;text-decoration:none;border:2px solid var(--red);white-space:nowrap;transition:background .15s,border-color .15s,color .15s}
 .btn:hover{background:var(--red-d);border-color:var(--red-d)}
 .btn.ghost{background:transparent;color:var(--ink);border-color:var(--ink)}
 .btn.ghost:hover{background:var(--ink);color:#fff}
