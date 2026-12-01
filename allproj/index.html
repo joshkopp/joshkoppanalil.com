@@ -128,6 +128,20 @@ h1 .acc{color:var(--acc)}
 .frc-out small{font-size:.45em}
 @keyframes frcOut{0%,40%{opacity:.15}50%,94%{opacity:1}100%{opacity:.15}}
 
+/* Note detector: same scoreboard as the predictor, blue boxes on orange notes */
+.t-nd{--c-bg:#0b0c11;--c-pv:#07080c;--c-ink:#f3f4f6;--c-mute:#9a9ea8;--c-acc:#ffb020;--c-on:#160e00;--c-glow:rgba(255,176,32,.35)}
+.nd{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:2.2cqw;padding:5cqw 6cqw;font-family:var(--mono);font-stretch:87.5%}
+.nd-hd{display:flex;justify-content:space-between;font-size:max(9px,1.5cqw);letter-spacing:.14em;text-transform:uppercase;color:#8b8f98}
+.nd-hd b{font-weight:400;color:#ffb020}
+.nd svg{width:100%;height:100%;display:block}
+.nd-bx{fill:none;stroke:#3a6dff;stroke-width:2.2;stroke-dasharray:1;stroke-dashoffset:1;animation:ndBox 4.8s var(--ease) infinite}
+.nd-lb{opacity:0;animation:ndLb 4.8s infinite}
+.nd .b2{animation-delay:.3s}
+@keyframes ndBox{0%,10%{stroke-dashoffset:1;opacity:1}30%,90%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+@keyframes ndLb{0%,28%{opacity:0}34%,90%{opacity:1}100%{opacity:0}}
+.nd-ft{display:flex;justify-content:space-between;align-items:baseline;font-size:max(10px,1.6cqw);letter-spacing:.14em;text-transform:uppercase;color:#8b8f98}
+.nd-ft strong{font:700 7cqw/1 var(--disp);color:#ffb020;letter-spacing:-.02em}
+
 /* Brilliant Response: warm paper, iMessage bubbles, handwriting */
 .t-br{--c-bg:#fffaf0;--c-pv:radial-gradient(120% 90% at 15% 0%,#fff7e6,#ffe8bd);--c-ink:#16130f;--c-mute:#5f584d;--c-acc:#1f6bff;--c-on:#fff;--c-line:rgba(22,19,15,.12);--c-glow:rgba(31,107,255,.4);
   --c-h:"Tanker","Panchang",sans-serif;--c-hw:400;--c-b:"Supreme",system-ui,sans-serif;--c-m:"Supreme",system-ui,sans-serif}
@@ -377,7 +391,7 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
     <p class="lede">Machine learning, security, math, and tools for students. Click anything to open it.</p>
     <div class="find">
       <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span class="sr">Search projects</span><input id="q" type="search" placeholder="Search projects" autocomplete="off"></label>
-      <p class="mono" id="count" aria-live="polite">12 projects</p>
+      <p class="mono" id="count" aria-live="polite">13 projects</p>
     </div>
   </section>
 
@@ -418,6 +432,26 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
       <div class="tx">
         <h3><span>Brilliant Response</span></h3>
         <p class="desc">Drop a screenshot of a text, pick how long and what vibe, and get three replies you can copy or send right away.</p>
+        <span class="go">Open <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
+      </div>
+    </a>
+    <a data-cursor="open" class="card t-nd feat" data-t="frc note detector yolo object detection computer vision crescendo robotics machine learning onnx javascript" href="/frcvision/">
+      <div class="pv" aria-hidden="true"><div class="nd">
+  <div class="nd-hd"><span>Crescendo · YOLO11n</span><b>● ready</b></div>
+  <svg viewBox="0 0 300 140" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+    <rect width="300" height="140" rx="3" fill="#2a2d33"/>
+    <ellipse cx="94" cy="92" rx="48" ry="17" fill="none" stroke="#ff7a1a" stroke-width="10"/>
+    <ellipse cx="214" cy="56" rx="28" ry="10" fill="none" stroke="#ff7a1a" stroke-width="6"/>
+    <path class="nd-bx" pathLength="1" d="M41 70H147V114H41Z"/>
+    <path class="nd-bx b2" pathLength="1" d="M181 41H247V71H181Z"/>
+    <g class="nd-lb"><rect x="40" y="58" width="40" height="12" fill="#3a6dff"/><text x="44" y="67" font-size="8" font-family="Martian Mono,monospace" fill="#fff">note 92</text></g>
+    <g class="nd-lb b2"><rect x="180" y="29" width="40" height="12" fill="#3a6dff"/><text x="184" y="38" font-size="8" font-family="Martian Mono,monospace" fill="#fff">note 88</text></g>
+  </svg>
+  <div class="nd-ft"><span>Notes found</span><strong>2</strong></div>
+</div><i class="wp"></i></div>
+      <div class="tx">
+        <h3><span>FRC Note Detector</span></h3>
+        <p class="desc">Upload a photo and a YOLO model I trained boxes every Crescendo note in it. Runs in your browser. Found 152 of 153 notes in photos it never saw.</p>
         <span class="go">Open <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
       </div>
     </a>

@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0c11">
+<title>FRC Note Detector · Josh Koppanalil</title>
+<meta name="description" content="Upload a photo and a YOLO model I trained boxes every FRC Crescendo note in it. Runs in your browser. Built by Josh Koppanalil.">
+<link rel="canonical" href="https://joshkoppanalil.com/frcvision/">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=panchang@600,700&f[]=supreme@400,500,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wdth,wght@75..112.5,300..500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0b0c11;--board:#07080c;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.14);
+  --ink:#f3f4f6;--mute:#9a9ea8;--dim:#5d616b;
+  --amber:#ffb020;--red:#ff4d5e;--blue:#3a6dff;
+  --disp:"Panchang","Unbounded",system-ui,sans-serif;
+  --body:"Supreme","Space Grotesk",system-ui,sans-serif;
+  --mono:"Martian Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--body)}
+a{color:inherit}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.mono{font-family:var(--mono);font-stretch:87.5%}
+.wrap{width:min(1120px,calc(100% - 32px));margin:0 auto}
+
+.bar{display:flex;align-items:center;gap:14px;height:58px;width:min(1120px,calc(100% - 32px));margin:0 auto}
+.brand{display:flex;align-items:center;gap:9px;text-decoration:none;font-weight:700;font-size:14px;letter-spacing:.06em}
+.brand svg{width:28px;height:26px}
+.brand b{color:var(--amber)}
+.bar a.all{margin-left:auto;font-size:14px;color:var(--mute);text-decoration:none}
+.bar a.all:hover{color:var(--ink)}
+
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap;padding:40px 0 22px}
+h1{margin:0;font:700 clamp(34px,5vw,58px)/1 var(--disp);letter-spacing:-.02em}
+.sub{margin:0;max-width:38ch;color:var(--mute)}
+
+/* scoreboard */
+.board{background:var(--board);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.hd{display:flex;justify-content:space-between;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8b8f98}
+.live{color:var(--amber)}
+.live.busy{animation:blink 1.2s steps(2) infinite}
+.live.err{color:var(--red)}
+@keyframes blink{50%{opacity:.25}}
+
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 300px}
+.feed{position:relative;min-height:460px;display:grid;place-items:center;padding:16px;background:#040508;border-right:1px solid var(--line)}
+.feed.drag{box-shadow:inset 0 0 0 2px var(--amber)}
+#view{display:block;max-width:100%;max-height:70vh;border-radius:4px}
+.drop{text-align:center;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);line-height:2.2}
+.drop b{display:block;font:600 22px/1.2 var(--disp);letter-spacing:0;text-transform:none;color:var(--ink);margin-bottom:6px}
+
+.panel{display:flex;flex-direction:column}
+.panel>*{padding:16px 18px}
+.panel>*+*{border-top:1px solid var(--line)}
+.k{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8b8f98}
+.score{display:flex;justify-content:space-between;align-items:flex-end}
+.score strong{font:700 76px/.9 var(--disp);color:var(--amber);letter-spacing:-.03em}
+.rows{display:grid;grid-template-columns:1fr auto;gap:8px 12px;font-size:12px;align-items:center;margin:0}
+.rows dd{margin:0;text-align:right;color:var(--ink)}
+.rows dt{color:var(--mute)}
+.cut{grid-column:1/-1;width:100%;margin:2px 0 0;accent-color:var(--amber)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-content:start;flex:1;min-height:90px;max-height:230px;overflow:auto}
+.tiles:empty::before{content:"—";color:var(--dim)}
+.tile{display:grid;place-items:center;height:40px;border-radius:7px;font-size:14px;background:rgba(58,109,255,.1);box-shadow:inset 0 0 0 1px rgba(58,109,255,.6);cursor:default}
+.tile.on{background:rgba(255,176,32,.12);box-shadow:inset 0 0 0 1px var(--amber);color:var(--amber)}
+.acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{border:0;border-radius:8px;padding:10px 14px;font:700 14px var(--body);cursor:pointer;background:#16181f;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line2)}
+.btn:hover{box-shadow:inset 0 0 0 1px var(--mute)}
+.btn.up{flex:1;background:var(--amber);color:#160e00;box-shadow:none}
+.btn.up:hover{background:#ffc04d}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.lbl{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--mute);cursor:pointer;width:100%}
+.lbl input{accent-color:var(--amber)}
+
+.pipe{display:flex;flex-wrap:wrap;gap:6px 18px;padding:12px 18px;border-top:1px solid var(--line);font-size:11.5px;color:var(--mute)}
+.pipe b{color:var(--ink);font-weight:500}
+.pipe i{font-style:normal;color:var(--dim)}
+.strip{display:flex;gap:8px;padding:10px 18px;border-top:1px solid var(--line);overflow-x:auto}
+.strip:empty{display:none}
+.th{position:relative;flex:none;width:72px;height:48px;border:0;border-radius:6px;padding:0;background:#000 center/cover no-repeat;box-shadow:inset 0 0 0 1px var(--line2);cursor:pointer}
+.th.on{box-shadow:0 0 0 2px var(--amber)}
+.th span{position:absolute;right:4px;bottom:4px;font:500 10px var(--mono);background:#07080c;color:var(--amber);padding:1px 4px;border-radius:3px}
+
+.spec{margin:18px 0 0;font-size:11.5px;color:var(--dim);line-height:1.9}
+footer{width:min(1120px,calc(100% - 32px));margin:48px auto 28px;display:flex;justify-content:space-between;font-size:13px;color:var(--dim)}
+footer a{text-decoration:none}
+
+@media (max-width:860px){
+  .grid{grid-template-columns:1fr}
+  .feed{border-right:0;border-bottom:1px solid var(--line);min-height:300px}
+  .score strong{font-size:60px}
+}
+@media (prefers-reduced-motion:reduce){.live.busy{animation:none}}
+</style>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="/" aria-label="Josh Koppanalil, home"><svg viewBox="8 8 52 48" aria-hidden="true"><path fill="#3a6dff" d="M23 10h8.5v30.5c0 8-5 13.5-13 13.5H10v-8.5h8c3.3 0 5-1.7 5-5z"/><path fill="none" stroke="#f3f4f6" stroke-width="3.4" stroke-linejoin="round" d="M28 10H36.5V34L48 10H57.5L43.92 36.31L58 54H48L36.5 39.52V54H28Z"/></svg><span>JOSH<b>/</b>K</span></a>
+  <a class="all" href="/allproj/">All projects</a>
+</header>
+
+<main class="wrap">
+  <div class="top">
+    <h1>Note detector</h1>
+    <p class="sub">Upload a photo of Crescendo notes. A YOLO model I trained boxes each one, right in your browser.</p>
+  </div>
+
+  <div class="board">
+    <div class="hd mono"><span>FRC 2024 · Crescendo · YOLO11n</span><span class="live busy" id="live">● loading model</span></div>
+    <div class="grid">
+      <div class="feed" id="stage">
+        <div class="drop mono" id="drop"><b>Drop photos here</b>or paste · or upload</div>
+        <canvas id="view" hidden></canvas>
+      </div>
+      <div class="panel mono">
+        <div class="score"><span class="k" id="nWord">Notes</span><strong id="nCount">0</strong></div>
+        <dl class="rows">
+          <dt>Detect time</dt><dd id="mMs">–</dd>
+          <dt>Photo</dt><dd id="mSize">–</dd>
+          <dt><label for="conf">Cutoff</label></dt><dd id="confOut">50%</dd>
+          <input class="cut" type="range" id="conf" min="5" max="95" step="5" value="50">
+        </dl>
+        <div class="tiles" id="dets" aria-label="Detections"></div>
+        <div class="acts">
+          <button class="btn up" id="pick" type="button">Upload</button>
+          <button class="btn" id="dl" type="button" disabled>Save</button>
+          <label class="lbl"><input type="checkbox" id="showLbl" checked> Labels on boxes</label>
+          <input type="file" id="file" accept="image/*" multiple hidden>
+        </div>
+      </div>
+    </div>
+    <div class="pipe mono" aria-label="Last run">
+      <span>scaled <b id="lScale">–</b></span><i>→</i>
+      <span><b id="lCand">8,400</b> guesses</span><i>→</i>
+      <span><b id="lKept">–</b> over cutoff</span><i>→</i>
+      <span><b id="lFinal">–</b> after merging overlaps</span>
+    </div>
+    <div class="strip" id="strip" aria-label="Uploaded photos"></div>
+  </div>
+
+  <p class="spec mono">yolo11n · 2.59M weights · trained on the 3414 Hackbots dataset · on 153 held-out photos: precision 0.999 · recall 0.993 · mAP50-95 0.82</p>
+</main>
+
+<footer><span>© Josh Koppanalil</span><a href="/allproj/">All projects</a></footer>
+
+<script>
+'use strict';
+const ORT_BASE='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
+const MODEL_URL='model.onnx';
+const NAMES=['note'];
+const LOW_FLOOR=0.05;   // keep candidates down to this so the slider can re-filter without re-running
+const IOU=0.45;
+const MAX_SIDE=1600;
+const BOX='#3a6dff',HL='#ffb020';
+
+const $=id=>document.getElementById(id);
+const view=$('view'),ctx=view.getContext('2d');
+const stage=$('stage'),live=$('live'),strip=$('strip'),dets=$('dets');
+const confIn=$('conf'),showLbl=$('showLbl');
+
+let session=null,inName='',outName='',S=640,ready=false;
+const shots=[];let cur=-1,hl=-1;
+const queue=[];let running=false;
+
+function setLive(t,cls=''){live.textContent='● '+t;live.className='live'+(cls?' '+cls:'')}
+const fmt=n=>n.toLocaleString('en-US');
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load '+src));document.head.appendChild(s)})}
+
+async function init(){
+  try{
+    await loadScript(ORT_BASE+'ort.min.js');
+    ort.env.wasm.wasmPaths=ORT_BASE;
+    session=await ort.InferenceSession.create(MODEL_URL,{executionProviders:['wasm'],graphOptimizationLevel:'all'});
+    inName=session.inputNames[0];outName=session.outputNames[0];
+    try{const shp=session.inputMetadata?.[0]?.shape;if(shp&&typeof shp[2]==='number')S=shp[2]}catch(e){}
+    // one throwaway run so the first real photo isn't slowed by warm-up
+    try{await session.run({[inName]:new ort.Tensor('float32',new Float32Array(3*S*S),[1,3,S,S])})}catch(e){}
+    ready=true;setLive('ready');
+    pump();
+  }catch(e){
+    console.error(e);
+    setLive(/404|fetch|failed to load|no such file/i.test(String(e))?'model not uploaded yet':'model failed to load','err');
+  }
+}
+
+/* input */
+$('pick').onclick=()=>$('file').click();
+$('file').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+const hasFiles=e=>e.dataTransfer&&[...e.dataTransfer.types].includes('Files');
+['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{if(hasFiles(e)){e.preventDefault();stage.classList.add('drag')}}));
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)stage.classList.remove('drag')});
+document.addEventListener('drop',e=>{stage.classList.remove('drag');if(hasFiles(e)){e.preventDefault();addFiles(e.dataTransfer.files)}});
+document.addEventListener('paste',e=>{const f=[...(e.clipboardData?.items||[])].filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(Boolean);if(f.length)addFiles(f)});
+
+async function addFiles(list){
+  const files=[...list].filter(f=>f.type.startsWith('image/'));
+  if(!files.length)return;
+  for(const f of files){
+    let bmp;
+    try{bmp=await createImageBitmap(f,{imageOrientation:'from-image'})}catch(e){try{bmp=await createImageBitmap(f)}catch(e2){continue}}
+    const shot={name:f.name||'pasted',bmp,url:URL.createObjectURL(f),w:bmp.width,h:bmp.height,cands:null,ms:0};
+    shots.push(shot);addThumb(shot,shots.length-1);queue.push(shot);
+    if(cur<0||queue.length===1)show(shots.length-1);
+  }
+  pump();
+}
+
+function addThumb(shot,i){
+  const b=document.createElement('button');b.className='th';b.type='button';b.style.backgroundImage=`url(${shot.url})`;
+  b.setAttribute('aria-label','Show '+shot.name);b.innerHTML='<span>…</span>';b.onclick=()=>show(i);
+  shot.th=b;strip.appendChild(b);
+}
+
+/* inference */
+async function pump(){
+  if(running||!ready)return;
+  running=true;
+  while(queue.length){
+    const shot=queue.shift();
+    setLive('detecting','busy');
+    await new Promise(r=>setTimeout(r,16));
+    try{await detect(shot)}catch(e){console.error(e);shot.cands=[];setLive('detection failed','err')}
+    updateThumb(shot);
+    if(shots[cur]===shot)render();
+  }
+  running=false;
+  if(!live.classList.contains('err'))setLive('ready');
+}
+
+function letterbox(shot){
+  const r=Math.min(S/shot.w,S/shot.h),nw=Math.round(shot.w*r),nh=Math.round(shot.h*r);
+  const dx=Math.floor((S-nw)/2),dy=Math.floor((S-nh)/2);
+  const c=document.createElement('canvas');c.width=S;c.height=S;
+  const g=c.getContext('2d',{willReadFrequently:true});
+  g.fillStyle='rgb(114,114,114)';g.fillRect(0,0,S,S);
+  g.drawImage(shot.bmp,dx,dy,nw,nh);
+  const px=g.getImageData(0,0,S,S).data,A=S*S,t=new Float32Array(3*A);
+  for(let i=0,j=0;i<A;i++,j+=4){t[i]=px[j]/255;t[i+A]=px[j+1]/255;t[i+2*A]=px[j+2]/255}
+  return {t,r,dx,dy};
+}
+
+async function detect(shot){
+  const {t,r,dx,dy}=letterbox(shot);
+  const t0=performance.now();
+  const out=(await session.run({[inName]:new ort.Tensor('float32',t,[1,3,S,S])}))[outName];
+  shot.ms=performance.now()-t0;shot.r=r;
+  const d=out.dims,v=out.data,cands=[];
+  const unpad=(x1,y1,x2,y2)=>[clamp((x1-dx)/r,0,shot.w),clamp((y1-dy)/r,0,shot.h),clamp((x2-dx)/r,0,shot.w),clamp((y2-dy)/r,0,shot.h)];
+  if(d.length===3&&d[2]===6&&d[1]<=1000){
+    // end-to-end export [1,N,6]: x1,y1,x2,y2,score,class (overlaps already merged)
+    shot.mode='e2e';shot.total=d[1];
+    for(let i=0;i<d[1];i++){const o=i*6,s=v[o+4];if(s<LOW_FLOOR)continue;cands.push({b:unpad(v[o],v[o+1],v[o+2],v[o+3]),s,c:v[o+5]|0})}
+  }else{
+    // raw head [1,4+nc,N] (or transposed [1,N,4+nc])
+    shot.mode='raw';
+    const tr=d[1]>d[2],C=tr?d[2]:d[1],N=tr?d[1]:d[2],nc=C-4;
+    const at=tr?(k,i)=>v[i*C+k]:(k,i)=>v[k*N+i];
+    shot.total=N;
+    for(let i=0;i<N;i++){
+      let best=0,bc=0;
+      for(let k=0;k<nc;k++){const s=at(4+k,i);if(s>best){best=s;bc=k}}
+      if(best<LOW_FLOOR)continue;
+      const cx=at(0,i),cy=at(1,i),w=at(2,i),h=at(3,i);
+      cands.push({b:unpad(cx-w/2,cy-h/2,cx+w/2,cy+h/2),s:best,c:bc});
+    }
+  }
+  cands.sort((a,b)=>b.s-a.s);
+  shot.cands=cands;
+}
+
+function iou(a,b){
+  const x1=Math.max(a[0],b[0]),y1=Math.max(a[1],b[1]),x2=Math.min(a[2],b[2]),y2=Math.min(a[3],b[3]);
+  const inter=Math.max(0,x2-x1)*Math.max(0,y2-y1);
+  const u=(a[2]-a[0])*(a[3]-a[1])+(b[2]-b[0])*(b[3]-b[1])-inter;
+  return u>0?inter/u:0;
+}
+function finalBoxes(shot){
+  const over=shot.cands.filter(c=>c.s>=confIn.value/100);
+  if(shot.mode==='e2e')return{over,keep:over};
+  const keep=[];
+  for(const c of over){if(keep.every(k=>k.c!==c.c||iou(k.b,c.b)<IOU))keep.push(c)}
+  return{over,keep};
+}
+
+/* drawing */
+function show(i){
+  if(i<0||i>=shots.length)return;
+  cur=i;hl=-1;
+  shots.forEach((s,k)=>s.th&&s.th.classList.toggle('on',k===i));
+  render();
+}
+function updateThumb(shot){
+  if(shot.th)shot.th.querySelector('span').textContent=shot.cands?finalBoxes(shot).keep.length:'…';
+}
+
+function render(){
+  const shot=shots[cur];if(!shot)return;
+  $('drop').hidden=true;view.hidden=false;
+  $('mSize').textContent=`${shot.w}×${shot.h}`;
+  $('dl').disabled=false;
+  paint();
+  if(!shot.cands){
+    dets.innerHTML='';$('nCount').textContent='–';$('mMs').textContent='–';
+    return;
+  }
+  const {over,keep}=finalBoxes(shot),n=keep.length;
+  $('nCount').textContent=n;$('nWord').textContent=n===1?'Note':'Notes';
+  $('mMs').textContent=shot.ms.toFixed(0)+' ms';
+  $('lScale').textContent=shot.r.toFixed(2)+'×';
+  $('lCand').textContent=fmt(shot.total);
+  $('lKept').textContent=fmt(over.length);
+  $('lFinal').textContent=fmt(n);
+  dets.innerHTML='';
+  keep.forEach((c,i)=>{
+    const t=document.createElement('div');t.className='tile';t.textContent=(c.s*100).toFixed(0)+'%';
+    t.onmouseenter=()=>setHl(i);t.onmouseleave=()=>setHl(-1);
+    dets.appendChild(t);
+  });
+  updateThumb(shot);
+}
+
+function setHl(i){
+  if(i===hl)return;
+  hl=i;paint();
+  [...dets.children].forEach((t,k)=>t.classList.toggle('on',k===hl));
+}
+
+function paint(){
+  const shot=shots[cur];if(!shot)return;
+  const k=Math.min(1,MAX_SIDE/Math.max(shot.w,shot.h));
+  const W=Math.round(shot.w*k),H=Math.round(shot.h*k);
+  if(view.width!==W||view.height!==H){view.width=W;view.height=H}
+  ctx.drawImage(shot.bmp,0,0,W,H);
+  if(!shot.cands)return;
+  const {keep}=finalBoxes(shot);
+  const px=W/Math.max(1,view.clientWidth||W);   // canvas pixels per screen pixel
+  const lw=Math.max(2,Math.round(2*px)),fs=Math.round(13*px);
+  ctx.lineJoin='round';
+  keep.forEach((c,i)=>{
+    const [x1,y1,x2,y2]=c.b.map(z=>z*k),on=i===hl,col=on?HL:BOX;
+    ctx.lineWidth=on?lw*1.8:lw;ctx.strokeStyle=col;
+    ctx.strokeRect(x1,y1,x2-x1,y2-y1);
+    if(showLbl.checked){
+      const txt=`${NAMES[c.c]||'class '+c.c} ${(c.s*100).toFixed(0)}`;
+      ctx.font=`500 ${fs}px "Martian Mono",ui-monospace,monospace`;
+      const tw=ctx.measureText(txt).width+fs*.8,th=fs*1.6;
+      let ty=y1-th;if(ty<0)ty=y1;
+      ctx.fillStyle=col;ctx.fillRect(x1-lw/2,ty,tw,th);
+      ctx.fillStyle=on?'#160e00':'#ffffff';ctx.textBaseline='middle';ctx.fillText(txt,x1-lw/2+fs*.4,ty+th/2+1);
+    }
+  });
+}
+
+view.addEventListener('mousemove',e=>{
+  const shot=shots[cur];if(!shot||!shot.cands)return;
+  const rc=view.getBoundingClientRect(),x=(e.clientX-rc.left)/rc.width*shot.w,y=(e.clientY-rc.top)/rc.height*shot.h;
+  let h=-1,best=Infinity;
+  finalBoxes(shot).keep.forEach((c,i)=>{const[a,b,p,q]=c.b;if(x>=a&&x<=p&&y>=b&&y<=q){const ar=(p-a)*(q-b);if(ar<best){best=ar;h=i}}});
+  setHl(h);
+});
+view.addEventListener('mouseleave',()=>setHl(-1));
+
+confIn.oninput=()=>{hl=-1;$('confOut').textContent=confIn.value+'%';shots.forEach(updateThumb);render()};
+showLbl.onchange=paint;
+window.addEventListener('resize',()=>{clearTimeout(window.__rz);window.__rz=setTimeout(paint,120)});
+$('dl').onclick=()=>{
+  const shot=shots[cur];if(!shot)return;
+  view.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=(shot.name.replace(/\.[^.]+$/,'')||'photo')+'-notes.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)},'image/png');
+};
+document.addEventListener('keydown',e=>{
+  if(e.target.closest('input'))return;
+  if(e.key==='ArrowRight')show(Math.min(shots.length-1,cur+1));
+  if(e.key==='ArrowLeft')show(Math.max(0,cur-1));
+});
+
+init();
+</script>
+</body>
+</html>

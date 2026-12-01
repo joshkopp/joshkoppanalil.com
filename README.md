@@ -12,6 +12,7 @@ The source for my personal site, [joshkoppanalil.com](https://joshkoppanalil.com
 | Chemistry Lab | Lewis structures, VSEPR shapes and a 3D view for 510 compounds | `/lds/` |
 | Argument Map | Turns a debate case into a graph of claims, evidence and weak links | `/argmap/` |
 | Digit Classifier | A neural network I trained on MNIST, running in the browser | `/digits/` |
+| FRC Note Detector | YOLO model I trained to find Crescendo notes in photos, running in the browser | `/frcvision/` |
 | Password Checker | Entropy-based strength checker that catches common patterns | `/password/` |
 | Sorting Library | 38 sorting algorithms, visualized and raced | `/sorting/` |
 | Tree Lab | Animated explainer of random forests and gradient boosting | `/treelab/` |
