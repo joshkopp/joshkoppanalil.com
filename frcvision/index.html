@@ -47,7 +47,7 @@ h1{margin:0;font:700 clamp(34px,5vw,58px)/1 var(--disp);letter-spacing:-.02em}
 
 /* scoreboard */
 .board{background:var(--board);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.hd{display:flex;justify-content:space-between;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8b8f98}
+.hd{display:flex;justify-content:flex-end;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8b8f98}
 .live{color:var(--amber)}
 .live.busy{animation:blink 1.2s steps(2) infinite}
 .live.err{color:var(--red)}
@@ -117,7 +117,7 @@ footer a{text-decoration:none}
   </div>
 
   <div class="board">
-    <div class="hd mono"><span>FRC 2024 · Crescendo · YOLO11n</span><span class="live busy" id="live">● loading model</span></div>
+    <div class="hd mono"><span class="live busy" id="live">● loading model</span></div>
     <div class="grid">
       <div class="feed" id="stage">
         <div class="drop mono" id="drop"><b>Drop photos here</b>or paste · or upload</div>
