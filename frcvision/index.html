@@ -10,19 +10,14 @@
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://api.fontshare.com/v2/css?f[]=panchang@600,700&f[]=supreme@400,500,700&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wdth,wght@75..112.5,300..500&display=swap" rel="stylesheet">
 <style>
 :root{
   --bg:#0b0c11;--board:#07080c;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.14);
   --ink:#f3f4f6;--mute:#9a9ea8;--dim:#5d616b;
   --amber:#ffb020;--red:#ff4d5e;--blue:#3a6dff;
-  --disp:"Panchang","Unbounded",system-ui,sans-serif;
-  --body:"Supreme","Space Grotesk",system-ui,sans-serif;
-  --mono:"Martian Mono",ui-monospace,monospace;
+  --disp:Arial,Helvetica,sans-serif;
+  --body:Arial,Helvetica,sans-serif;
+  --mono:Menlo,Consolas,"Courier New",monospace;
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -31,7 +26,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--body)}
 a{color:inherit}
 button,input{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--amber);outline-offset:2px}
-.mono{font-family:var(--mono);font-stretch:87.5%}
+.mono{font-family:var(--mono)}
 .wrap{width:min(1120px,calc(100% - 32px));margin:0 auto}
 
 .bar{display:flex;align-items:center;gap:14px;height:58px;width:min(1120px,calc(100% - 32px));margin:0 auto}
@@ -42,12 +37,12 @@ button,input{font:inherit;color:inherit}
 .bar a.all:hover{color:var(--ink)}
 
 .top{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap;padding:40px 0 22px}
-h1{margin:0;font:700 clamp(34px,5vw,58px)/1 var(--disp);letter-spacing:-.02em}
+h1{margin:0;font:700 clamp(32px,4.6vw,52px)/1.05 var(--disp)}
 .sub{margin:0;max-width:38ch;color:var(--mute)}
 
 /* scoreboard */
 .board{background:var(--board);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.hd{display:flex;justify-content:flex-end;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8b8f98}
+.hd{display:flex;justify-content:flex-end;gap:12px;padding:10px 18px;border-bottom:1px solid var(--line);font-size:12px;color:#8b8f98}
 .live{color:var(--amber)}
 .live.busy{animation:blink 1.2s steps(2) infinite}
 .live.err{color:var(--red)}
@@ -57,22 +52,22 @@ h1{margin:0;font:700 clamp(34px,5vw,58px)/1 var(--disp);letter-spacing:-.02em}
 .feed{position:relative;min-height:460px;display:grid;place-items:center;padding:16px;background:#040508;border-right:1px solid var(--line)}
 .feed.drag{box-shadow:inset 0 0 0 2px var(--amber)}
 #view{display:block;max-width:100%;max-height:70vh;border-radius:4px}
-.drop{text-align:center;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);line-height:2.2}
-.drop b{display:block;font:600 22px/1.2 var(--disp);letter-spacing:0;text-transform:none;color:var(--ink);margin-bottom:6px}
+.drop{text-align:center;font-size:13px;color:var(--mute);line-height:1.8}
+.drop b{display:block;font:700 20px/1.2 var(--body);color:var(--ink);margin-bottom:4px}
 
 .panel{display:flex;flex-direction:column}
 .panel>*{padding:16px 18px}
 .panel>*+*{border-top:1px solid var(--line)}
-.k{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8b8f98}
+.k{font-size:13px;color:var(--mute)}
 .score{display:flex;justify-content:space-between;align-items:flex-end}
-.score strong{font:700 76px/.9 var(--disp);color:var(--amber);letter-spacing:-.03em}
-.rows{display:grid;grid-template-columns:1fr auto;gap:8px 12px;font-size:12px;align-items:center;margin:0}
+.score strong{font:700 72px/.9 var(--body);color:var(--amber)}
+.rows{display:grid;grid-template-columns:1fr auto;gap:8px 12px;font-size:13px;align-items:center;margin:0}
 .rows dd{margin:0;text-align:right;color:var(--ink)}
 .rows dt{color:var(--mute)}
 .cut{grid-column:1/-1;width:100%;margin:2px 0 0;accent-color:var(--amber)}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-content:start;flex:1;min-height:90px;max-height:230px;overflow:auto}
 .tiles:empty::before{content:"—";color:var(--dim)}
-.tile{display:grid;place-items:center;height:40px;border-radius:7px;font-size:14px;background:rgba(58,109,255,.1);box-shadow:inset 0 0 0 1px rgba(58,109,255,.6);cursor:default}
+.tile{display:grid;place-items:center;height:40px;border-radius:7px;font:600 14px var(--body);background:rgba(58,109,255,.1);box-shadow:inset 0 0 0 1px rgba(58,109,255,.6);cursor:default}
 .tile.on{background:rgba(255,176,32,.12);box-shadow:inset 0 0 0 1px var(--amber);color:var(--amber)}
 .acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .btn{border:0;border-radius:8px;padding:10px 14px;font:700 14px var(--body);cursor:pointer;background:#16181f;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line2)}
@@ -83,8 +78,8 @@ h1{margin:0;font:700 clamp(34px,5vw,58px)/1 var(--disp);letter-spacing:-.02em}
 .lbl{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--mute);cursor:pointer;width:100%}
 .lbl input{accent-color:var(--amber)}
 
-.pipe{display:flex;flex-wrap:wrap;gap:6px 18px;padding:12px 18px;border-top:1px solid var(--line);font-size:11.5px;color:var(--mute)}
-.pipe b{color:var(--ink);font-weight:500}
+.pipe{display:flex;flex-wrap:wrap;gap:6px 18px;padding:12px 18px;border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
+.pipe b{color:var(--ink);font-weight:700}
 .pipe i{font-style:normal;color:var(--dim)}
 .strip{display:flex;gap:8px;padding:10px 18px;border-top:1px solid var(--line);overflow-x:auto}
 .strip:empty{display:none}
@@ -92,7 +87,7 @@ h1{margin:0;font:700 clamp(34px,5vw,58px)/1 var(--disp);letter-spacing:-.02em}
 .th.on{box-shadow:0 0 0 2px var(--amber)}
 .th span{position:absolute;right:4px;bottom:4px;font:500 10px var(--mono);background:#07080c;color:var(--amber);padding:1px 4px;border-radius:3px}
 
-.spec{margin:18px 0 0;font-size:11.5px;color:var(--dim);line-height:1.9}
+.spec{margin:18px 0 0;font-size:13px;color:var(--dim);line-height:1.9}
 footer{width:min(1120px,calc(100% - 32px));margin:48px auto 28px;display:flex;justify-content:space-between;font-size:13px;color:var(--dim)}
 footer a{text-decoration:none}
 
@@ -117,13 +112,13 @@ footer a{text-decoration:none}
   </div>
 
   <div class="board">
-    <div class="hd mono"><span class="live busy" id="live">● loading model</span></div>
+    <div class="hd"><span class="live busy" id="live">● loading model</span></div>
     <div class="grid">
       <div class="feed" id="stage">
-        <div class="drop mono" id="drop"><b>Drop photos here</b>or paste · or upload</div>
+        <div class="drop" id="drop"><b>Drop photos here</b>or paste, or use Upload</div>
         <canvas id="view" hidden></canvas>
       </div>
-      <div class="panel mono">
+      <div class="panel">
         <div class="score"><span class="k" id="nWord">Notes</span><strong id="nCount">0</strong></div>
         <dl class="rows">
           <dt>Detect time</dt><dd id="mMs">–</dd>
@@ -140,7 +135,7 @@ footer a{text-decoration:none}
         </div>
       </div>
     </div>
-    <div class="pipe mono" aria-label="Last run">
+    <div class="pipe" aria-label="Last run">
       <span>scaled <b id="lScale">–</b></span><i>→</i>
       <span><b id="lCand">8,400</b> guesses</span><i>→</i>
       <span><b id="lKept">–</b> over cutoff</span><i>→</i>
@@ -149,7 +144,7 @@ footer a{text-decoration:none}
     <div class="strip" id="strip" aria-label="Uploaded photos"></div>
   </div>
 
-  <p class="spec mono">yolo11n · 2.59M weights · trained on the 3414 Hackbots dataset · on 153 held-out photos: precision 0.999 · recall 0.993 · mAP50-95 0.82</p>
+  <p class="spec">yolo11n · 2.59M weights · trained on the 3414 Hackbots dataset · on 153 held-out photos: precision 0.999 · recall 0.993 · mAP50-95 0.82</p>
 </main>
 
 <footer><span>© Josh Koppanalil</span><a href="/allproj/">All projects</a></footer>
@@ -355,7 +350,7 @@ function paint(){
     ctx.strokeRect(x1,y1,x2-x1,y2-y1);
     if(showLbl.checked){
       const txt=`${NAMES[c.c]||'class '+c.c} ${(c.s*100).toFixed(0)}`;
-      ctx.font=`500 ${fs}px "Martian Mono",ui-monospace,monospace`;
+      ctx.font=`bold ${fs}px Arial,Helvetica,sans-serif`;
       const tw=ctx.measureText(txt).width+fs*.8,th=fs*1.6;
       let ty=y1-th;if(ty<0)ty=y1;
       ctx.fillStyle=col;ctx.fillRect(x1-lw/2,ty,tw,th);
