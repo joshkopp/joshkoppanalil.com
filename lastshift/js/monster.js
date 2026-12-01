@@ -1,6 +1,6 @@
 // THE LAST SHIFT — the creature: procedural model + host-side AI.
 import * as THREE from 'three';
-import { C, DOOR } from './map.js';
+import { C, DOOR, DIFFS } from './map.js';
 
 let skinTex = null;
 function skin() {
@@ -77,17 +77,23 @@ export function makeMonsterModel() {
 }
 
 // ------------------------------------------------------------------ AI (runs only on the host)
+// States: roam · investigate (heard something) · chase · search (lost you) · grab (saw you hide)
+// · feed (just caught someone) · leave (gave up on a hiding spot and walks far away)
 export class MonsterAI {
-  constructor(map, R, from) {
-    this.m = map; this.R = R;
+  constructor(map, R, from, diff) {
+    this.m = map; this.R = R; this.D = diff || DIFFS.normal;
     const s = from || map.monsterSpawn;
     this.x = s.x; this.z = s.z; this.yaw = s.yaw || 0;
     this.st = 'roam'; this.path = null; this.pi = 0; this.repath = 0;
     this.spd = 0; this.target = null; this.last = null; this.wait = 1.5; this.lostT = 0; this.stateT = 0;
     this.farT = 0; this.percT = 0; this.seenAt = {}; this.noiseLvl = 0; this.ignore = {};
+    this.hid = {}; this.campT = 0; this.avoid = null; this.avoidUntil = 0; this.grab = null;
   }
   get y() { return this.m.floorH(this.x, this.z); }
-  snapshot() { return { x: +this.x.toFixed(2), z: +this.z.toFixed(2), yw: +this.yaw.toFixed(2), st: this.st, sp: +this.spd.toFixed(2) }; }
+  snapshot() {
+    const tg = this.st === 'chase' ? this.target : this.st === 'grab' && this.grab ? this.grab.id : '';
+    return { x: +this.x.toFixed(2), z: +this.z.toFixed(2), yw: +this.yaw.toFixed(2), st: this.st, sp: +this.spd.toFixed(2), tg: tg || '' };
+  }
   goCell(cx, cz) {
     const [sx, sz] = this.m.cell(this.x, this.z);
     this.path = this.m.path(sx, sz, cx, cz); this.pi = 0;
@@ -95,14 +101,38 @@ export class MonsterAI {
   }
   goWorld(wx, wz) { const [cx, cz] = this.m.cell(wx, wz); return this.goCell(cx, cz); }
   setState(st) { if (this.st !== st) { this.st = st; this.stateT = 0; } }
+  avoided(c, t) {
+    if (!c || !this.avoid || t > this.avoidUntil) return false;
+    const x = (c[0] + 0.5) * C, z = (c[1] + 0.5) * C;
+    return this.avoid.some(a => Math.hypot(x - a.x, z - a.z) < 13);
+  }
+  // it has been sniffing around a hiding spot for too long: give up and walk far away
+  leave(hiders, ctx, ev) {
+    this.campT = 0;
+    this.avoid = hiders.map(p => ({ x: p.hideX, z: p.hideZ })); this.avoidUntil = ctx.time + 22 + this.D.patience;
+    let dest = null;
+    for (let i = 0; i < 80 && !dest; i++) { const c = this.m.randomNavCell(this.R); if (c && hiders.every(p => Math.hypot((c[0] + 0.5) * C - p.hideX, (c[1] + 0.5) * C - p.hideZ) > 24)) dest = c; }
+    if (!dest) dest = this.m.randomNavCell(this.R);
+    this.target = null; this.grab = null;
+    if (dest && this.goCell(dest[0], dest[1])) { this.setState('leave'); ev.push({ k: 'leave' }); }
+    else { this.setState('roam'); this.path = null; }
+  }
 
   // players: [{id,x,y,z,yaw,pitch,alive,hidden,hideX,hideZ,noise,flash,crouch,escaped}]
   update(dt, players, ctx) {
-    const m = this.m, ev = [];
+    const m = this.m, ev = [], D = this.D;
     const aggr = ctx.aggr;
     this.stateT += dt; this.repath -= dt; this.percT -= dt;
     const alive = players.filter(p => p.alive && !p.escaped);
     const my = this.y;
+
+    // ---------------- who is hiding (and who just came out) ----------------
+    for (const p of players) {
+      const h = this.hid[p.id] || (this.hid[p.id] = { on: false, since: 0, off: -99, seen: false });
+      if (p.hidden && !h.on) { h.on = true; h.since = ctx.time; h.seen = false; }
+      else if (!p.hidden && h.on) { h.on = false; h.off = ctx.time; }
+    }
+    const hiders = alive.filter(p => p.hidden && p.hideX != null);
 
     // ---------------- perception ----------------
     if (this.percT <= 0) {
@@ -113,25 +143,30 @@ export class MonsterAI {
         const dx = p.x - this.x, dz = p.z - this.z, d = Math.hypot(dx, dz);
         if (Math.abs(p.y - my) > 2.2 && d > 6) continue;
         const los = m.los(this.x, this.z, p.x, p.z);
+        const h = this.hid[p.id];
         if (p.hidden) {
           // saw them climb in?
-          if (this.target === p.id && this.seenAt[p.id] && ctx.time - this.seenAt[p.id] < 1.4 && d < 14) { this.setState('grab'); this.grab = { id: p.id, x: p.hideX, z: p.hideZ }; this.goWorld(p.hideX, p.hideZ); }
+          if (this.st !== 'grab' && this.target === p.id && this.seenAt[p.id] && ctx.time - this.seenAt[p.id] < D.grab && d < 14) {
+            this.setState('grab'); this.grab = { id: p.id, x: p.hideX, z: p.hideZ }; h.seen = true; this.goWorld(p.hideX, p.hideZ);
+          }
           continue;
         }
-        let range = 13 + aggr * 3;
+        // just slipped out of a hiding spot it didn't see them enter: a few seconds to get away
+        if (h && !h.seen && ctx.time - h.off < D.grace && this.st !== 'chase') continue;
+        let range = (13 + aggr * 3) * D.sense;
         if (p.flash) range += 9;
         if (p.crouch && !p.flash) range *= 0.55;
         const fwd = [Math.sin(this.yaw), Math.cos(this.yaw)];
         const dot = d > 0.01 ? (dx * fwd[0] + dz * fwd[1]) / d : 1;
         let sees = los && d < range && (dot > 0.25 || d < 3.5);
         // a flashlight pointed straight at it gives you away
-        if (!sees && los && p.flash && d < 26) {
+        if (!sees && los && p.flash && d < 26 * D.sense) {
           const pdx = -dx / d, pdz = -dz / d, pf = [Math.sin(p.yaw) * -1, Math.cos(p.yaw) * -1];
           if (pdx * pf[0] + pdz * pf[1] > 0.93) sees = true;
         }
         if (sees) { this.seenAt[p.id] = ctx.time; if (d < bd) { bd = d; best = p; } }
         // hearing
-        const hr = p.noise * (13 + 6 * aggr) * (los ? 1 : 0.55);
+        const hr = p.noise * (13 + 6 * aggr) * D.hear * (los ? 1 : 0.55);
         if (!sees && hr > d && (this.st === 'roam' || this.st === 'investigate' || this.st === 'search') && p.noise >= this.noiseLvl * 0.8) {
           this.noiseLvl = p.noise;
           const off = los ? 0 : 2.5;
@@ -146,12 +181,19 @@ export class MonsterAI {
       this.noiseLvl *= 0.92;
     }
 
+    // ---------------- no camping outside hiding spots ----------------
+    if (hiders.length && this.st !== 'chase' && this.st !== 'grab' && this.st !== 'feed' && this.st !== 'leave') {
+      const near = hiders.some(p => Math.hypot(p.hideX - this.x, p.hideZ - this.z) < 11 && Math.abs(p.y - my) < 2.2);
+      this.campT = near ? this.campT + dt : Math.max(0, this.campT - dt * 0.5);
+      if (this.campT > D.patience) this.leave(hiders, ctx, ev);
+    } else if (!hiders.length) this.campT = Math.max(0, this.campT - dt);
+
     // ---------------- behaviour ----------------
     let speed = 0, goal = null;
     const tp = this.target ? players.find(p => p.id === this.target) : null;
     switch (this.st) {
       case 'chase': {
-        speed = 4.15 + 0.55 * (aggr - 1);
+        speed = Math.min(D.cap, (4.15 + 0.55 * (aggr - 1)) * D.spd);
         const vis = tp && !tp.hidden && tp.alive && ctx.time - (this.seenAt[tp.id] || -9) < 0.3;
         if (vis) { this.last = { x: tp.x, z: tp.z }; this.lostT = 0; } else this.lostT += dt;
         if (!tp || !tp.alive || tp.escaped) { this.setState('search'); this.target = null; break; }
@@ -163,20 +205,26 @@ export class MonsterAI {
         break;
       }
       case 'grab': {
-        speed = 4.4 + 0.4 * (aggr - 1);
-        const p = players.find(q => q.id === this.grab.id);
-        if (!p || !p.alive || !p.hidden) { this.setState('search'); break; }
-        if (Math.hypot(this.grab.x - this.x, this.grab.z - this.z) < 1.7) { ev.push({ k: 'catch', id: p.id, locker: true }); this.ignore[p.id] = ctx.time + 25; this.target = null; this.setState('feed'); this.wait = 3.2; }
+        speed = Math.min(D.cap, (4.4 + 0.4 * (aggr - 1)) * D.spd);
+        const p = this.grab && players.find(q => q.id === this.grab.id);
+        if (!p || !p.alive || !p.hidden) { this.setState('search'); this.grab = null; break; }
+        if (Math.hypot(this.grab.x - this.x, this.grab.z - this.z) < 1.7) { ev.push({ k: 'catch', id: p.id, locker: true }); this.ignore[p.id] = ctx.time + 25; this.target = null; this.grab = null; this.setState('feed'); this.wait = 3.2; }
+        else if (!this.path || this.pi >= this.path.length) this.goWorld(this.grab.x, this.grab.z);
         break;
       }
       case 'feed': { speed = 0; this.wait -= dt; if (this.wait <= 0) { this.setState('roam'); this.path = null; this.wait = 0.5; } break; }
+      case 'leave': {
+        speed = (2.6 + 0.3 * (aggr - 1)) * D.spd;
+        if (!this.path || this.pi >= this.path.length || this.stateT > 18) { this.setState('roam'); this.path = null; this.wait = 1 + this.R() * 2; }
+        break;
+      }
       case 'investigate': {
-        speed = 2.3 + 0.45 * (aggr - 1);
+        speed = (2.3 + 0.45 * (aggr - 1)) * D.spd;
         if (!this.path || this.pi >= this.path.length) { speed = 0; this.wait += dt; if (this.wait > 2.5) { this.setState('search'); this.last = this.inv; this.path = null; } }
         break;
       }
       case 'search': {
-        speed = 1.9 + 0.3 * (aggr - 1);
+        speed = (1.9 + 0.3 * (aggr - 1)) * D.spd;
         if (!this.path || this.pi >= this.path.length) {
           const c = m.randomNavCell(this.R, this.last || { x: this.x, z: this.z }, 2, 9);
           if (c) this.goCell(c[0], c[1]);
@@ -185,13 +233,19 @@ export class MonsterAI {
         break;
       }
       default: { // roam
-        speed = 1.45 + 0.4 * (aggr - 1);
+        speed = (1.45 + 0.4 * (aggr - 1)) * D.spd;
         if (!this.path || this.pi >= this.path.length) {
           speed = 0; this.wait -= dt;
           if (this.wait <= 0) {
             this.wait = 1 + this.R() * 2.5;
-            const anchor = alive.length && this.R() < 0.55 + 0.15 * aggr ? alive[Math.floor(this.R() * alive.length)] : null;
-            const c = anchor ? m.randomNavCell(this.R, anchor, 6, 22) : m.randomNavCell(this.R);
+            // it drifts toward people it can't see, but never toward someone already hiding
+            const pool = alive.filter(p => !p.hidden);
+            let c = null;
+            for (let i = 0; i < 8; i++) {
+              const anchor = pool.length && this.R() < 0.55 + 0.15 * aggr ? pool[Math.floor(this.R() * pool.length)] : null;
+              c = anchor ? m.randomNavCell(this.R, anchor, 6, 22) : m.randomNavCell(this.R);
+              if (!this.avoided(c, ctx.time)) break;
+            }
             if (c) this.goCell(c[0], c[1]);
           }
         }
@@ -199,14 +253,16 @@ export class MonsterAI {
     }
 
     // stalker relocation when everyone is far away for a while
+    const out = alive.filter(p => !p.hidden);
     const nearest = alive.reduce((a, p) => Math.min(a, Math.hypot(p.x - this.x, p.z - this.z)), 1e9);
     if (this.st === 'roam' && nearest > 34) this.farT += dt; else this.farT = 0;
-    if (this.farT > 38 / aggr && alive.length) {
-      const a = alive[Math.floor(this.R() * alive.length)];
+    if (this.farT > 38 / aggr && out.length) {
+      const a = out[Math.floor(this.R() * out.length)];
       for (let i = 0; i < 40; i++) {
         const c = m.randomNavCell(this.R, a, 16, 28); if (!c) continue;
         const wx = (c[0] + 0.5) * C, wz = (c[1] + 0.5) * C;
         if (alive.some(p => m.los(p.x, p.z, wx, wz) || Math.hypot(p.x - wx, p.z - wz) < 14)) continue;
+        if (this.avoided(c, ctx.time)) continue;
         this.x = wx; this.z = wz; this.path = null; this.farT = 0; ev.push({ k: 'relocate' }); break;
       }
     }

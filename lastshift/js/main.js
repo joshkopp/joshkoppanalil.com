@@ -6,8 +6,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { buildMap, rng, C, WALL, SECRET } from './map.js';
-import { World, loadTextures } from './world.js';
+import { buildMap, rng, C, WALL, SECRET, MAPS, DIFFS, DIFF_KEYS, mapInfo } from './map.js';
+import { World, loadTextures, THEMES } from './world.js';
 import { makeMonsterModel, MonsterAI } from './monster.js';
 import { Sfx } from './audio.js';
 import { Net, LocalNet, BCNet, newCode, MAX_PLAYERS } from './net.js';
@@ -84,7 +84,10 @@ const G = {
   mon: { model: null, buf: [], x: 0, z: 0, y: -99, yaw: 0, st: 'roam', sp: 0, stepAcc: 0, seen: false },
   remotes: new Map(), keys: {}, t: 0, dirty: false, lastW: 0, lastSend: 0, powerT: 0, blackoutUntil: 0, shake: 0, glitch: 0, scareT: 160, apparT: 60,
   appar: null, interact: null, holdT: 0, spect: 0, ready: false, spots: [], dir: { doorT: 70, boT: 200 }, endShown: false, startAt: 0,
+  mapKey: 'hospital', diff: DIFFS.normal, info: MAPS[0], danger: { v: 0, raw: 0, hunt: false },
+  cfg: Object.assign({ map: 'hospital', diff: 'normal' }, store.get('cfg', {})),
 };
+const TX = () => G.info.L;
 const colorOf = id => G.colors[id] || '#999';
 const nameOf = id => G.names[id] || (net && net.players().find(p => p.id === id) || {}).name || 'Someone';
 const isHost = () => net && net.hostId() === myId;
@@ -100,6 +103,7 @@ async function boot() {
   const mm = buildMap(4242); menuWorld = new World(menuScene, mm, S.gfx); menuWorld.setPower(true);
   menuMon = makeMonsterModel(); menuMon.group.position.set(31.5 * C, 0, 10.6 * C); menuMon.group.rotation.y = -Math.PI / 2; menuScene.add(menuMon.group);
   renderPass.scene = menuScene;
+  makeThumbs();
   $('loading').classList.add('hidden');
   $('name').value = S.name || '';
   const room = (Q.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
@@ -197,6 +201,11 @@ function renderLobby() {
   if (!net) return;
   const ps = net.players(), host = net.hostId();
   ps.forEach((p, i) => { G.colors[p.id] = COLORS[i % 4]; G.names[p.id] = p.name; });
+  // the host's presence carries the chosen map + difficulty
+  const hp = ps.find(p => p.id === host);
+  if (host !== myId && hp && hp.cfg) G.cfg = { map: mapInfo(hp.cfg.map).key, diff: DIFFS[hp.cfg.diff] ? hp.cfg.diff : 'normal' };
+  if (host === myId && net.meta && JSON.stringify(net.meta.cfg || null) !== JSON.stringify(G.cfg)) net.update({ cfg: { ...G.cfg } });
+  renderPicker(host === myId);
   const rows = ps.map(p => `<div class="pl"><i style="background:${colorOf(p.id)}"></i><span class="nm">${esc(p.name)}${p.id === myId ? ' <span style="color:var(--dim)">(you)</span>' : ''}</span>${p.id === host ? '<span class="host">HOST</span>' : ''}<svg class="spk${(p.id === myId ? voice && voice.level > 0.02 : voice && voice.speaking(p.id)) ? ' on' : ''}" data-id="${p.id}" viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12z"/></svg>${p.id === host ? '' : `<span class="st ${p.ready ? 'ok' : ''}">${p.ready ? 'READY' : 'NOT READY'}</span>`}</div>`);
   for (let i = ps.length; i < MAX_PLAYERS; i++) rows.push('<div class="pl empty"><i style="background:#222"></i><span class="nm">Waiting for player…</span></div>');
   $('plist').innerHTML = rows.join('');
@@ -208,6 +217,40 @@ function renderLobby() {
   $('bStart').textContent = ps.length === 1 ? 'Start solo' : 'Start game';
   $('lobbyNote').textContent = amHost ? (allReady ? (ps.length === 1 ? 'Waiting for friends? Share the code. Or go in alone.' : 'Everyone is ready.') : 'Waiting for everyone to ready up…') : 'Waiting for the host to start…';
 }
+
+const fmtT = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+// little floor-plan thumbnails for the map picker
+const THUMBS = {};
+function makeThumbs() {
+  for (const mp of MAPS) {
+    const m = buildMap(1, mp.key), c = document.createElement('canvas'), k = 3; c.width = m.W * k; c.height = m.H * k; const x = c.getContext('2d');
+    x.fillStyle = '#060606'; x.fillRect(0, 0, c.width, c.height);
+    for (let z = 0; z < m.H; z++) for (let xx = 0; xx < m.W; xx++) {
+      const t = m.t(xx, z); if (t === 0) continue; const zz = m.zoneOf(xx, z);
+      x.fillStyle = zz && zz.kind === 'exit' ? '#2f7a45' : t === 2 ? '#7a6a3a' : t === 3 ? '#8a8a84' : zz && zz.lv < 0 ? '#3a3e44' : '#5e5a52';
+      if (zz && (zz.kind === 'security')) x.fillStyle = '#7a2a2a';
+      x.fillRect(xx * k, z * k, k, k);
+    }
+    THUMBS[mp.key] = c.toDataURL();
+  }
+}
+function renderPicker(amHost) {
+  const cfg = G.cfg;
+  $('maps').innerHTML = MAPS.map(mp => {
+    const best = store.get('best-' + mp.key + '-' + cfg.diff, 0);
+    return `<button class="mapc${mp.key === cfg.map ? ' sel' : ''}" data-k="${mp.key}"><img src="${THUMBS[mp.key] || ''}" alt=""><span class="mi"><b>${esc(mp.name)}</b><span>${mp.place.toUpperCase()} · THREAT ${'●'.repeat(mp.threat)}${'○'.repeat(3 - mp.threat)}</span><small>${best ? 'BEST ' + fmtT(best) : 'NOT ESCAPED YET'}</small></span></button>`;
+  }).join('');
+  $('diffs').innerHTML = DIFF_KEYS.map(k => `<button class="dfc d-${k}${k === cfg.diff ? ' sel' : ''}" data-k="${k}">${DIFFS[k].name}</button>`).join('');
+  $('mapBlurb').textContent = mapInfo(cfg.map).blurb + ' ' + DIFFS[cfg.diff].desc;
+  $('maps').classList.toggle('ro', !amHost); $('diffs').classList.toggle('ro', !amHost);
+  $('pickNote').textContent = amHost ? '' : '· the host picks';
+}
+function pick(kind, e) {
+  const b = e.target.closest('button'); if (!b || !isHost()) return;
+  G.cfg = { ...G.cfg, [kind]: b.dataset.k }; store.set('cfg', G.cfg); sfx.click(); renderLobby();
+}
+$('maps').onclick = e => pick('map', e);
+$('diffs').onclick = e => pick('diff', e);
 
 // ======================================================================== networking
 function bindNet() {
@@ -232,22 +275,24 @@ function bindNet() {
 }
 function hostStart() {
   const ps = net.players();
-  const m = { t: 'start', from: myId, seed: (Math.random() * 2 ** 31) | 0, roster: ps.map(p => p.id), names: Object.fromEntries(ps.map(p => [p.id, p.name])) };
+  const m = { t: 'start', from: myId, seed: (Math.random() * 2 ** 31) | 0, roster: ps.map(p => p.id), names: Object.fromEntries(ps.map(p => [p.id, p.name])), map: G.cfg.map, diff: G.cfg.diff };
   net.send(m); beginRound(m);
 }
 
 // ======================================================================== round lifecycle
 async function beginRound(m) {
-  G.phase = 'loading'; $('loading').classList.remove('hidden'); $('loadMsg').textContent = 'ENTERING ST. AGNES';
+  G.mapKey = mapInfo(m.map).key; G.info = mapInfo(G.mapKey); G.diff = DIFFS[m.diff] || DIFFS.normal;
+  G.phase = 'loading'; $('loading').classList.remove('hidden'); $('loadMsg').textContent = TX().loading;
   show(null);
   await new Promise(r => setTimeout(r, 30));
   endRound();
   G.seed = m.seed; G.roster = m.roster; Object.assign(G.names, m.names);
   m.roster.forEach((id, i) => G.colors[id] = COLORS[i % 4]);
-  const map = G.map = buildMap(m.seed);
+  const map = G.map = buildMap(m.seed, G.mapKey, G.diff.key);
+  const th = THEMES[G.mapKey] || THEMES.hospital;
   const scene = G.scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x020203, 0.062); scene.background = new THREE.Color(0x000000);
-  scene.add(new THREE.HemisphereLight(0x5a6878, 0x0c0606, 0.075));
+  scene.fog = new THREE.FogExp2(th.fog, 0.062); scene.background = new THREE.Color(0x000000);
+  scene.add(new THREE.HemisphereLight(th.hemi, 0x0c0606, 0.075));
   G.world = new World(scene, map, S.gfx);
   scene.add(flash, flashTgt, beam);
   G.spots = []; for (let i = 0; i < 3; i++) { const s = new THREE.SpotLight(0xfff1dc, 0, 26, 0.44, 0.55, 1.65); const tg = new THREE.Object3D(); s.target = tg; scene.add(s, tg); G.spots.push(s); }
@@ -260,7 +305,8 @@ async function beginRound(m) {
   G.W = initWorld(map, m.roster); G.Wm = null; G.host = false; G.ai = null;
   applyWorld(G.W, true);
   if (isHost()) becomeHost(true);
-  G.t = 0; G.powerT = 0; G.blackoutUntil = 0; G.scareT = 150 + Math.random() * 120; G.apparT = 50 + Math.random() * 60; G.dir = { doorT: 60 + Math.random() * 40, boT: 220 + Math.random() * 100 };
+  G.t = 0; G.powerT = 0; G.blackoutUntil = 0; G.scareT = (150 + Math.random() * 120) / G.diff.scare; G.apparT = (50 + Math.random() * 60) / G.diff.scare; G.dir = { doorT: 60 + Math.random() * 40, boT: 220 + Math.random() * 100 };
+  G.danger = { v: 0, raw: 0, hunt: false }; dangerT = 0;
   G.endShown = false; G.startAt = now(); G.spect = 0;
   renderPass.scene = scene;
   net.update({ phase: 'game', ready: false });
@@ -273,7 +319,7 @@ async function beginRound(m) {
   ['lockerOv', 'downOv', 'escOv', 'specOv'].forEach(i => $(i).classList.add('hidden'));
   $('feed').innerHTML = ''; $('toast').innerHTML = '';
   sfx.resumeAmbient(); sfx.setHum(0);
-  setTimeout(() => callout('ST. AGNES MEMORIAL', '2:13 AM · THE POWER IS OUT', 4200), 600);
+  setTimeout(() => callout(G.info.name.toUpperCase(), `${G.info.time} · ${TX().intro} · ${G.diff.name.toUpperCase()}`, 4200), 600);
   setTimeout(() => toast('Restore power. Find a way out. Stay together.', 5000), 5200);
 }
 function endRound() {
@@ -305,7 +351,7 @@ function becomeHost(initial) {
   G.host = true;
   G.Wm = JSON.parse(JSON.stringify(G.W));
   const from = initial ? null : { x: G.mon.x, z: G.mon.z, yaw: G.mon.yaw };
-  G.ai = new MonsterAI(G.map, rng(G.seed ^ 0x77 ^ (initial ? 0 : Date.now())), from);
+  G.ai = new MonsterAI(G.map, rng(G.seed ^ 0x77 ^ (initial ? 0 : Date.now())), from, G.diff);
   if (!initial) { for (const id of Object.keys(G.Wm.pl)) G.ai.ignore[id] = G.Wm.t + 6; feed('You are now the host', 'sys'); const ids = new Set(net.players().map(p => p.id)); for (const id of Object.keys(G.Wm.pl)) if (!ids.has(id)) delete G.Wm.pl[id]; commit(); }
 }
 function commit() { if (!G.host) return; G.Wm.v++; G.dirty = true; applyWorld(JSON.parse(JSON.stringify(G.Wm))); }
@@ -327,12 +373,12 @@ function hostReq(r, from) {
       const d = map.doors[r.d], st = W.doors[r.d]; if (!d) return;
       if (d.type === 'D') { st[0] = st[0] ? 0 : 1; fx({ k: 'door', d: r.d }); commit(); }
       else if (d.type === 'R') {
-        if (st[1]) { if (W.inv.key) { st[1] = 0; st[0] = 1; fx({ k: 'unlock', d: r.d }); commit(); } else deny('Locked. It needs a security keycard.'); }
+        if (st[1]) { if (W.inv.key) { st[1] = 0; st[0] = 1; fx({ k: 'unlock', d: r.d }); commit(); } else deny(`Locked. It needs the ${TX().key}.`); }
         else { st[0] = st[0] ? 0 : 1; fx({ k: 'door', d: r.d }); commit(); }
       } else if (d.type === 'P') { if (!W.power) deny('Sealed. The doors have no power.'); }
       else if (d.type === 'C') {
         if (W.grate) return;
-        if (!W.valve) deny('The tunnel is flooded past the grate. Drain it first.');
+        if (!W.valve) deny(TX().flooded);
         else if (!W.inv.cut) deny('Chained shut. You need bolt cutters.');
         else { W.grate = 1; st[0] = 1; st[1] = 0; fx({ k: 'grate', d: r.d }); commit(); }
       }
@@ -351,7 +397,7 @@ function hostReq(r, from) {
       else fx({ k: 'fuse', n: W.fin });
       commit(); break;
     }
-    case 'valve': if (!W.power) deny('The valve won\'t budge. The pump has no power.'); else if (!W.valve) { W.valve = 1; fx({ k: 'valve' }); commit(); } break;
+    case 'valve': if (!W.power) deny(TX().valveDead); else if (!W.valve) { W.valve = 1; fx({ k: 'valve' }); commit(); } break;
     case 'monitor': if (W.power && !W.code) { W.code = 1; fx({ k: 'code', by: from }); commit(); } break;
     case 'secret': if (!W.sec[r.s]) { W.sec[r.s] = 1; fx({ k: 'secret', s: r.s, by: from }); commit(); } break;
     case 'revive': { const T = W.pl[r.id]; if (T && T.dn && !T.tk) { T.dn = 0; if (G.ai) G.ai.ignore[r.id] = W.t + 8; fx({ k: 'revive', by: from, id: r.id }); commit(); } break; }
@@ -373,7 +419,7 @@ function playerList() {
 function hostUpdate(dt) {
   const W = G.Wm; if (!W || W.phase !== 'play') return;
   W.t += dt;
-  W.aggr = 1 + Math.min(1.25, W.t / 60 * 0.09) + (W.power ? 0.3 : 0) + Object.values(W.pl).filter(p => p.dn).length * 0.1;
+  W.aggr = Math.max(0.75, 1 + G.diff.aggr + Math.min(1.25, W.t / 60 * 0.09) + (W.power ? 0.3 : 0) + Object.values(W.pl).filter(p => p.dn).length * 0.1);
   const stage = Math.min(3, Math.floor(W.t / 170));
   if (stage > W.stage) { W.stage = stage; fx({ k: 'stage', n: stage }); }
   const players = playerList();
@@ -382,9 +428,10 @@ function hostUpdate(dt) {
     if (e.k === 'catch') { const P = W.pl[e.id]; if (P && !P.dn) { P.dn = 1; P.da = W.t; fx({ k: 'down', id: e.id, locker: !!e.locker }); commit(); } }
     else if (e.k === 'door') { if (!W.doors[e.id][0]) { W.doors[e.id][0] = 1; fx({ k: 'door', d: e.id, slam: 1 }); commit(); } }
     else if (e.k === 'screech' || e.k === 'growl') fx({ k: 'roar', r: e.k });
+    else if (e.k === 'leave') fx({ k: 'leave' });
   }
   // bleeding out
-  for (const [id, P] of Object.entries(W.pl)) if (P.dn && !P.tk && W.t - P.da > 60) { P.tk = 1; fx({ k: 'taken', id }); commit(); }
+  for (const [id, P] of Object.entries(W.pl)) if (P.dn && !P.tk && W.t - P.da > G.diff.bleed) { P.tk = 1; fx({ k: 'taken', id }); commit(); }
   // escape state
   const exitOpen = { gate: !!W.gate, sewer: !!W.grate };
   for (const p of players) { const P = W.pl[p.id]; const ex = G.map.inExit(p.x, p.z); const es = ex && exitOpen[ex] && !P.dn ? 1 : 0; if (P.es !== es) { P.es = es; commit(); } }
@@ -431,7 +478,7 @@ function applyWorld(w, initial) {
 
 // ======================================================================== fx from host
 function posOf(id) { if (id === myId) return { x: G.me.x, y: G.me.fy + 1, z: G.me.z }; const r = G.remotes.get(id); return r ? { x: r.x, y: r.y + 1, z: r.z } : null; }
-const itemName = { fuse: 'a fuse', key: 'the security keycard', cutters: 'bolt cutters', battery: 'a battery' };
+const itemName = t => ({ fuse: 'a fuse', key: 'the ' + TX().key, cutters: 'bolt cutters', battery: 'a battery' })[t];
 function onFx(m) {
   const map = G.map; if (!map) return;
   const doorPos = i => { const d = map.doors[i]; return { x: (d.x + 0.5) * C, y: map.floorH((d.x + 0.5) * C, (d.z + 0.5) * C) + 1.2, z: (d.z + 0.5) * C }; };
@@ -440,18 +487,18 @@ function onFx(m) {
     case 'pick':
       if (m.by === myId) sfx.pickup();
       if (m.type === 'battery') { if (m.by === myId) { G.me.bat = Math.min(100, G.me.bat + 55); toast('Battery +55%'); } }
-      else feed(`${who(m.by)} found ${itemName[m.type]}${m.type === 'fuse' ? ` (${m.n}/3)` : ''}`, 'sys');
+      else feed(`${who(m.by)} found ${itemName(m.type)}${m.type === 'fuse' ? ` (${m.n}/3)` : ''}`, 'sys');
       break;
     case 'door': sfx.door(doorPos(m.d), !!m.slam); break;
-    case 'unlock': sfx.beep(true); sfx.door(doorPos(m.d)); feed('The security door is unlocked', 'sys'); break;
+    case 'unlock': sfx.beep(true); sfx.door(doorPos(m.d)); feed(`The ${TX().sec.toLowerCase()} is unlocked`, 'sys'); break;
     case 'deny': if (m.to === myId) { sfx.beep(false); toast(m.msg); } break;
     case 'badcode': if (m.to === myId) { sfx.beep(false); const d = $('kpDisp'); d.textContent = 'DENIED'; d.classList.add('bad'); setTimeout(() => { d.classList.remove('bad'); kpCode = ''; d.textContent = ''; }, 900); } break;
     case 'fuse': sfx.metal(G.world.breaker, 0.5); feed(`Fuses installed (${m.n}/3)`, 'sys'); break;
-    case 'power': sfx.powerOn(); callout('POWER RESTORED', 'SOMETHING STIRS BELOW', 4000); setTimeout(() => sfx.growl({ x: G.mon.x, y: G.mon.y + 2, z: G.mon.z }, 1.2, 2.2), 1800); break;
+    case 'power': sfx.powerOn(); callout('POWER RESTORED', TX().power, 4000); setTimeout(() => sfx.growl({ x: G.mon.x, y: G.mon.y + 2, z: G.mon.z }, 1.2, 2.2), 1800); break;
     case 'valve': sfx.metal(G.world.valve, 0.7); sfx.thud(G.world.valve, 0.8); feed('The tunnels are draining…', 'sys'); break;
     case 'code': feed(`${who(m.by)} found the exit code: ${map.code}`, 'sys'); break;
-    case 'gate': sfx.beep(true); sfx.metal(doorPos(map.doors.findIndex(d => d.type === 'G')), 1); callout('THE GATE IS OPEN', 'GET EVERYONE TO THE COURTYARD', 4500); break;
-    case 'grate': sfx.metal(doorPos(m.d), 1); callout('THE GRATE IS OPEN', 'GET EVERYONE TO THE SEWER OUTFALL', 4500); break;
+    case 'gate': sfx.beep(true); sfx.metal(doorPos(map.doors.findIndex(d => d.type === 'G')), 1); callout('THE GATE IS OPEN', 'GET EVERYONE TO THE ' + TX().gate.toUpperCase(), 4500); break;
+    case 'grate': sfx.metal(doorPos(m.d), 1); callout('THE GRATE IS OPEN', 'GET EVERYONE TO THE ' + TX().sewer.toUpperCase(), 4500); break;
     case 'secret': sfx.thud(posOf(m.by) || G.me, 0.6); feed(`${who(m.by)} found a hidden passage`, 'sys'); break;
     case 'down':
       if (m.id !== myId) { feed(`${nameOf(m.id)} is down! Revive them.`, 'sys'); const p = posOf(m.id); if (p) sfx.screech(p, 1, 1.4); }
@@ -460,6 +507,7 @@ function onFx(m) {
     case 'taken': feed(`${m.id === myId ? 'You were' : nameOf(m.id) + ' was'} taken.`, 'sys'); break;
     case 'roar': { const p = { x: G.mon.x, y: G.mon.y + 2.1, z: G.mon.z }; if (m.r === 'screech') sfx.screech(p, 1.1); else sfx.growl(p, 1); break; }
     case 'blackout': G.blackoutUntil = now() + m.dur * 1000; sfx.thud(null, 0.8); sfx.setHum(0); setTimeout(() => { if (G.W && G.W.power) sfx.setHum(0.05); }, m.dur * 1000); break;
+    case 'leave': if (G.me.hidden >= 0) toast("It's moving away… wait a moment, then go", 3500); break;
     case 'stage': callout('', ['', 'IT IS GETTING RESTLESS', 'IT KNOWS YOU ARE HERE', 'IT IS HUNTING NOW'][m.n] || '', 3500); break;
   }
 }
@@ -478,7 +526,7 @@ function onPlayerState(m) {
   const r = G.remotes.get(m.id); r.last = m; r.lastRecv = now();
   r.buf.push({ t: now(), x: m.x, y: m.y, z: m.z, yw: m.yw, pt: m.pt }); if (r.buf.length > 12) r.buf.shift();
   r.f = m.f; r.c = m.c; r.h = m.h; r.n = m.n;
-  if (m.m && m.id === net.hostId() && !G.host) { G.mon.buf.push({ t: now(), ...m.m }); if (G.mon.buf.length > 12) G.mon.buf.shift(); G.mon.st = m.m.st; }
+  if (m.m && m.id === net.hostId() && !G.host) { G.mon.buf.push({ t: now(), ...m.m }); if (G.mon.buf.length > 12) G.mon.buf.shift(); G.mon.st = m.m.st; G.mon.tg = m.m.tg; }
 }
 function interp(buf, delay) {
   const t = now() - delay; if (!buf.length) return null;
@@ -593,7 +641,7 @@ function spectate(dt) {
 function updateFlash(dt) {
   const me = G.me, P = G.W.pl[myId] || {};
   const on = me.flash && me.bat > 0 && !P.tk && me.hidden < 0;
-  if (on) me.bat = Math.max(0, me.bat - dt * 100 / 270);
+  if (on) me.bat = Math.max(0, me.bat - dt * 100 / 270 * G.diff.drain);
   let k = on ? 1 : 0;
   if (on && me.bat < 15 && Math.random() < 0.08) k = 0.1;
   if (me.flick > 0) { me.flick -= dt; k = me.flick > 0.15 ? 0 : k; }
@@ -621,20 +669,20 @@ function findInteract() {
     if (!noLos && dh > 1.0 && !map.los(me.x, me.z, x - dx / dh * 0.6, z - dz / dh * 0.6)) return;
     const sc = dh * (1.6 - dot); if (sc < bs) { bs = sc; best = o; }
   };
-  world.itemObjs.forEach((o, i) => { if (!o.gone) consider(o.it.x, o.g.position.y, o.it.z, 2.2, 0.72, { kind: 'take', i, text: 'Pick up ' + { fuse: 'fuse', key: 'keycard', cutters: 'bolt cutters', battery: 'battery' }[o.it.type] }); });
+  world.itemObjs.forEach((o, i) => { if (!o.gone) consider(o.it.x, o.g.position.y, o.it.z, 2.2, 0.72, { kind: 'take', i, text: 'Pick up ' + { fuse: 'fuse', key: TX().keyShort, cutters: 'bolt cutters', battery: 'battery' }[o.it.type] }); });
   map.doors.forEach((d, i) => {
     const st = W.doors[i], x = (d.x + 0.5) * C, z = (d.z + 0.5) * C, y = map.floorH(x, z) + 1.2;
     let text, ok = true;
     if (d.type === 'D') text = st[0] ? 'Close door' : 'Open door';
-    else if (d.type === 'R') text = st[1] ? (W.inv.key ? 'Swipe keycard' : (ok = false, 'Locked · Security keycard required')) : st[0] ? 'Close door' : 'Open door';
+    else if (d.type === 'R') text = st[1] ? (W.inv.key ? 'Swipe ' + TX().keyShort : (ok = false, 'Locked · ' + TX().key + ' required')) : st[0] ? 'Close door' : 'Open door';
     else if (d.type === 'P') { if (st[0]) return; text = 'Sealed · No power'; ok = false; }
-    else if (d.type === 'G') { if (W.gate) return; text = W.power ? 'Enter exit code' : 'Keypad is dead · No power'; ok = !!W.power; if (ok) return consider(x - C / 2, y, z, 2.4, 0.5, { kind: 'keypad', text }, true); }
+    else if (d.type === 'G') { if (W.gate) return; text = W.power ? 'Enter exit code' : 'Keypad is dead · No power'; ok = !!W.power; if (ok && world.keypad) return consider(world.keypad.x, world.keypad.y, world.keypad.z, 2.4, 0.5, { kind: 'keypad', text }, true); }
     else if (d.type === 'C') { if (W.grate) return; text = !W.valve ? 'Flooded · Drain the tunnels' : W.inv.cut ? 'Cut the chains' : 'Chained · Bolt cutters required'; ok = !!(W.valve && W.inv.cut); }
     consider(x, y, z, 2.3, 0.45, { kind: ok ? 'door' : 'info', d: i, text, reqDoor: !ok }, true);
   });
   for (const lk of Object.values(world.lockers)) {
     const occupied = [...G.remotes.values()].some(r => r.h === lk.p.id);
-    consider(lk.x, lk.y + 1.1, lk.z, 1.9, 0.6, occupied ? { kind: 'info', text: 'Someone is hiding in here' } : { kind: 'hide', id: lk.p.id, text: 'Hide in locker' });
+    consider(lk.x, lk.y + 1.1, lk.z, 1.9, 0.6, occupied ? { kind: 'info', text: 'Someone is hiding in here' } : { kind: 'hide', id: lk.p.id, text: 'Hide in ' + TX().hide });
   }
   if (world.breaker) { const b = world.breaker, y = map.floorH(b.x, b.z) + 1.3; consider(b.x, y, b.z, 2.1, 0.5, W.fin >= 3 ? { kind: 'info', text: 'Power restored' } : W.inv.fuse > 0 ? { kind: 'fuse', text: `Install fuses (${W.fin + W.inv.fuse}/3)` } : { kind: 'info', text: `Breaker · ${3 - W.fin} fuse${3 - W.fin === 1 ? '' : 's'} missing` }); }
   if (world.valve) { const v = world.valve, y = map.floorH(v.x, v.z) + 1.25; consider(v.x, y, v.z, 2.0, 0.5, W.valve ? { kind: 'info', text: 'Tunnels drained' } : W.power ? { kind: 'valve', text: 'Open drain valve' } : { kind: 'valve', text: 'Open drain valve' }); }
@@ -675,7 +723,7 @@ function unhide() {
 let kpCode = '';
 function openKeypad() { if (document.pointerLockElement) document.exitPointerLock(); kpCode = ''; $('kpDisp').textContent = ''; $('keypad').classList.remove('hidden'); G.modal = 'keypad'; }
 function closeModal() { $('keypad').classList.add('hidden'); $('monitor').classList.add('hidden'); G.modal = null; lockPointer(); }
-function openMonitor() { if (document.pointerLockElement) document.exitPointerLock(); $('monCode').textContent = G.map.code; $('monitor').classList.remove('hidden'); G.modal = 'monitor'; sfx.tone(60, 0.4, 0.15, 'sawtooth'); }
+function openMonitor() { if (document.pointerLockElement) document.exitPointerLock(); $('monCode').textContent = G.map.code; $('monTitle').textContent = TX().monTitle; $('monLines').innerHTML = TX().monLines; $('monitor').classList.remove('hidden'); G.modal = 'monitor'; sfx.tone(60, 0.4, 0.15, 'sawtooth'); }
 document.querySelectorAll('.kpg button').forEach(b => b.onclick = () => kpPress(b.dataset.k || b.textContent));
 function kpPress(k) {
   sfx.tone(1200, 0.05, 0.1, 'square');
@@ -700,13 +748,15 @@ function onTaken() { $('downOv').classList.add('hidden'); $('specOv').classList.
 function showEnd(w) {
   G.endShown = true; G.phase = 'end';
   if (document.pointerLockElement) document.exitPointerLock();
-  ['lockerOv', 'downOv', 'escOv', 'specOv', 'keypad', 'monitor', 'enter'].forEach(i => $(i).classList.add('hidden'));
+  ['lockerOv', 'downOv', 'escOv', 'specOv', 'keypad', 'monitor', 'enter', 'danger'].forEach(i => $(i).classList.add('hidden')); $('dangerVig').style.opacity = 0;
   const win = w.phase === 'win';
   $('endTitle').textContent = win ? 'YOU ESCAPED' : 'NO ONE LEFT'; $('endTitle').className = win ? 'win' : 'lose';
-  $('endSub').textContent = win ? 'ST. AGNES LETS YOU GO. THIS TIME.' : 'THE NIGHT SHIFT NEVER ENDS.';
+  $('endSub').textContent = win ? TX().win : TX().lose;
   const mins = Math.floor(w.t / 60), secs = Math.floor(w.t % 60);
+  const bk = 'best-' + G.mapKey + '-' + G.diff.key, best = store.get(bk, 0); let rec = '';
+  if (win) { if (!best || w.t < best) { store.set(bk, Math.round(w.t)); rec = ' · <span style="color:#6fe08a">NEW BEST</span>'; } else rec = ' · BEST ' + fmtT(best); }
   const rows = Object.entries(w.pl).map(([id, P]) => `<span style="color:${colorOf(id)}">■</span> ${esc(nameOf(id))} — ${P.tk ? 'taken' : P.es ? 'escaped' : P.dn ? 'down' : 'survived'}`);
-  $('endStats').innerHTML = `TIME ${mins}:${String(secs).padStart(2, '0')} · ITEMS FOUND ${w.found} · ${w.power ? 'POWER RESTORED' : 'POWER NEVER CAME BACK'}<br>${rows.join('<br>')}`;
+  $('endStats').innerHTML = `${esc(G.info.name.toUpperCase())} · ${G.diff.name.toUpperCase()}<br>TIME ${mins}:${String(secs).padStart(2, '0')}${rec} · ITEMS FOUND ${w.found} · ${w.power ? 'POWER RESTORED' : 'POWER NEVER CAME BACK'}<br>${rows.join('<br>')}`;
   $('bEndLobby').textContent = isHost() ? 'Back to lobby' : 'Waiting for host…'; $('bEndLobby').disabled = !isHost();
   if (win) { sfx.tone(220, 2, 0.15, 'triangle'); sfx.tone(330, 2.5, 0.1, 'triangle', 0.4); } else { sfx.stinger(0.7); }
   setTimeout(() => { if (G.phase === 'end') show('end'); }, win ? 600 : 1800);
@@ -823,7 +873,7 @@ function director(dt, fl) {
   }
   G.apparT -= dt; G.scareT -= dt;
   if (G.apparT <= 0 && md > 22) {
-    G.apparT = (60 + Math.random() * 90) / G.W.aggr;
+    G.apparT = (60 + Math.random() * 90) / G.W.aggr / G.diff.scare;
     // look straight down the hall for a long empty stretch
     const f = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation); f.y = 0; f.normalize();
     let d = 0; while (d < 28) { const x = me.x + f.x * d, z = me.z + f.z * d; if (map.blocksSight(...map.cell(x, z)) || Math.abs(map.floorH(x, z) - me.fy) > 0.6) break; d += 0.5; }
@@ -834,7 +884,7 @@ function director(dt, fl) {
     } else G.apparT = 8;
   }
   if (G.scareT <= 0 && md > 18 && fl.on && me.bat > 10) {
-    G.scareT = (200 + Math.random() * 220) / G.W.aggr;
+    G.scareT = (200 + Math.random() * 220) / G.W.aggr / G.diff.scare;
     const f = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation); f.y = 0; f.normalize();
     const x = me.x + f.x * 1.5, z = me.z + f.z * 1.5;
     if (!map.blocksSight(...map.cell(x, z))) {
@@ -847,7 +897,7 @@ function director(dt, fl) {
 // ======================================================================== monster visuals (all clients)
 function updateMonster(dt) {
   const M = G.mon;
-  if (G.host && G.ai) { M.x = G.ai.x; M.z = G.ai.z; M.yaw = G.ai.yaw; M.st = G.ai.st; M.sp = G.ai.spd; }
+  if (G.host && G.ai) { M.x = G.ai.x; M.z = G.ai.z; M.yaw = G.ai.yaw; M.st = G.ai.st; M.sp = G.ai.spd; M.tg = G.ai.snapshot().tg; }
   else { const s = interp(M.buf, 170); if (s) { M.x = s.x; M.z = s.z; M.yaw = s.yw; M.sp = s.sp; } }
   M.y = G.map.floorH(M.x, M.z);
   const mdl = M.model; mdl.group.position.set(M.x, M.y, M.z); mdl.group.rotation.y = M.yaw;
@@ -870,18 +920,19 @@ function updateHUD(dt) {
   // objectives
   const L = [];
   const ln = (done, t) => L.push(`<div class="${done ? 'done' : ''}">${done ? '■' : '□'} ${t}</div>`);
-  ln(!!W.power, W.power ? 'Power restored' : `Restore power · fuses ${W.fin + W.inv.fuse}/3${W.inv.fuse && W.fin < 3 ? ' · install them at the Electrical breaker (basement)' : ''}`);
+  const l = TX();
+  ln(!!W.power, W.power ? 'Power restored' : `Restore power · fuses ${W.fin + W.inv.fuse}/3${W.inv.fuse && W.fin < 3 ? ` · install them at the ${l.breaker} breaker (${l.breakerLv})` : ''}`);
   if (!W.gate && !W.grate) {
-    ln(false, `Main gate · ${W.code ? 'code <b class="mono">' + G.map.code + '</b>' : W.power ? 'find the exit code (Security monitor)' : 'needs power'}${!W.code && !W.inv.key && W.power ? ' · Security needs a keycard' : ''}`);
-    ln(false, `Sewer · ${W.valve ? 'drained' : 'drain the tunnels (Boiler valve)'} · ${W.inv.cut ? 'cutters ✓' : 'find bolt cutters'}`);
-  } else ln(false, `<span style="color:#ff5c66">ESCAPE TOGETHER</span> · ${W.gate ? 'Courtyard (main gate)' : ''}${W.gate && W.grate ? ' or ' : ''}${W.grate ? 'Sewer outfall' : ''}`);
-  const inv = [W.inv.fuse ? `FUSES ×${W.inv.fuse}` : '', W.inv.key ? 'KEYCARD' : '', W.inv.cut ? 'CUTTERS' : ''].filter(Boolean).join(' · ');
+    ln(false, `${l.gate} · ${W.code ? 'code <b class="mono">' + G.map.code + '</b>' : W.power ? `find the exit code (${l.sec} monitor)` : 'needs power'}${!W.code && !W.inv.key && W.power ? ` · ${l.sec} needs the ${l.keyShort}` : ''}`);
+    ln(false, `${l.sewer} · ${W.valve ? 'drained' : `drain it (${l.valve} valve)`} · ${W.inv.cut ? 'cutters ✓' : 'find bolt cutters'}`);
+  } else ln(false, `<span style="color:#ff5c66">ESCAPE TOGETHER</span> · ${W.gate ? l.gate : ''}${W.gate && W.grate ? ' or ' : ''}${W.grate ? l.sewer : ''}`);
+  const inv = [W.inv.fuse ? `FUSES ×${W.inv.fuse}` : '', W.inv.key ? l.keyShort.toUpperCase() : '', W.inv.cut ? 'CUTTERS' : ''].filter(Boolean).join(' · ');
   $('obj').innerHTML = '<div class="h">OBJECTIVES</div>' + L.join('') + (inv ? `<div class="inv">TEAM: ${inv}</div>` : '');
   // team
   $('team').innerHTML = G.roster.filter(id => W.pl[id]).map(id => {
     const Q = W.pl[id], r = G.remotes.get(id);
     let s = 'OK', cls = '';
-    if (Q.tk) s = 'TAKEN'; else if (Q.dn) { s = 'DOWN ' + Math.max(0, Math.ceil(60 - (W.t - Q.da))) + 's'; cls = 'dn'; } else if (Q.es) { s = 'ESCAPED'; cls = 'es'; }
+    if (Q.tk) s = 'TAKEN'; else if (Q.dn) { s = 'DOWN ' + Math.max(0, Math.ceil(G.diff.bleed - (W.t - Q.da))) + 's'; cls = 'dn'; } else if (Q.es) { s = 'ESCAPED'; cls = 'es'; }
     else if (r && now() - r.lastRecv > 6000) s = 'NO SIGNAL';
     else if (id !== myId && r) s = Math.round(Math.hypot(r.x - me.x, r.z - me.z)) + 'm';
     const spk = id === myId ? voice && voice.level > 0.02 : voice && voice.speaking(id);
@@ -889,7 +940,7 @@ function updateHUD(dt) {
   }).join('');
   $('batB').style.width = me.bat + '%'; $('batB').style.background = me.bat < 20 ? '#e01e2b' : '';
   $('staB').style.width = me.sta + '%'; $('sta').style.opacity = me.sta < 99 ? 1 : 0.25;
-  if (P.dn && !P.tk) $('bleed').textContent = `BLEEDING OUT · ${Math.max(0, Math.ceil(60 - (W.t - P.da)))}s · A TEAMMATE CAN REVIVE YOU`;
+  if (P.dn && !P.tk) $('bleed').textContent = `BLEEDING OUT · ${Math.max(0, Math.ceil(G.diff.bleed - (W.t - P.da)))}s · A TEAMMATE CAN REVIVE YOU`;
   $('escOv').classList.toggle('hidden', !(P.es && !P.tk));
   if (P.es) { const live = Object.values(W.pl).filter(q => !q.tk); $('escSub').textContent = `WAITING FOR THE OTHERS · ${live.filter(q => q.es).length}/${live.length} OUT`; }
 }
@@ -902,9 +953,41 @@ function updatePrompt(dt) {
   el.innerHTML = actionable ? `<kbd>${TOUCH ? (t.kind === 'revive' ? 'HOLD E / ACT' : 'E / TAP') : t.kind === 'revive' ? 'HOLD E' : 'E'}</kbd>${esc(t.text)}` : esc(t.text);
   if (t.kind === 'revive') {
     if (keyDown('KeyE')) { G.holdT += dt; G.me.noise = Math.max(G.me.noise, 0.25); } else G.holdT = 0;
-    $('hold').classList.toggle('hidden', G.holdT <= 0); $('holdC').style.strokeDashoffset = 113 * (1 - Math.min(1, G.holdT / 3));
-    if (G.holdT >= 3) { G.holdT = 0; req({ k: 'revive', id: t.id }); }
+    $('hold').classList.toggle('hidden', G.holdT <= 0); $('holdC').style.strokeDashoffset = 113 * (1 - Math.min(1, G.holdT / G.diff.revive));
+    if (G.holdT >= G.diff.revive) { G.holdT = 0; req({ k: 'revive', id: t.id }); }
   } else { G.holdT = 0; $('hold').classList.add('hidden'); }
+}
+
+// ======================================================================== danger meter (how close it is, by walking distance)
+let dangerT = 0;
+function updateDanger(dt) {
+  const el = $('danger'), P = G.W.pl[myId] || {};
+  if (P.tk || P.es) { el.classList.add('hidden'); $('dangerVig').style.opacity = 0; return; }
+  el.classList.remove('hidden');
+  dangerT -= dt;
+  if (dangerT <= 0) {
+    dangerT = 0.25;
+    const me = G.me, map = G.map, M = G.mon;
+    const [mx, mz] = map.cell(M.x, M.z), [px, pz] = map.cell(me.x, me.z);
+    const straight = Math.hypot(M.x - me.x, M.z - me.z);
+    let dist = straight;
+    const p = map.path(mx, mz, px, pz, 4000);
+    if (p) dist = Math.max(straight, p.length > 1 ? map.lastPathCost * C : straight); else dist = straight * 1.6 + 8;
+    let v = Math.min(1, Math.max(0, 1 - (dist - 3) / 34));
+    const hunting = M.st === 'chase' || M.st === 'grab';
+    const onMe = hunting && M.tg === myId;
+    if (onMe) v = Math.max(v, 0.82); else if (hunting) v = Math.min(1, v + 0.08);
+    if (M.st === 'leave') v *= 0.8;
+    G.danger.raw = v; G.danger.hunt = onMe;
+  }
+  const D = G.danger; D.v += (D.raw - D.v) * Math.min(1, dt * 4);
+  const v = D.v, hue = Math.round(120 - v * 120);
+  $('dangerF').style.width = (4 + v * 96).toFixed(1) + '%';
+  $('dangerF').style.background = `hsl(${hue},85%,${48 + v * 6}%)`;
+  const hidden = G.me.hidden >= 0;
+  $('dangerT').textContent = D.hunt ? 'IT SEES YOU' : v > 0.88 ? 'RIGHT ON YOU' : hidden && v > 0.45 ? 'STAY STILL' : v > 0.7 ? 'VERY CLOSE' : v > 0.45 ? 'CLOSE' : v > 0.2 ? 'NEARBY' : 'CALM';
+  el.classList.toggle('hunt', D.hunt || v > 0.88);
+  $('dangerVig').style.opacity = Math.max(0, v - 0.45) * 1.6;
 }
 
 // ======================================================================== main loop
@@ -927,7 +1010,7 @@ function step(render) {
   const fl = updateFlash(dt);
   updateRemotes(dt);
   updateMonster(dt);
-  if (G.phase === 'play') { director(dt, fl); updatePrompt(dt); updateHUD(dt); }
+  if (G.phase === 'play') { director(dt, fl); updatePrompt(dt); updateHUD(dt); updateDanger(dt); }
   G.powerT += dt;
   G.world.update({ t: G.t, dt, cam: camera.position, power: !!G.W.power, powerT: G.powerT, blackout: now() < G.blackoutUntil, mpos: { x: G.mon.x, z: G.mon.z }, flash: fl });
   // audio listener + voice

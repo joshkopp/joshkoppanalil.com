@@ -20,9 +20,9 @@ Co-op multiplayer horror game (1–4 players) at `/lastshift/`. Hidden: type `ho
 | --- | --- |
 | `index.html` | UI: menu, lobby, settings, HUD, keypad, end screens |
 | `js/main.js` | Game client: rounds, host authority, player controller, interaction, director, HUD |
-| `js/map.js` | Facility layout, per-round randomization, collision, line of sight, A* pathfinding |
-| `js/world.js` | Builds and animates the 3D facility (walls, doors, props, lamps, decals) |
-| `js/monster.js` | Creature model + host-side AI (roam, investigate, chase, search, locker grab, stalking) |
+| `js/map.js` | The 4 map layouts, difficulty table, per-round randomization, collision, line of sight, A* pathfinding |
+| `js/world.js` | Builds and animates the 3D facility (per-map themes, walls, doors, props, lamps, decals) |
+| `js/monster.js` | Creature model + host-side AI (roam, investigate, chase, search, locker grab, leave, stalking) |
 | `js/net.js` | Supabase room transport (+ local test transports) |
 | `js/voice.js` | Proximity voice chat |
 | `js/audio.js` | Synthesized positional audio |
@@ -38,6 +38,29 @@ Test flags (not linked anywhere):
 - `?room=CODE`: prefills the join code (this is what the lobby's **Link** button copies).
 
 If Supabase Realtime ever stops connecting, check the project is not paused and that Realtime allows public channels (the casino chat uses the same setting).
+
+## Maps
+
+The host picks the map and difficulty in the lobby (synced to everyone through presence). Every map uses the same objective chain below, just with different buildings, wording and hiding spots.
+
+| Map | Setting | Notes |
+| --- | --- | --- |
+| St. Agnes Memorial | Hospital | The original. Lots of lockers. |
+| The Grand Vesper | Hotel | Long guest halls, ballroom, wardrobes, flooded service level. |
+| Halcyon Research Site | Lab | Ring corridor around an open lab, containment sublevel, sideways access ramp. |
+| Ashgrove Mall | Mall | Wide-open concourse, parking garage with cars and pillars, few hiding spots. |
+
+## Difficulty
+
+`DIFFS` in `map.js`: Easy, Normal, Hard, Nightmare. Changes creature speed (and whether it can outrun a sprint), sight and hearing range, aggression, bleed-out time, flashlight drain, spare batteries, revive time, how long it lingers near a hiding spot, and the grace period after leaving one.
+
+## Hiding
+
+The creature no longer camps hiding spots. If it didn't see you climb in, it sniffs around for a while (the difficulty's `patience`), then walks somewhere far away and avoids that area for a bit. Players who come out of a spot it didn't see them enter get a few seconds where it can't spot them. If it *did* see you climb in, it still drags you out.
+
+## Danger bar
+
+Top of the HUD. Measures the creature's walking distance to you (A* path, so walls and floors count), and turns red with "IT SEES YOU" when it's chasing you. Works while hiding.
 
 ## Gameplay loop
 

@@ -46,7 +46,25 @@ h2 b{color:var(--red);font-weight:400}
 #code{font-family:'Share Tech Mono',monospace;font-size:22px;letter-spacing:.4em;text-transform:uppercase;text-align:center}
 .foot{position:fixed;right:28px;bottom:24px;color:var(--dim);font-size:12px;letter-spacing:.2em;z-index:21}
 /* lobby */
-.lobby{display:grid;grid-template-columns:1.1fr 1fr;gap:28px}
+.lobby{display:grid;grid-template-columns:1.15fr 1fr;gap:28px}
+#lobby{align-items:flex-start;overflow-y:auto}#lobby .panel{margin:auto 0;padding:28px 0}
+.panel.wide{width:min(980px,94vw)}
+.maps{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mapc{display:flex;gap:10px;align-items:center;text-align:left;padding:8px;border:1px solid var(--line);background:rgba(255,255,255,.025);border-radius:3px;transition:.15s}
+.mapc img{width:84px;height:61px;flex:none;image-rendering:pixelated;border:1px solid rgba(255,255,255,.06);opacity:.75}
+.mapc .mi{display:flex;flex-direction:column;gap:2px;min-width:0}
+.mapc b{font-weight:400;font-size:16px;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mapc span span{font-size:11px;letter-spacing:.18em;color:var(--dim)}
+.mapc small{font-family:'Share Tech Mono',monospace;font-size:11px;color:#5d5a55}
+.mapc:hover{border-color:rgba(224,30,43,.5)}
+.mapc.sel{border-color:var(--red);background:rgba(224,30,43,.08)}.mapc.sel img{opacity:1}
+.diffs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.dfc{border:1px solid var(--line);padding:8px 0;font-size:14px;letter-spacing:.14em;text-transform:uppercase;border-radius:2px;color:var(--dim)}
+.dfc:hover{border-color:rgba(224,30,43,.5)}
+.dfc.sel{color:#fff;border-color:var(--red);background:rgba(224,30,43,.12)}
+.dfc.d-easy.sel{border-color:#5fd27a;background:rgba(95,210,122,.1)}.dfc.d-hard.sel{border-color:#ff8a3c;background:rgba(255,138,60,.1)}.dfc.d-nightmare.sel{border-color:#b0103a;background:rgba(176,16,58,.25);text-shadow:0 0 8px #f24}
+.ro{pointer-events:none}.ro .mapc:not(.sel),.ro .dfc:not(.sel){opacity:.35}
+#mapBlurb{font-size:13px;letter-spacing:.06em;text-transform:none;line-height:1.5;min-height:40px}
 .roomcode{display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.03);border:1px solid var(--line);padding:10px 14px;border-radius:3px}
 .roomcode b{font-family:'Share Tech Mono',monospace;font-size:34px;letter-spacing:.35em;color:#fff;font-weight:400;flex:1}
 .roomcode button{font-size:12px;letter-spacing:.2em;border:1px solid var(--line);padding:6px 10px;border-radius:2px;text-transform:uppercase}
@@ -60,7 +78,7 @@ h2 b{color:var(--red);font-weight:400}
 .pl .st.ok{color:#5fd27a}
 .pl .host{font-size:11px;letter-spacing:.2em;color:var(--red);border:1px solid var(--red2);padding:1px 6px;border-radius:2px}
 .spk{width:14px;height:14px;opacity:.15;transition:opacity .1s}.spk.on{opacity:1}
-.chat{display:flex;flex-direction:column;height:300px;border:1px solid var(--line);background:rgba(0,0,0,.35);border-radius:3px}
+.chat{display:flex;flex-direction:column;height:220px;border:1px solid var(--line);background:rgba(0,0,0,.35);border-radius:3px}
 #chatLog{flex:1;overflow-y:auto;padding:10px 12px;font-family:'Share Tech Mono',monospace;font-size:14px;line-height:1.5;user-select:text}
 #chatLog .sys{color:var(--dim)}
 #chatIn{border:0;border-top:1px solid var(--line);border-radius:0;font-family:'Share Tech Mono',monospace;font-size:14px}
@@ -123,6 +141,16 @@ canvas{touch-action:none}html,body{overscroll-behavior:none;-webkit-user-select:
 #escOv span,#specOv span{font-size:13px;letter-spacing:.25em;color:#bbb}
 #escOv,#specOv{justify-content:flex-start;padding-top:12vh}
 #flash{position:absolute;inset:0;background:#7a0000;opacity:0;mix-blend-mode:screen}
+#danger{position:absolute;left:50%;top:18px;transform:translateX(-50%);width:min(300px,60vw);z-index:3;text-shadow:0 0 6px #000}
+#danger .dh{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;letter-spacing:.35em;color:var(--dim);margin-bottom:5px}
+#danger .dh b{font-weight:400;color:var(--fg);font-size:12px;letter-spacing:.25em}
+#danger .dbar{height:8px;background:rgba(255,255,255,.07);position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.14)}
+#danger .dbar i{position:absolute;left:0;top:0;bottom:0;width:4%;background:#3c3;transition:width .2s}
+#danger .dbar:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(8.333% - 2px),rgba(0,0,0,.9) calc(8.333% - 2px) 8.333%)}
+#danger.hunt .dh b{color:#ff3c47;animation:bl .45s infinite}
+#danger.hunt .dbar{box-shadow:0 0 14px rgba(255,40,50,.65);border-color:rgba(255,60,70,.6)}
+#dangerVig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 50%,rgba(130,0,0,.6) 100%);opacity:0;transition:opacity .3s}
+@media (max-width:760px){#danger{top:auto;bottom:112px;width:46vw}}
 /* ---------- modals ---------- */
 .modal{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55)}
 .keypad{background:#121313;border:1px solid #2c2e2d;padding:18px;border-radius:6px;box-shadow:0 20px 60px #000,inset 0 1px 0 rgba(255,255,255,.05);width:250px}
@@ -147,7 +175,7 @@ canvas{touch-action:none}html,body{overscroll-behavior:none;-webkit-user-select:
 #endStats{font-family:'Share Tech Mono',monospace;color:var(--dim);font-size:14px;line-height:1.8}
 #loading{position:fixed;inset:0;z-index:40;background:#000;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;letter-spacing:.4em;font-size:14px;color:var(--dim)}
 #loading b{font-weight:400;font-size:22px;color:var(--fg)}
-@media (max-width:760px){.lobby{grid-template-columns:1fr}.chat{height:180px}.screen{padding:0 6vw;background:rgba(0,0,0,.8)}}
+@media (max-width:760px){.lobby{grid-template-columns:1fr}.maps{grid-template-columns:1fr}.chat{height:180px}.screen{padding:0 6vw;background:rgba(0,0,0,.8)}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
@@ -159,7 +187,7 @@ canvas{touch-action:none}html,body{overscroll-behavior:none;-webkit-user-select:
 <!-- MAIN MENU -->
 <section class="screen hidden" id="menu"><div class="panel">
   <h1 class="glitch"><span>St. Agnes · Night</span>The Last<br>Shift</h1>
-  <p class="tag" style="margin:6px 0 18px">A co-op horror game for 1–4 players</p>
+  <p class="tag" style="margin:6px 0 18px">A co-op horror game for 1–4 players · 4 places to die in</p>
   <label class="label" for="name">Your name</label>
   <input id="name" maxlength="14" placeholder="Name" autocomplete="off" spellcheck="false">
   <div style="height:8px"></div>
@@ -185,15 +213,22 @@ canvas{touch-action:none}html,body{overscroll-behavior:none;-webkit-user-select:
 <section class="screen hidden" id="lobby"><div class="panel wide">
   <h2>Lobby</h2>
   <div class="lobby">
-    <div style="display:flex;flex-direction:column;gap:12px">
+    <div style="display:flex;flex-direction:column;gap:10px">
       <div class="roomcode"><b id="roomCode">------</b><button id="bCopy">Copy</button><button id="bLink">Link</button></div>
+      <div class="label">Map <span id="pickNote" style="letter-spacing:.1em"></span></div>
+      <div id="maps" class="maps"></div>
+      <div class="label" style="margin-top:4px">Difficulty</div>
+      <div id="diffs" class="diffs"></div>
+      <p class="tag" id="mapBlurb"></p>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px">
       <div id="plist"></div>
       <div class="row"><button class="btn ghost" id="bReady">Ready</button><button class="btn ghost" id="bMic">Mic: Off</button></div>
       <button class="btn solid" id="bStart">Start Game</button>
       <div class="err" id="lobbyNote" style="color:var(--dim)"></div>
+      <div class="chat"><div id="chatLog"></div><input id="chatIn" maxlength="140" placeholder="Say something…" autocomplete="off"></div>
       <button class="btn sm" id="bLeave">← Leave room</button>
     </div>
-    <div class="chat"><div id="chatLog"></div><input id="chatIn" maxlength="140" placeholder="Say something…" autocomplete="off"></div>
   </div>
 </div></section>
 
@@ -224,7 +259,7 @@ canvas{touch-action:none}html,body{overscroll-behavior:none;-webkit-user-select:
   <p><b>Design &amp; development</b><br>Josh Koppanalil</p>
   <p><b>Built with</b><br>three.js · Supabase Realtime · WebRTC · Web Audio</p>
   <p><b>Sound</b><br>Every sound is synthesized live in your browser.</p>
-  <p><b>The facility</b><br>St. Agnes Memorial was closed in 1987. Nobody was ever told why.</p>
+  <p><b>The places</b><br>St. Agnes Memorial closed in 1987. The Grand Vesper stopped taking guests in '91. Halcyon was never on any map. Ashgrove Mall just never reopened.</p>
   <div style="height:8px"></div>
   <button class="btn sm" id="bCredBack">← Back</button>
 </div></section>
@@ -246,7 +281,9 @@ canvas{touch-action:none}html,body{overscroll-behavior:none;-webkit-user-select:
   <div id="prompt"></div>
   <div id="toast"></div>
   <div id="callout"><b></b><span></span></div>
-  <div class="ov hidden" id="lockerOv"><i class="slits"></i><div>HIDING · [E] LEAVE</div></div>
+  <div id="dangerVig"></div>
+  <div class="ov hidden" id="lockerOv"><i class="slits"></i><div>HIDING · [E] LEAVE · WATCH THE DANGER BAR</div></div>
+  <div id="danger" class="hidden"><div class="dh"><span>DANGER</span><b id="dangerT">CALM</b></div><div class="dbar"><i id="dangerF"></i></div></div>
   <div class="ov hidden" id="downOv"><b>DOWN</b><span id="bleed">A TEAMMATE CAN REVIVE YOU</span></div>
   <div class="ov hidden" id="escOv"><b>YOU MADE IT OUT</b><span id="escSub">WAITING FOR THE OTHERS</span></div>
   <div class="ov hidden" id="specOv"><b>TAKEN</b><span id="specSub">SPECTATING · CLICK TO SWITCH</span></div>
@@ -265,10 +302,10 @@ canvas{touch-action:none}html,body{overscroll-behavior:none;-webkit-user-select:
 
 <!-- SECURITY MONITOR -->
 <div class="modal hidden" id="monitor"><div class="crt">
-  <h3>ST. AGNES SECURITY · TERMINAL 02</h3>
+  <h3 id="monTitle">ST. AGNES SECURITY · TERMINAL 02</h3>
   <p style="margin-top:12px">MAIN GATE OVERRIDE<br>&gt; AUTH CODE:</p>
   <div class="big" id="monCode">----</div>
-  <p>CAM 04 [BASEMENT]: SIGNAL LOST<br>CAM 07 [MORGUE]: MOTION DETECTED<br>&gt; DO NOT RE-ENTER SUBLEVEL B1</p>
+  <p id="monLines">CAM 04 [BASEMENT]: SIGNAL LOST</p>
   <button class="btn sm" id="monClose" style="margin-top:14px;color:#63ff88">[ CLOSE ]</button>
 </div></div>
 
