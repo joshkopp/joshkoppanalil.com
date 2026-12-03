@@ -135,6 +135,28 @@ function buildThemeTextures() {
     stains(x, 16);
   });
   TEX.mallCeil = tileCeil('#bdb6a5', '#5a554a', 4);
+  // The Computer Lab: painted cinderblock with a school stripe, speckled VCT tile, drop ceiling
+  TEX.schoolWall = canvasTex(512, 512, x => {
+    x.fillStyle = '#d9d2bf'; x.fillRect(0, 0, 512, 512);
+    x.fillStyle = '#2d5a9a'; x.fillRect(0, 262, 512, 22); x.fillStyle = '#e0b22c'; x.fillRect(0, 284, 512, 10);
+    x.fillStyle = '#9fb3c9'; x.fillRect(0, 294, 512, 218);
+    x.strokeStyle = 'rgba(70,64,52,.35)'; x.lineWidth = 3;
+    for (let r = 0; r < 8; r++) { const y = r * 64; x.beginPath(); x.moveTo(0, y); x.lineTo(512, y); x.stroke(); for (let c = 0; c < 4; c++) { const xx = c * 128 + (r % 2 ? 64 : 0); x.beginPath(); x.moveTo(xx, y); x.lineTo(xx, y + 64); x.stroke(); } }
+    photo(x, TEX.wall_diff.image, 0.35); grime(x, 512, 512, 16);
+    const gr = x.createLinearGradient(0, 450, 0, 512); gr.addColorStop(0, 'rgba(30,25,15,0)'); gr.addColorStop(1, 'rgba(30,25,15,.45)'); x.fillStyle = gr; x.fillRect(0, 450, 512, 62);
+  });
+  TEX.schoolFloor = canvasTex(512, 512, x => {
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { x.fillStyle = (i * 7 + j * 3) % 11 === 2 ? '#5b7fae' : (i + j) % 2 ? '#d2ccbb' : '#bdb7a6'; x.fillRect(i * 128, j * 128, 128, 128); }
+    for (let i = 0; i < 9000; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '60,55,45' : '255,255,255'},${Math.random() * 0.22})`; x.fillRect(Math.random() * 512, Math.random() * 512, 2, 2); }
+    photo(x, TEX.floor_diff.image, 0.3);
+    x.strokeStyle = 'rgba(40,38,32,.45)'; x.lineWidth = 2; for (let k = 0; k <= 512; k += 128) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k, 512); x.stroke(); x.beginPath(); x.moveTo(0, k); x.lineTo(512, k); x.stroke(); }
+    stains(x, 10);
+  });
+  TEX.schoolCeil = tileCeil('#cfcbbf', '#7a766a', 4);
+  TEX.books = canvasTex(256, 256, x => {
+    x.fillStyle = '#2a1a10'; x.fillRect(0, 0, 256, 256);
+    for (let r = 0; r < 4; r++) { let xx = 4; while (xx < 250) { const w = 6 + Math.random() * 10, h = 40 + Math.random() * 18; x.fillStyle = ['#6b1d1d', '#1d3f6b', '#2f5a2a', '#7a6a3a', '#4a2a5a', '#8a3a1a', '#c8c0a8'][Math.floor(Math.random() * 7)]; x.fillRect(xx, r * 64 + 62 - h, Math.min(w, 252 - xx), h); x.fillStyle = 'rgba(255,255,255,.12)'; x.fillRect(xx + 1, r * 64 + 62 - h + 6, Math.min(w, 252 - xx) - 2, 3); xx += w + 1; } x.fillStyle = '#4a2e1a'; x.fillRect(0, r * 64 + 60, 256, 4); }
+  });
   TEX.hazard = canvasTex(256, 64, x => { x.fillStyle = '#1a1a1a'; x.fillRect(0, 0, 256, 64); x.fillStyle = '#d8b218'; for (let k = -64; k < 320; k += 48) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k + 24, 0); x.lineTo(k + 88, 64); x.lineTo(k + 64, 64); x.closePath(); x.fill(); } });
   TEX.vend = canvasTex(128, 256, x => {
     x.fillStyle = '#0b0f14'; x.fillRect(0, 0, 128, 256);
@@ -146,6 +168,7 @@ export const THEMES = {
   hospital: { wall: 'hospWall', floor: 'hospFloor', ceil: 'ceil', floorRough: 0.38, door: ['door_diff', 0xb8c4bc], locker: 0x9fb0a4, lockerBody: 0x5e6c62, sign: { bg: '#163240', fg: '#e8efe9' }, tube: [0.86, 0.93, 1.0], fog: 0x020203, hemi: 0x5a6878, secret: 0xd6d2c8 },
   hotel: { wall: 'hotelWall', floor: 'hotelFloor', ceil: 'hotelCeil', floorRough: 0.95, door: ['crate_diff', 0x7a4a2c], locker: 0x8a5c38, lockerBody: 0x4a2e1c, wood: true, sign: { bg: '#2a120c', fg: '#e8cf96' }, tube: [1, 0.8, 0.52], bulb0: [1, 0.66, 0.36], fog: 0x040202, hemi: 0x6a5040, secret: 0xe6e0dc },
   lab: { wall: 'labWall', floor: 'labFloor', ceil: 'labCeil', floorRough: 0.3, door: ['door_diff', 0xd4dadc], locker: 0xc4ccd0, lockerBody: 0x8a949a, sign: { bg: '#0d2533', fg: '#a9e8ff' }, tube: [0.78, 0.92, 1.0], fog: 0x010304, hemi: 0x4a6a80, secret: 0xe0e4e4 },
+  complab: { wall: 'schoolWall', floor: 'schoolFloor', ceil: 'schoolCeil', floorRough: 0.3, door: ['door_diff', 0x6f8fbf], locker: 0x3567b0, lockerBody: 0x24497f, sign: { bg: '#10264a', fg: '#ffd24a' }, tube: [0.9, 0.95, 1.0], fog: 0x020304, hemi: 0x56657a, secret: 0xe4dece },
   mall: { wall: 'mallWall', floor: 'mallFloor', ceil: 'mallCeil', floorRough: 0.28, door: ['door_diff', 0xc8b896], locker: 0x8fa3b8, lockerBody: 0x56687a, sign: { bg: '#1c1c1c', fg: '#ffd25a' }, tube: [0.96, 0.95, 0.86], fog: 0x030302, hemi: 0x6a6658, secret: 0xe2dcd2 },
 };
 function canvasTex(w, h, draw, srgb = true) {
@@ -232,6 +255,10 @@ export class World {
       paper: new S({ color: 0xd9d4c4, roughness: 1, side: THREE.DoubleSide }),
       red: new S({ color: 0x7a0f0f, roughness: 0.5, metalness: 0.4 }),
       screenOff: new S({ color: 0x050706, roughness: 0.15, metalness: 0.2 }),
+      plastic: new S({ color: 0xbdb8aa, roughness: 0.55 }),
+      books: new S({ map: T.books, roughness: 0.9 }),
+      pcScreen: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.01, 0.012, 0.014) }),
+      blue: new S({ color: 0x24497f, roughness: 0.6, metalness: 0.3 }),
     };
     this.M.secretH = this.M.hWall.clone(); this.M.secretH.color = new THREE.Color(th.secret);
     this.M.secretB = this.M.bWall.clone(); this.M.secretB.color = new THREE.Color(0x6e675c);
@@ -392,6 +419,10 @@ export class World {
         const { g } = this.placeOnWall(p, 0.75);
         this.box(C, 2.3, 0.7, M.steel, 0, 1.15, 0, g);
         for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { this.box(0.62, 0.62, 0.03, M.plate, -0.75 + i * 0.75, 0.55 + j * 0.85, 0.36, g); this.box(0.18, 0.04, 0.05, M.dark, -0.75 + i * 0.75, 0.55 + j * 0.85, 0.39, g); }
+      } else if (p.type === 'shelf' && this.m.theme === 'complab') { // bookshelf
+        const { g } = this.placeOnWall(p, 0.5);
+        this.box(1.9, 2.1, 0.45, M.wood, 0, 1.05, -0.02, g);
+        const f = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 2.0), M.books); f.position.set(0, 1.05, 0.21); g.add(f);
       } else if (p.type === 'shelf') {
         const { g } = this.placeOnWall(p, 0.55);
         for (const sx of [-0.85, 0.85]) for (const sz of [-0.22, 0.22]) this.box(0.04, 2.1, 0.04, M.steel, sx, 1.05, sz, g);
@@ -520,6 +551,45 @@ export class World {
         const ring = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.035, 8, 20), M.steel); ring.position.set(0, 0.52, 0.36); g.add(ring);
         const glass = new THREE.Mesh(new THREE.CircleGeometry(0.2, 18), M.carGlass); glass.position.set(0, 0.52, 0.355); g.add(glass);
         if (R() < 0.4) { const lid = this.box(0.6, 0.02, 0.5, M.white, 0, 0.99, 0.15, g); lid.rotation.x = -0.2; }
+      } else if (p.type === 'pc') { // computer desk: monitor, keyboard, tower, chair
+        const g = new THREE.Group(); g.position.set((p.x + 0.5) * C, this.y0(p), (p.z + 0.5) * C); this.root.add(g);
+        const [fx, fz] = this.m.facing(p.x, p.z); g.rotation.y = this.m.t(p.x - fx, p.z - fz) === WALL ? Math.atan2(fx, fz) : 0;
+        this.box(2.1, 0.05, 0.78, M.plastic, 0, 0.74, 0, g);
+        for (const sx of [-1, 1]) this.box(0.05, 0.72, 0.7, M.dark, sx, 0.36, 0, g);
+        this.box(0.2, 0.42, 0.45, M.dark, 0.72, 0.21, -0.05, g);
+        const mon = new THREE.Group(); mon.position.set((R() - 0.5) * 0.3, 0.77, -0.16); mon.rotation.y = (R() - 0.5) * 0.3; g.add(mon);
+        this.box(0.07, 0.18, 0.07, M.dark, 0, 0.09, 0, mon); this.box(0.62, 0.4, 0.05, M.dark, 0, 0.38, 0, mon);
+        const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.34), M.pcScreen); sc.position.set(0, 0.38, 0.027); mon.add(sc);
+        this.box(0.48, 0.02, 0.16, M.dark, (R() - 0.5) * 0.2, 0.775, 0.16, g);
+        if (R() < 0.85) { const ch = new THREE.Group(); ch.position.set((R() - 0.5) * 0.4, 0, 0.62 + R() * 0.2); ch.rotation.y = (R() - 0.5) * 0.9; g.add(ch); this.box(0.46, 0.05, 0.44, M.blue, 0, 0.47, 0, ch); this.box(0.46, 0.45, 0.05, M.blue, 0, 0.72, 0.21, ch); const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.45, 6), M.steel); pole.position.y = 0.23; ch.add(pole); }
+      } else if (p.type === 'server') { // rack with blinking lights
+        const g = new THREE.Group(); g.position.set((p.x + 0.5) * C, this.y0(p), (p.z + 0.5) * C); this.root.add(g);
+        const [fx, fz] = this.m.facing(p.x, p.z); g.rotation.y = Math.atan2(fx, fz);
+        this.box(1.0, 2.15, 1.0, M.dark, 0, 1.075, 0, g);
+        for (let k = 0; k < 7; k++) this.box(0.86, 0.2, 0.02, M.lockerBody, 0, 0.3 + k * 0.26, 0.51, g);
+        for (let k = 0; k < 5; k++) { const lm = new THREE.MeshBasicMaterial({ color: 0x000000 }); const l = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.02), lm); l.position.set(-0.3 + (k % 3) * 0.14, 0.4 + k * 0.33, 0.525); g.add(l); this.leds.push({ m: lm, ph: R() * 10 }); }
+      } else if (p.type === 'stack') { // library: double-sided bookcase
+        const g = new THREE.Group(); g.position.set((p.x + 0.5) * C, this.y0(p), (p.z + 0.5) * C); this.root.add(g);
+        this.box(2.0, 1.9, 0.62, M.wood, 0, 0.95, 0, g);
+        for (const s of [-1, 1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.8), M.books); f.position.set(0, 0.95, s * 0.315); f.rotation.y = s > 0 ? 0 : Math.PI; g.add(f); }
+      } else if (p.type === 'sdesk') { // two student desks with chairs
+        const g = new THREE.Group(); g.position.set((p.x + 0.5) * C, this.y0(p), (p.z + 0.5) * C); this.root.add(g);
+        for (const sx of [-0.55, 0.55]) {
+          const d = new THREE.Group(); d.position.x = sx; d.rotation.y = (R() - 0.5) * 0.25; g.add(d);
+          this.box(0.8, 0.04, 0.55, M.wood, 0, 0.72, 0, d); for (const lx of [-0.36, 0.36]) this.box(0.03, 0.7, 0.03, M.steel, lx, 0.35, 0, d);
+          if (R() < 0.6) { const pp = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.29), M.paper); pp.rotation.set(-Math.PI / 2, 0, R() * 2); pp.position.set(0, 0.745, 0); d.add(pp); }
+          const ch = new THREE.Group(); ch.position.set(0, 0, 0.5 + R() * 0.15); ch.rotation.y = (R() - 0.5) * 0.4; if (R() < 0.15) { ch.rotation.z = Math.PI / 2; ch.position.y = 0.22; } d.add(ch);
+          this.box(0.4, 0.04, 0.4, M.blue, 0, 0.44, 0, ch); this.box(0.4, 0.36, 0.04, M.blue, 0, 0.66, 0.19, ch);
+          for (const a of [-0.17, 0.17]) for (const b of [-0.17, 0.17]) this.box(0.025, 0.44, 0.025, M.steel, a, 0.22, b, ch);
+        }
+      } else if (p.type === 'dock') { // robotics lab: the robot's charging dock, empty
+        const { g } = this.placeOnWall(p, 0.7);
+        this.box(1.6, 2.5, 0.12, M.dark, 0, 1.25, -0.28, g);
+        for (const sx of [-0.8, 0.8]) this.box(0.12, 2.5, 0.5, M.hazard, sx, 1.25, -0.05, g);
+        this.box(1.6, 0.06, 0.7, M.plate, 0, 0.03, 0, g);
+        const lab = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.26), new THREE.MeshStandardMaterial({ map: textTex('R-7 CHARGING', { bg: '#1a1a1a', fg: '#ffd24a', size: 48 }), roughness: 0.7 })); lab.position.set(0, 2.25, -0.21); g.add(lab);
+        const lm = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.1, 0.05) }); const l = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), lm); l.position.set(0, 1.95, -0.2); g.add(l); this.dockLight = lm;
+        for (const sx of [-0.25, 0.25]) { const cb = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.3, 6), M.dark); cb.position.set(sx, 1.0, -0.15); cb.rotation.z = sx * 0.6; g.add(cb); }
       }
     }
   }
@@ -536,7 +606,7 @@ export class World {
         for (const s of [-1, 1]) { const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.05, 12), M.steel); cap.rotation.z = Math.PI / 2; cap.position.set(s * 0.14, 0.06, 0); g.add(cap); }
         col = 0xff8a30;
       } else if (it.type === 'key') {
-        const card = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.006, 0.11), new THREE.MeshStandardMaterial({ map: textTex('SEC-1', { bg: '#a1121a', fg: '#fff', size: 70, w: 256, h: 160 }), roughness: 0.4 }));
+        const card = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.006, 0.11), new THREE.MeshStandardMaterial({ map: textTex(this.m.keyLabel || 'SEC-1', { bg: '#a1121a', fg: '#fff', size: 70, w: 256, h: 160 }), roughness: 0.4 }));
         card.position.y = 0.005; g.add(card); const ly = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.002, 0.3), new THREE.MeshStandardMaterial({ color: 0x222 })); ly.position.set(0.06, 0.003, 0.15); g.add(ly);
         col = 0xff2030;
       } else if (it.type === 'cutters') {
@@ -550,8 +620,15 @@ export class World {
         col = 0xd8ff6a;
       }
       const sp = new THREE.Sprite(glowMat(col)); sp.scale.set(0.55, 0.55, 1); sp.position.y = 0.12; sp.userData.noShadow = true; g.add(sp);
+      // easy maps: a soft column of light above every objective item so it's spotted from across the room
+      let beam = null;
+      if (this.m.easy && it.type !== 'battery') {
+        sp.scale.set(1.1, 1.1, 1);
+        beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.28, 2.3, 10, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+        beam.position.y = 1.15; beam.userData.noShadow = true; g.add(beam);
+      }
       g.traverse(o => { if (o.isMesh) o.userData.cast = false; });
-      return { it, g, sp, gone: false };
+      return { it, g, sp, beam, gone: false };
     });
   }
   // ------------------------------------------------------------ lamps
@@ -732,7 +809,8 @@ export class World {
     for (const o of this.secretObjs) { o.a += (o.tgt - o.a) * Math.min(1, dt * 1.5); o.b.position.y = o.base - o.a * (o.h - 0.02); }
     for (const l of Object.values(this.lockers)) { l.a += (l.tgt - l.a) * Math.min(1, dt * 9); l.door.rotation.y = -l.a * 1.6; }
     // items
-    for (const o of this.itemObjs) { if (o.gone) continue; o.sp.material.opacity = 0.35 + 0.25 * Math.sin(s.t * 3 + o.it.id); }
+    for (const o of this.itemObjs) { if (o.gone) continue; o.sp.material.opacity = 0.35 + 0.25 * Math.sin(s.t * 3 + o.it.id); if (o.beam) o.beam.material.opacity = 0.14 + 0.1 * Math.sin(s.t * 2 + o.it.id); }
+    if (this.dockLight) { const on = Math.sin(s.t * 4) > 0; this.dockLight.color.setRGB(on ? 3 : 0.1, 0.05, 0.03); }
     // misc
     for (const d of this.leds) d.m.color.setRGB(s.power ? (Math.sin(s.t * 3 + d.ph) > 0 ? 0.2 : 2.5) : 0, s.power ? 2.5 : 0, 0);
     if (this.valve) this.valve.wheel.rotation.z += (this.valve.a - this.valve.wheel.rotation.z) * Math.min(1, dt * 2);
@@ -749,6 +827,7 @@ export class World {
     for (const o of this.doorObjs) if (o.keypad) o.keypad.material.color.setRGB(on ? 0.3 : 0.02, on ? 2 : 0.02, on ? 0.6 : 0.02);
     for (const v of this.vends) v.color.setRGB(on ? 1.1 : 0.08, on ? 1.15 : 0.1, on ? 1.2 : 0.12);
     for (const t of this.tubes3) t.emissiveIntensity = on ? 0.5 : 0.18;
+    this.M.pcScreen.color.setRGB(on ? 0.12 : 0.01, on ? 0.32 : 0.012, on ? 0.95 : 0.014);
   }
   setScreens(code) {
     if (!this.screens.length) return;

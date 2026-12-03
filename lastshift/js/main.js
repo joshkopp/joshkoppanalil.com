@@ -8,7 +8,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { buildMap, rng, C, WALL, SECRET, MAPS, DIFFS, DIFF_KEYS, mapInfo } from './map.js';
 import { World, loadTextures, THEMES } from './world.js';
-import { makeMonsterModel, MonsterAI } from './monster.js';
+import { makeMonsterModel, makeMonster, MonsterAI } from './monster.js';
 import { Sfx } from './audio.js';
 import { Net, LocalNet, BCNet, newCode, MAX_PLAYERS } from './net.js';
 import { Voice } from './voice.js';
@@ -296,9 +296,10 @@ async function beginRound(m) {
   G.world = new World(scene, map, S.gfx);
   scene.add(flash, flashTgt, beam);
   G.spots = []; for (let i = 0; i < 3; i++) { const s = new THREE.SpotLight(0xfff1dc, 0, 26, 0.44, 0.55, 1.65); const tg = new THREE.Object3D(); s.target = tg; scene.add(s, tg); G.spots.push(s); }
-  G.mon.model = makeMonsterModel(); scene.add(G.mon.model.group);
+  sfx.robot = map.monster === 'robot';
+  G.mon.model = makeMonster(map.monster); scene.add(G.mon.model.group);
   G.mon.x = map.monsterSpawn.x; G.mon.z = map.monsterSpawn.z; G.mon.y = map.floorH(G.mon.x, G.mon.z); G.mon.buf = []; G.mon.st = 'roam'; G.mon.sp = 0;
-  const ap = makeMonsterModel(); ap.group.visible = false; scene.add(ap.group); G.appar = { model: ap, on: false };
+  const ap = makeMonster(map.monster); ap.group.visible = false; scene.add(ap.group); G.appar = { model: ap, on: false };
   for (const id of m.roster) if (id !== myId) addRemote(id);
   const idx = Math.max(0, m.roster.indexOf(myId)), sp = map.spawns[idx % map.spawns.length];
   Object.assign(G.me, { x: sp.x, z: sp.z, fy: 0, y: EYE, yaw: sp.yaw, pitch: 0, vx: 0, vz: 0, crouch: false, ck: 0, flash: true, bat: 100, sta: 100, exh: false, hidden: -1, noise: 0, stepAcc: 0, speed: 0 });
@@ -307,6 +308,7 @@ async function beginRound(m) {
   if (isHost()) becomeHost(true);
   G.t = 0; G.powerT = 0; G.blackoutUntil = 0; G.scareT = (150 + Math.random() * 120) / G.diff.scare; G.apparT = (50 + Math.random() * 60) / G.diff.scare; G.dir = { doorT: 60 + Math.random() * 40, boT: 220 + Math.random() * 100 };
   G.danger = { v: 0, raw: 0, hunt: false }; dangerT = 0;
+  G.hint = null; G.hintCd = 0; $('hint').classList.add('hidden');
   G.endShown = false; G.startAt = now(); G.spect = 0;
   renderPass.scene = scene;
   net.update({ phase: 'game', ready: false });
@@ -321,6 +323,7 @@ async function beginRound(m) {
   sfx.resumeAmbient(); sfx.setHum(0);
   setTimeout(() => callout(G.info.name.toUpperCase(), `${G.info.time} · ${TX().intro} · ${G.diff.name.toUpperCase()}`, 4200), 600);
   setTimeout(() => toast('Restore power. Find a way out. Stay together.', 5000), 5200);
+  setTimeout(() => { if (G.phase === 'play') toast(`Lost? Press ${TOUCH ? '?' : 'H'} for a hint`, 5000); }, 11000);
 }
 function endRound() {
   if (G.world) { G.world.dispose(); G.world = null; }
@@ -746,7 +749,7 @@ function onDowned() {
 function onRevived() { $('downOv').classList.add('hidden'); toast('You were revived. Get up and move.'); G.me.sta = 60; }
 function onTaken() { $('downOv').classList.add('hidden'); $('specOv').classList.remove('hidden'); }
 function showEnd(w) {
-  G.endShown = true; G.phase = 'end';
+  G.endShown = true; G.phase = 'end'; G.hint = null; $('hint').classList.add('hidden');
   if (document.pointerLockElement) document.exitPointerLock();
   ['lockerOv', 'downOv', 'escOv', 'specOv', 'keypad', 'monitor', 'enter', 'danger'].forEach(i => $(i).classList.add('hidden')); $('dangerVig').style.opacity = 0;
   const win = w.phase === 'win';
@@ -801,6 +804,7 @@ tbtn('tLight', () => { if (alive()) { G.me.flash = !G.me.flash; sfx.click(); } }
 tbtn('tChat', () => { $('gchat').classList.remove('hidden'); setTimeout(() => $('gchat').focus(), 0); });
 tbtn('tTalk', () => { if (voice) voice.setTalking(true); }, () => { if (voice) voice.setTalking(false); });
 tbtn('tMenu', () => togglePause());
+tbtn('tHint', () => useHint());
 tbtn('tFull', () => { const d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen; if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else if (f) f.call(d); });
 document.addEventListener('pointerlockchange', () => {
   if (G.noLock) return;
@@ -835,6 +839,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF' && alive()) { G.me.flash = !G.me.flash; sfx.click(); }
   if (e.code === 'KeyC' && alive() && G.me.hidden < 0) G.me.crouch = !G.me.crouch;
   if (e.code === 'KeyE') { if (P && P.tk) { G.spect++; return; } const t = G.interact; if (t && t.kind !== 'revive') interact(t); }
+  if (e.code === 'KeyH') useHint();
   if (e.code === 'KeyT') { e.preventDefault(); $('gchat').classList.remove('hidden'); setTimeout(() => $('gchat').focus(), 0); }
   if (e.code === 'KeyV' && voice) voice.setTalking(true);
   if (e.code === 'Tab') e.preventDefault();
@@ -921,10 +926,13 @@ function updateHUD(dt) {
   const L = [];
   const ln = (done, t) => L.push(`<div class="${done ? 'done' : ''}">${done ? '■' : '□'} ${t}</div>`);
   const l = TX();
-  ln(!!W.power, W.power ? 'Power restored' : `Restore power · fuses ${W.fin + W.inv.fuse}/3${W.inv.fuse && W.fin < 3 ? ` · install them at the ${l.breaker} breaker (${l.breakerLv})` : ''}`);
+  // easy maps (and Easy difficulty) say which room each missing part is in
+  const auto = G.map.easy || G.diff.key === 'easy';
+  const where = type => { if (!auto) return ''; const z = whereItems(type); return z ? ` <span class="where">→ ${z}</span>` : ''; };
+  ln(!!W.power, W.power ? 'Power restored' : `Restore power · fuses ${W.fin + W.inv.fuse}/3${W.fin + W.inv.fuse < 3 ? where('fuse') : ''}${W.inv.fuse && W.fin < 3 ? ` · install them at the ${l.breaker} breaker (${l.breakerLv})` : ''}`);
   if (!W.gate && !W.grate) {
-    ln(false, `${l.gate} · ${W.code ? 'code <b class="mono">' + G.map.code + '</b>' : W.power ? `find the exit code (${l.sec} monitor)` : 'needs power'}${!W.code && !W.inv.key && W.power ? ` · ${l.sec} needs the ${l.keyShort}` : ''}`);
-    ln(false, `${l.sewer} · ${W.valve ? 'drained' : `drain it (${l.valve} valve)`} · ${W.inv.cut ? 'cutters ✓' : 'find bolt cutters'}`);
+    ln(false, `${l.gate} · ${W.code ? 'code <b class="mono">' + G.map.code + '</b>' : W.power ? `find the exit code (${l.sec} monitor)` : 'needs power'}${!W.code && !W.inv.key && W.power ? ` · ${l.sec} needs the ${l.keyShort}${where('key')}` : ''}`);
+    ln(false, `${l.sewer} · ${W.valve ? 'drained' : `drain it (${l.valve} valve)`} · ${W.inv.cut ? 'cutters ✓' : 'find bolt cutters' + where('cutters')}`);
   } else ln(false, `<span style="color:#ff5c66">ESCAPE TOGETHER</span> · ${W.gate ? l.gate : ''}${W.gate && W.grate ? ' or ' : ''}${W.grate ? l.sewer : ''}`);
   const inv = [W.inv.fuse ? `FUSES ×${W.inv.fuse}` : '', W.inv.key ? l.keyShort.toUpperCase() : '', W.inv.cut ? 'CUTTERS' : ''].filter(Boolean).join(' · ');
   $('obj').innerHTML = '<div class="h">OBJECTIVES</div>' + L.join('') + (inv ? `<div class="inv">TEAM: ${inv}</div>` : '');
@@ -938,6 +946,7 @@ function updateHUD(dt) {
     const spk = id === myId ? voice && voice.level > 0.02 : voice && voice.speaking(id);
     return `<div class="tm"><i style="background:${colorOf(id)}"></i>${esc(nameOf(id))}${id === myId ? '' : ''} <span class="s ${cls}">${s}</span>${spk ? ' <span style="color:#6fe08a">◉</span>' : ''}</div>`;
   }).join('');
+  const cd = Math.ceil(G.hintCd || 0); $('hintM').textContent = P.tk ? '' : cd > 0 ? `HINT ${cd}s` : `HINT READY · ${TOUCH ? '?' : 'H'}`; $('hintM').classList.toggle('rdy', cd <= 0);
   $('batB').style.width = me.bat + '%'; $('batB').style.background = me.bat < 20 ? '#e01e2b' : '';
   $('staB').style.width = me.sta + '%'; $('sta').style.opacity = me.sta < 99 ? 1 : 0.25;
   if (P.dn && !P.tk) $('bleed').textContent = `BLEEDING OUT · ${Math.max(0, Math.ceil(G.diff.bleed - (W.t - P.da)))}s · A TEAMMATE CAN REVIVE YOU`;
@@ -990,6 +999,80 @@ function updateDanger(dt) {
   $('dangerVig').style.opacity = Math.max(0, v - 0.45) * 1.6;
 }
 
+// ======================================================================== hints (H / ? button): where is the next thing you need?
+const HINT_CD = { easy: 12, normal: 25, hard: 45, nightmare: 70 };
+const hintCooldown = () => (HINT_CD[G.diff.key] || 25) * (G.map && G.map.easy ? 0.5 : 1);
+const zoneLabel = zz => zz ? zz.name + (zz.lv < 0 ? ' (basement)' : '') : 'somewhere';
+// rooms that still hold an untaken item of this type, e.g. "Library, Server Room (basement)"
+function whereItems(type) {
+  const W = G.W, map = G.map, names = [];
+  map.items.forEach((it, i) => { if (!W.items[i] && it.type === type) { const n = zoneLabel(map.zones[it.zone]); if (!names.includes(n)) names.push(n); } });
+  return names.join(', ');
+}
+// every place that would move the team forward right now
+function hintTargets() {
+  const W = G.W, map = G.map, world = G.world, out = [], l = TX();
+  const items = (type, what) => map.items.forEach((it, i) => { if (!W.items[i] && it.type === type) out.push({ x: it.x, z: it.z, what }); });
+  const at = (o, what) => { if (o) out.push({ x: o.x, z: o.z, what }); };
+  const door = (type, what) => { const d = map.doors.find(d => d.type === type); if (d) out.push({ x: (d.x + 0.5) * C, z: (d.z + 0.5) * C, what }); };
+  if (!W.power) {
+    if (W.inv.fuse > 0) at(world.breaker, `${l.breaker} breaker · install the fuses`);
+    if (W.fin + W.inv.fuse < 3) items('fuse', 'Fuse');
+    return out;
+  }
+  if (W.gate || W.grate) {
+    for (const zz of map.zones) if (zz.kind === 'exit' && (zz.exit === 'gate' ? W.gate : W.grate)) {
+      let sx = 0, sz = 0, n = 0; for (let z = 0; z < map.H; z++) for (let x = 0; x < map.W; x++) if (map.zone[z * map.W + x] === zz.id) { sx += x; sz += z; n++; }
+      if (n) out.push({ x: (sx / n + 0.5) * C, z: (sz / n + 0.5) * C, what: 'Exit · ' + zz.name });
+    }
+    return out;
+  }
+  if (W.code) door('G', 'Exit keypad · code ' + map.code);
+  else if (W.inv.key) at(world.monitor, `${l.sec} monitor · exit code`);
+  else items('key', l.key[0].toUpperCase() + l.key.slice(1));
+  if (!W.valve) at(world.valve, `${l.valve} valve · drain the tunnels`);
+  if (!W.inv.cut) items('cutters', 'Bolt cutters');
+  else if (W.valve) door('C', 'Chained grate · cut it open');
+  return out;
+}
+// walking route to a point: [distance in metres, next waypoint]
+function routeTo(tx, tz) {
+  const me = G.me, map = G.map, [px, pz] = map.cell(me.x, me.z), [cx, cz] = map.cell(tx, tz);
+  const straight = Math.hypot(tx - me.x, tz - me.z);
+  const p = map.path(px, pz, cx, cz, 6000);
+  if (!p || p.length < 2) return [straight, { x: tx, z: tz }];
+  const w = p[Math.min(3, p.length - 1)];
+  return [Math.max(straight, map.lastPathCost * C), p.length <= 4 ? { x: tx, z: tz } : { x: (w[0] + 0.5) * C, z: (w[1] + 0.5) * C }];
+}
+function useHint() {
+  if (G.phase !== 'play' || !G.map || !alive()) return;
+  if (G.hintCd > 0) { toast(`Hint recharging · ${Math.ceil(G.hintCd)}s`, 1600); return; }
+  const ts = hintTargets(); if (!ts.length) { toast('Nothing left to find. Get out!', 2200); return; }
+  let best = null, bd = 1e9;
+  for (const t of ts) { const [d] = routeTo(t.x, t.z); if (d < bd) { bd = d; best = t; } }
+  const zz = G.map.zoneAt(best.x, best.z);
+  best.where = zoneLabel(zz); best.lv = zz && zz.lv < 0 ? -1 : 0;
+  G.hint = { tgt: best, t: 12, rt: 0, way: null, dist: bd }; G.hintCd = hintCooldown();
+  sfx.ping({ x: best.x, y: G.map.floorH(best.x, best.z) + 1, z: best.z });
+  toast(`Hint · ${best.what} → ${best.where}`, 4500);
+}
+function updateHint(dt) {
+  G.hintCd = Math.max(0, (G.hintCd || 0) - dt);
+  const H = G.hint, el = $('hint');
+  if (!H) { el.classList.add('hidden'); return; }
+  H.t -= dt; H.rt -= dt;
+  const me = G.me, map = G.map, t = H.tgt;
+  if (H.rt <= 0) { H.rt = 0.3; const [d, w] = routeTo(t.x, t.z); H.dist = d; H.way = w; }
+  if (H.t <= 0 || H.dist < 1.6) { G.hint = null; el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  const w = H.way || t, dx = w.x - me.x, dz = w.z - me.z, c = Math.cos(me.yaw), s = Math.sin(me.yaw);
+  const ang = Math.atan2(dx * c - dz * s, -dx * s - dz * c);
+  $('hintA').style.transform = `rotate(${ang.toFixed(3)}rad)`;
+  const myLv = map.levelAt(me.x, me.z), lvNote = t.lv < myLv ? ' · go downstairs' : t.lv > myLv ? ' · go upstairs' : '';
+  $('hintT').textContent = `${t.what} · ${t.where} · ${Math.round(H.dist)}m${lvNote}`;
+  el.style.opacity = Math.min(1, H.t / 1.5);
+}
+
 // ======================================================================== main loop
 let last = now(), sendAcc = 0;
 function frame() {
@@ -1010,7 +1093,7 @@ function step(render) {
   const fl = updateFlash(dt);
   updateRemotes(dt);
   updateMonster(dt);
-  if (G.phase === 'play') { director(dt, fl); updatePrompt(dt); updateHUD(dt); updateDanger(dt); }
+  if (G.phase === 'play') { director(dt, fl); updatePrompt(dt); updateHUD(dt); updateDanger(dt); updateHint(dt); }
   G.powerT += dt;
   G.world.update({ t: G.t, dt, cam: camera.position, power: !!G.W.power, powerT: G.powerT, blackout: now() < G.blackoutUntil, mpos: { x: G.mon.x, z: G.mon.z }, flash: fl });
   // audio listener + voice
@@ -1061,4 +1144,4 @@ frame();
 boot().catch(e => { $('loadMsg').textContent = 'FAILED TO LOAD · ' + (e.message || e); console.error(e); });
 
 // test hooks (offline only)
-if (OFFLINE || BC || Q.has('debug')) window.__ls = { G, net: () => net, camera, renderer, hostReq, commit, myId, interact, req };
+if (OFFLINE || BC || Q.has('debug')) window.__ls = { G, net: () => net, camera, renderer, hostReq, commit, myId, interact, req, useHint, hintTargets };

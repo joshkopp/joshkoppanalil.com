@@ -76,6 +76,94 @@ export function makeMonsterModel() {
   return { group: root, update, setEyes, head };
 }
 
+// ------------------------------------------------------------------ R-7: the Computer Lab's robot
+// Same interface as the creature ({ group, update, setEyes, head }) so the game treats them identically.
+export function makeRobotModel() {
+  const mBody = new THREE.MeshStandardMaterial({ color: 0x34383c, roughness: 0.42, metalness: 0.85 });
+  const mPaint = new THREE.MeshStandardMaterial({ color: 0x7a4d12, roughness: 0.65, metalness: 0.35 });
+  const mDark = new THREE.MeshStandardMaterial({ color: 0x0c0d0e, roughness: 0.6, metalness: 0.5 });
+  const mEye = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xff2414, emissiveIntensity: 5 });
+  const box = (w, h, d, m, x, y, z, p) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; p.add(b); return b; };
+  const hang = (r0, r1, l, m) => { const g = new THREE.CylinderGeometry(r0, r1, l, 10); g.translate(0, -l / 2, 0); const me = new THREE.Mesh(g, m); me.castShadow = true; return me; };
+  const joint = (r, p) => { const j = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mDark); j.castShadow = true; p.add(j); return j; };
+  const root = new THREE.Group();
+  const hips = new THREE.Group(); hips.position.y = 1.15; root.add(hips);
+  box(0.44, 0.2, 0.3, mBody, 0, 0, 0, hips);
+  const spine = new THREE.Group(); hips.add(spine);
+  box(0.12, 0.3, 0.12, mDark, 0, 0.16, 0, spine); // waist actuator
+  const torso = new THREE.Group(); torso.position.y = 0.5; spine.add(torso);
+  box(0.64, 0.62, 0.4, mBody, 0, 0, 0, torso);
+  box(0.5, 0.34, 0.04, mPaint, 0, 0.08, 0.21, torso); // chest plate
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 14), mEye); core.rotation.x = Math.PI / 2; core.position.set(0, 0.08, 0.235); torso.add(core);
+  for (let k = 0; k < 4; k++) box(0.36, 0.025, 0.02, mDark, 0, -0.16 - k * 0.045, 0.205, torso); // vents
+  box(0.3, 0.34, 0.12, mDark, 0, 0.02, -0.25, torso); // battery pack
+  const lbl = document.createElement('canvas'); lbl.width = 128; lbl.height = 64; { const x = lbl.getContext('2d'); x.fillStyle = '#7a4d12'; x.fillRect(0, 0, 128, 64); x.fillStyle = '#111'; x.font = '700 40px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('R-7', 64, 34); }
+  const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.13), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(lbl), roughness: 0.7 })); tag.position.set(0.17, 0.2, 0.202); tag.rotation.y = 0; torso.add(tag);
+  const chest = new THREE.Group(); chest.position.y = 0.31; torso.add(chest);
+  const neck = new THREE.Group(); neck.position.y = 0.02; chest.add(neck);
+  const nm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.16, 8), mDark); nm.position.y = 0.08; neck.add(nm);
+  const head = new THREE.Group(); head.position.y = 0.26; neck.add(head);
+  box(0.38, 0.26, 0.32, mBody, 0, 0, 0, head);
+  box(0.4, 0.06, 0.34, mPaint, 0, 0.14, 0, head);
+  box(0.34, 0.13, 0.02, mDark, 0, 0.0, 0.165, head);
+  const visor = box(0.3, 0.06, 0.02, mEye, 0, 0.0, 0.174, head); visor.castShadow = false;
+  for (const sx of [-0.08, 0.08]) { const lens = new THREE.Mesh(new THREE.CircleGeometry(0.032, 14), mEye); lens.position.set(sx, 0.0, 0.186); head.add(lens); }
+  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.26, 5), mDark); ant.position.set(0.13, 0.3, -0.06); head.add(ant);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), mEye); tip.position.set(0.13, 0.43, -0.06); head.add(tip);
+  const jaw = new THREE.Group(); jaw.position.set(0, -0.13, 0.06); head.add(jaw); box(0.26, 0.05, 0.2, mDark, 0, -0.02, 0.03, jaw); // speaker grille that drops open
+  const arm = s => {
+    const sh = new THREE.Group(); sh.position.set(s * 0.4, 0.2, 0); chest.add(sh); joint(0.085, sh);
+    box(0.18, 0.12, 0.2, mPaint, s * 0.03, 0.06, 0, sh);
+    sh.add(hang(0.055, 0.05, 0.56, mBody));
+    const el = new THREE.Group(); el.position.y = -0.6; sh.add(el); joint(0.06, el);
+    el.add(hang(0.05, 0.04, 0.52, mBody));
+    const hand = new THREE.Group(); hand.position.y = -0.56; el.add(hand); joint(0.045, hand);
+    const claws = [];
+    for (const c of [-1, 1]) { const cg = new THREE.Group(); cg.position.set(c * 0.035, -0.03, 0); hand.add(cg); box(0.025, 0.2, 0.05, mDark, 0, -0.1, 0, cg); box(0.025, 0.06, 0.05, mBody, c * -0.02, -0.21, 0.0, cg).rotation.z = c * 0.5; claws.push(cg); }
+    return [sh, el, hand, claws];
+  };
+  const leg = s => {
+    const hp = new THREE.Group(); hp.position.set(s * 0.15, -0.06, 0); hips.add(hp); joint(0.08, hp);
+    box(0.15, 0.48, 0.17, mBody, 0, -0.26, 0, hp);
+    const kn = new THREE.Group(); kn.position.y = -0.52; hp.add(kn); joint(0.07, kn);
+    kn.add(hang(0.05, 0.06, 0.48, mDark)); box(0.13, 0.3, 0.06, mPaint, 0, -0.2, 0.07, kn); // shin guard
+    const an = new THREE.Group(); an.position.y = -0.5; kn.add(an);
+    box(0.18, 0.08, 0.34, mBody, 0, -0.06, 0.07, an);
+    return [hp, kn, an];
+  };
+  const armL = arm(-1), armR = arm(1), legL = leg(-1), legR = leg(1);
+  root.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+
+  let ph = 0, twT = 0, hx = 0, hy = 0, thx = 0, thy = 0, lean = 0, eyeBase = 5;
+  const update = (dt, speed, mode, t) => {
+    ph += dt * (1.1 + speed * 1.1);
+    const k = Math.min(1, speed / 1.5), run = mode === 'chase' || mode === 'grab' ? 1 : 0;
+    lean += ((run ? 0.32 : 0.1) - lean) * Math.min(1, dt * 3);
+    spine.rotation.x = lean;
+    hips.position.y = 1.15 - Math.abs(Math.sin(ph)) * 0.035 * k - run * 0.06;
+    hips.rotation.z = Math.sin(ph) * 0.04 * k;
+    legL[0].rotation.x = Math.sin(ph) * 0.55 * k - run * 0.15; legR[0].rotation.x = -Math.sin(ph) * 0.55 * k - run * 0.15;
+    legL[1].rotation.x = Math.max(0, -Math.sin(ph - 0.6)) * 0.9 * k + 0.05; legR[1].rotation.x = Math.max(0, Math.sin(ph - 0.6)) * 0.9 * k + 0.05;
+    const reach = run ? -1.35 : -0.05;
+    armL[0].rotation.x = reach - Math.sin(ph) * 0.35 * k; armR[0].rotation.x = reach + Math.sin(ph) * 0.35 * k;
+    armL[0].rotation.z = -0.12; armR[0].rotation.z = 0.12;
+    armL[1].rotation.x = run ? -0.2 : -0.3; armR[1].rotation.x = run ? -0.2 : -0.3;
+    const pinch = run ? 0.35 + Math.max(0, Math.sin(t * 9)) * 0.35 : 0.08;
+    for (const a of [armL, armR]) a[3].forEach((c, i) => { c.rotation.z = (i ? -1 : 1) * pinch; });
+    // head snaps to new angles like a scanning camera
+    twT -= dt;
+    if (twT <= 0) { twT = 0.4 + Math.random() * (run ? 0.5 : 1.6); thx = (Math.random() - 0.5) * 0.35 - lean * 0.6; thy = run ? (Math.random() - 0.5) * 0.3 : (Math.random() - 0.5) * 1.4; }
+    const s = Math.min(1, dt * 30); hx += (thx - hx) * s; hy += (thy - hy) * s;
+    head.rotation.set(hx, hy, Math.sin(t * 40) * 0.01 * run);
+    jaw.rotation.x = run ? 0.25 + Math.sin(t * 22) * 0.08 : 0;
+    // visor flickers now and then
+    mEye.emissiveIntensity = Math.random() < (run ? 0.04 : 0.015) ? 0.3 : eyeBase;
+  };
+  const setEyes = v => { eyeBase = v; mEye.emissiveIntensity = v; };
+  return { group: root, update, setEyes, head };
+}
+export function makeMonster(kind) { return kind === 'robot' ? makeRobotModel() : makeMonsterModel(); }
+
 // ------------------------------------------------------------------ AI (runs only on the host)
 // States: roam · investigate (heard something) · chase · search (lost you) · grab (saw you hide)
 // · feed (just caught someone) · leave (gave up on a hiding spot and walks far away)

@@ -149,6 +149,12 @@ canvas{touch-action:none}html,body{overscroll-behavior:none;-webkit-user-select:
 #danger .dbar:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(8.333% - 2px),rgba(0,0,0,.9) calc(8.333% - 2px) 8.333%)}
 #danger.hunt .dh b{color:#ff3c47;animation:bl .45s infinite}
 #danger.hunt .dbar{box-shadow:0 0 14px rgba(255,40,50,.65);border-color:rgba(255,60,70,.6)}
+#hint{position:absolute;left:50%;top:70%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;text-shadow:0 0 6px #000;transition:opacity .3s}
+#hintA{width:34px;height:34px;filter:drop-shadow(0 0 6px rgba(110,200,255,.8));transition:transform .12s linear}
+#hintT{font-family:'Share Tech Mono',monospace;font-size:13px;letter-spacing:.08em;color:#bfe6ff;white-space:nowrap}
+#hintM{font-family:'Share Tech Mono',monospace;font-size:11px;letter-spacing:.2em;color:var(--dim)}#hintM.rdy{color:#8fd0ff}
+#obj .where{color:#8fd0ff}
+@media (max-width:760px){#hint{top:auto;bottom:150px}}
 #dangerVig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 50%,rgba(130,0,0,.6) 100%);opacity:0;transition:opacity .3s}
 @media (max-width:760px){#danger{top:auto;bottom:112px;width:46vw}}
 /* ---------- modals ---------- */
@@ -187,7 +193,7 @@ canvas{touch-action:none}html,body{overscroll-behavior:none;-webkit-user-select:
 <!-- MAIN MENU -->
 <section class="screen hidden" id="menu"><div class="panel">
   <h1 class="glitch"><span>St. Agnes · Night</span>The Last<br>Shift</h1>
-  <p class="tag" style="margin:6px 0 18px">A co-op horror game for 1–4 players · 4 places to die in</p>
+  <p class="tag" style="margin:6px 0 18px">A co-op horror game for 1–4 players · 5 places to die in</p>
   <label class="label" for="name">Your name</label>
   <input id="name" maxlength="14" placeholder="Name" autocomplete="off" spellcheck="false">
   <div style="height:8px"></div>
@@ -247,7 +253,7 @@ canvas{touch-action:none}html,body{overscroll-behavior:none;-webkit-user-select:
   <div class="label" style="margin-top:12px">Controls</div>
   <div class="keys">
     <kbd>W A S D</kbd><span>Move</span><kbd>Mouse</kbd><span>Look</span><kbd>Shift</kbd><span>Sprint (loud)</span><kbd>C</kbd><span>Crouch (quiet, harder to see)</span>
-    <kbd>Arrows</kbd><span>Look around (no mouse needed)</span><kbd>F</kbd><span>Flashlight</span><kbd>E</kbd><span>Interact · hold to revive</span><kbd>T</kbd><span>Text chat</span><kbd>V</kbd><span>Push to talk</span><kbd>Esc / P</kbd><span>Pause</span>
+    <kbd>Arrows</kbd><span>Look around (no mouse needed)</span><kbd>F</kbd><span>Flashlight</span><kbd>E</kbd><span>Interact · hold to revive</span><kbd>T</kbd><span>Text chat</span><kbd>V</kbd><span>Push to talk</span><kbd>H</kbd><span>Hint · points you to the next thing you need</span><kbd>Esc / P</kbd><span>Pause</span>
   </div>
   <div style="height:8px"></div>
   <button class="btn sm" id="bSetBack">← Back</button>
@@ -259,7 +265,7 @@ canvas{touch-action:none}html,body{overscroll-behavior:none;-webkit-user-select:
   <p><b>Design &amp; development</b><br>Josh Koppanalil</p>
   <p><b>Built with</b><br>three.js · Supabase Realtime · WebRTC · Web Audio</p>
   <p><b>Sound</b><br>Every sound is synthesized live in your browser.</p>
-  <p><b>The places</b><br>St. Agnes Memorial closed in 1987. The Grand Vesper stopped taking guests in '91. Halcyon was never on any map. Ashgrove Mall just never reopened.</p>
+  <p><b>The places</b><br>St. Agnes Memorial closed in 1987. The Grand Vesper stopped taking guests in '91. Halcyon was never on any map. Ashgrove Mall just never reopened. And nobody ever switched off R-7, the robotics club's robot, in the Westbrook High computer lab.</p>
   <div style="height:8px"></div>
   <button class="btn sm" id="bCredBack">← Back</button>
 </div></section>
@@ -272,7 +278,9 @@ canvas{touch-action:none}html,body{overscroll-behavior:none;-webkit-user-select:
   <div id="feed"></div>
   <input id="gchat" class="hidden" maxlength="140" placeholder="Message team… (Enter)">
   <div id="team"></div>
+  <div id="hint" class="hidden"><svg id="hintA" viewBox="0 0 24 24"><path d="M12 2 L20 20 L12 15 L4 20 Z" fill="#8fd0ff" stroke="#0a2030" stroke-width="1"/></svg><div id="hintT"></div></div>
   <div id="meters">
+    <div id="hintM"></div>
     <div class="meter" id="sta">STAMINA<div><b id="staB" style="width:100%"></b></div></div>
     <div class="meter">LIGHT<div><b id="batB" style="width:100%"></b></div></div>
   </div>
@@ -314,6 +322,7 @@ canvas{touch-action:none}html,body{overscroll-behavior:none;-webkit-user-select:
   <button class="tl" id="tFull" style="right:68px;top:16px">⛶</button>
   <button class="tl" id="tChat" style="right:16px;top:70px">💬</button>
   <button class="tl" id="tTalk" style="right:16px;top:122px">🎙</button>
+  <button class="tl" id="tHint" style="right:68px;top:70px">?</button>
   <button class="big" id="tAct" style="right:24px;bottom:170px">ACT</button>
   <button id="tRun" style="right:24px;bottom:80px">RUN</button>
   <button id="tCrouch" style="right:124px;bottom:90px">DUCK</button>

@@ -54,9 +54,40 @@ export class Sfx {
     s.connect(f); f.connect(g2); g2.connect(out); this.env(g2, t, 0.005, vol * 0.9, 0.22); s.start(t); s.stop(t + 0.3);
     const s3 = this.noise(), f3 = c.createBiquadFilter(), g3 = c.createGain(); f3.type = 'bandpass'; f3.frequency.value = 2400; f3.Q.value = 3;
     s3.connect(f3); f3.connect(g3); g3.connect(out); this.env(g3, t + 0.05, 0.05, vol * 0.18, 0.25); s3.start(t); s3.stop(t + 0.4);
+    if (this.robot) { // metal foot on tile + a hydraulic hiss
+      const m = c.createOscillator(), mg = c.createGain(); m.type = 'triangle'; m.frequency.setValueAtTime(1650 + Math.random() * 300, t); m.frequency.exponentialRampToValueAtTime(900, t + 0.18);
+      m.connect(mg); mg.connect(out); this.env(mg, t, 0.002, vol * 0.22, 0.16); m.start(t); m.stop(t + 0.22);
+      const h = this.noise(), hf = c.createBiquadFilter(), hg = c.createGain(); hf.type = 'highpass'; hf.frequency.value = 4200; h.connect(hf); hf.connect(hg); hg.connect(out); this.env(hg, t + 0.08, 0.03, vol * 0.12, 0.25); h.start(t); h.stop(t + 0.45);
+    }
+  }
+  // the Computer Lab's robot: a stuttering servo groan instead of a growl
+  robotGrowl(p, vol = 1, dur = 1.4) {
+    const c = this.ctx, t = this.now, out = this.dest(p, 2.5, 1);
+    const o = c.createOscillator(); o.type = 'square'; o.frequency.setValueAtTime(70, t); o.frequency.linearRampToValueAtTime(48, t + dur);
+    const w = c.createOscillator(); w.type = 'sawtooth'; w.frequency.setValueAtTime(260, t); w.frequency.exponentialRampToValueAtTime(820, t + dur * 0.45); w.frequency.exponentialRampToValueAtTime(330, t + dur);
+    const gate = c.createOscillator(), gg = c.createGain(); gate.type = 'square'; gate.frequency.value = 11 + Math.random() * 5; gg.gain.value = 0.5;
+    const amp = c.createGain(); amp.gain.value = 0.5; gate.connect(gg); gg.connect(amp.gain);
+    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 650; f.Q.value = 1.8;
+    const wf = c.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 900; wf.Q.value = 6;
+    const g = c.createGain(); o.connect(f); f.connect(amp); w.connect(wf); wf.connect(amp); amp.connect(g); g.connect(out);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * 0.8, t + 0.15); g.gain.setValueAtTime(vol * 0.8, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    [o, w, gate].forEach(n => { n.start(t); n.stop(t + dur + 0.1); });
+  }
+  // ...and an alarm-like electronic shriek instead of a screech
+  robotScreech(p, vol = 1, dur = 1.3) {
+    const c = this.ctx, t = this.now, out = this.dest(p, 3, 0.9);
+    const g = c.createGain(); g.connect(out);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * 0.42, t + 0.03); g.gain.setValueAtTime(vol * 0.42, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    for (const [base, type] of [[1180, 'square'], [1185, 'sawtooth']]) {
+      const o = c.createOscillator(); o.type = type;
+      for (let k = 0, tt = t; tt < t + dur; k++, tt += 0.11) o.frequency.setValueAtTime(k % 2 ? base * 0.66 : base, tt);
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 0.9;
+      o.connect(f); f.connect(g); o.start(t); o.stop(t + dur);
+    }
+    const s = this.noise(), sf = c.createBiquadFilter(); sf.type = 'highpass'; sf.frequency.value = 3000; const sg = c.createGain(); s.connect(sf); sf.connect(sg); sg.connect(out); this.env(sg, t, 0.01, vol * 0.25, dur * 0.5); s.start(t); s.stop(t + dur);
   }
   growl(p, vol = 1, dur = 1.4) {
-    if (!this.ctx) return; const c = this.ctx, t = this.now, out = this.dest(p, 2.5, 1);
+    if (!this.ctx) return; if (this.robot) return this.robotGrowl(p, vol, dur); const c = this.ctx, t = this.now, out = this.dest(p, 2.5, 1);
     const o = c.createOscillator(), lfo = c.createOscillator(), lg = c.createGain(); o.type = 'sawtooth'; o.frequency.value = 62 + Math.random() * 20;
     lfo.frequency.value = 23 + Math.random() * 8; lg.gain.value = 18; lfo.connect(lg); lg.connect(o.frequency);
     const f1 = c.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 420; f1.Q.value = 2.5;
@@ -68,7 +99,7 @@ export class Sfx {
     [o, lfo, s].forEach(n => { n.start(t); n.stop(t + dur + 0.1); });
   }
   screech(p, vol = 1, dur = 1.3) {
-    if (!this.ctx) return; const c = this.ctx, t = this.now, out = this.dest(p, 3, 0.9);
+    if (!this.ctx) return; if (this.robot) return this.robotScreech(p, vol, dur); const c = this.ctx, t = this.now, out = this.dest(p, 3, 0.9);
     const g = c.createGain(); g.connect(out);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * 0.5, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     for (let i = 0; i < 4; i++) {
@@ -115,6 +146,10 @@ export class Sfx {
   tone(freq, dur, vol = 0.2, type = 'sine', when = 0) { if (!this.ctx) return; const c = this.ctx, t = this.now + when, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = freq; o.connect(g); g.connect(this.sfx); this.env(g, t, 0.005, vol, dur); o.start(t); o.stop(t + dur + 0.05); }
   click() { this.tone(2400, 0.02, 0.15, 'square'); this.tone(900, 0.03, 0.1, 'square', 0.015); }
   beep(ok) { if (ok) { this.tone(880, 0.09, 0.15); this.tone(1320, 0.14, 0.15, 'sine', 0.1); } else { this.tone(180, 0.25, 0.2, 'square'); } }
+  ping(p) { // hint: a soft sonar ping from where the thing is
+    if (!this.ctx) return; const c = this.ctx, t = this.now, out = this.dest(p, 6, 0.6);
+    for (const [fq, d] of [[1320, 0], [1980, 0.16]]) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = fq; o.connect(g); g.connect(out); this.env(g, t + d, 0.005, 0.35, 0.6); o.start(t + d); o.stop(t + d + 0.7); }
+  }
   pickup() { this.tone(660, 0.12, 0.12, 'triangle'); this.tone(990, 0.2, 0.1, 'triangle', 0.07); }
   powerOn() {
     if (!this.ctx) return; const c = this.ctx, t = this.now;
@@ -147,6 +182,8 @@ export class Sfx {
     this.mPan = this.panner({ x: 0, y: -50, z: 0 }, 1.8, 1.2);
     ms.connect(mf); mf.connect(breathG); breathG.connect(mg); mg.connect(this.mPan); ms.start(); mlfo.start();
     this.mBreathG = mg; this.mLfo = mlfo;
+    const sv = c.createOscillator(), sf = c.createBiquadFilter(), sg = c.createGain(); sv.type = 'sawtooth'; sv.frequency.value = 118; sf.type = 'bandpass'; sf.frequency.value = 1100; sf.Q.value = 5; sg.gain.value = 0;
+    sv.connect(sf); sf.connect(sg); sg.connect(this.mPan); sv.start(); this.mServo = sv; this.mServoG = sg;
     this.amb.gain.setTargetAtTime(0.6, this.now, 2);
   }
   stopAmbient() { if (!this.ctx) return; this.amb.gain.setTargetAtTime(0, this.now, 0.3); }
@@ -155,7 +192,8 @@ export class Sfx {
   monster(p, chase) {
     if (!this.mPan) return; const t = this.now;
     if (this.mPan.positionX) { this.mPan.positionX.setTargetAtTime(p.x, t, 0.05); this.mPan.positionY.setTargetAtTime(p.y, t, 0.05); this.mPan.positionZ.setTargetAtTime(p.z, t, 0.05); } else this.mPan.setPosition(p.x, p.y, p.z);
-    this.mBreathG.gain.setTargetAtTime(chase ? 0.9 : 0.45, t, 0.3); this.mLfo.frequency.setTargetAtTime(chase ? 1.6 : 0.45, t, 0.5);
+    this.mBreathG.gain.setTargetAtTime(this.robot ? (chase ? 0.25 : 0.1) : chase ? 0.9 : 0.45, t, 0.3); this.mLfo.frequency.setTargetAtTime(chase ? 1.6 : 0.45, t, 0.5);
+    if (this.mServoG) { this.mServoG.gain.setTargetAtTime(this.robot ? (chase ? 0.2 : 0.07) : 0, t, 0.3); this.mServo.frequency.setTargetAtTime(chase ? 190 : 118, t, 0.4); }
   }
   // random ambience around the listener; called each frame
   tick(dt, lp, basement, intensity) {

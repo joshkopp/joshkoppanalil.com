@@ -20,9 +20,9 @@ Co-op multiplayer horror game (1–4 players) at `/lastshift/`. Hidden: type `ho
 | --- | --- |
 | `index.html` | UI: menu, lobby, settings, HUD, keypad, end screens |
 | `js/main.js` | Game client: rounds, host authority, player controller, interaction, director, HUD |
-| `js/map.js` | The 4 map layouts, difficulty table, per-round randomization, collision, line of sight, A* pathfinding |
+| `js/map.js` | The 5 map layouts, difficulty table, per-round randomization, collision, line of sight, A* pathfinding |
 | `js/world.js` | Builds and animates the 3D facility (per-map themes, walls, doors, props, lamps, decals) |
-| `js/monster.js` | Creature model + host-side AI (roam, investigate, chase, search, locker grab, leave, stalking) |
+| `js/monster.js` | Creature model, R-7 robot model + host-side AI (roam, investigate, chase, search, locker grab, leave, stalking) |
 | `js/net.js` | Supabase room transport (+ local test transports) |
 | `js/voice.js` | Proximity voice chat |
 | `js/audio.js` | Synthesized positional audio |
@@ -49,6 +49,7 @@ The host picks the map and difficulty in the lobby (synced to everyone through p
 | The Grand Vesper | Hotel | Long guest halls, ballroom, wardrobes, flooded service level. |
 | Halcyon Research Site | Lab | Ring corridor around an open lab, containment sublevel, sideways access ramp. |
 | Ashgrove Mall | Mall | Wide-open concourse, parking garage with cars and pillars, few hiding spots. |
+| The Computer Lab | School | The easy map. Computer labs, library, robotics lab, server room. The monster is R-7, the robotics club's robot. Parts only spawn inside labelled rooms (never hallways or tunnels), they glow with a light column, the objective list names the room each part is in, hints recharge twice as fast, and the halls are full of lockers. |
 
 ## Difficulty
 
@@ -57,6 +58,10 @@ The host picks the map and difficulty in the lobby (synced to everyone through p
 ## Hiding
 
 The creature no longer camps hiding spots. If it didn't see you climb in, it sniffs around for a while (the difficulty's `patience`), then walks somewhere far away and avoids that area for a bit. Players who come out of a spot it didn't see them enter get a few seconds where it can't spot them. If it *did* see you climb in, it still drags you out.
+
+## Hints
+
+Press **H** (or the **?** button on touch screens) for a hint. It points an arrow along the walking route to the nearest thing the team needs next (a fuse, the breaker, the keycard, the monitor, the valve, the cutters, the keypad or grate, then the open exit), says which room it's in and whether to go up or downstairs, and plays a ping from that spot. Cooldown: 12s on Easy, 25s Normal, 45s Hard, 70s Nightmare (halved on The Computer Lab). On Easy difficulty and on The Computer Lab, the objective list also names the room each missing part is in.
 
 ## Danger bar
 

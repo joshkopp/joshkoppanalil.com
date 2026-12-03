@@ -44,6 +44,12 @@ export const MAPS = [
     L: { loading: 'ASHGROVE IS CLOSED', intro: 'THE MALL IS CLOSED', breaker: 'Electrical', breakerLv: 'garage level', sec: 'Mall security', valve: 'Mechanical room', gate: 'Parking lot', sewer: 'Storm drain', hide: 'hiding spot', key: 'security pass', keyShort: 'pass', keyLabel: 'SEC',
       monTitle: 'ASHGROVE MALL SECURITY · CAM WALL', monLines: 'CAM 12 [GARAGE P1]: NO SIGNAL<br>CAM 03 [FOOD COURT]: MOTION<br>&gt; ENTRANCE SHUTTER OVERRIDE',
       win: 'THE SHUTTERS CLOSE BEHIND YOU.', lose: 'ASHGROVE IS ALWAYS OPEN NOW.', power: 'THE ESCALATORS GRIND · SOMETHING HEARD', flooded: 'The storm drain is flooded. Run the pumps first.', valveDead: 'The pumps need power.' } },
+  // easy: items glow brighter, the objective list names the room each part is in, and hints recharge faster
+  { key: 'complab', name: 'The Computer Lab', place: 'School', time: '11:52 PM', threat: 1, monster: 'robot', easy: true,
+    blurb: 'A high school computer wing after hours. The robotics club robot never powered down. Easier to find things, with hints.',
+    L: { loading: 'BOOTING UP', intro: 'SCHOOL IS CLOSED', breaker: 'Electrical', breakerLv: 'basement', sec: 'IT office', valve: 'Boiler', gate: 'Bus loop', sewer: 'Storm drain', hide: 'locker', key: 'IT keycard', keyShort: 'keycard', keyLabel: 'IT',
+      monTitle: 'WESTBROOK HIGH IT · ADMIN CONSOLE', monLines: 'UNIT R-7 [ROBOTICS]: STATUS UNKNOWN<br>R-7 LAST PING: SERVER ROOM<br>&gt; FRONT DOOR LOCKDOWN OVERRIDE',
+      win: "SCHOOL'S OUT. YOU MADE IT.", lose: 'R-7 HAS NEW STUDENTS.', power: 'THE COMPUTERS BOOT UP · SO DOES IT', flooded: 'The storm drain is flooded. Open the boiler valve first.', valveDead: "The valve pump is dead. Get the power on first." } },
 ];
 export const MAP_KEYS = MAPS.map(m => m.key);
 export const mapInfo = key => MAPS.find(m => m.key === key) || MAPS[0];
@@ -309,6 +315,79 @@ const LAYOUTS = {
       writings: ['CLOSING TIME', 'IT WALKS THE AISLES', 'NO REFUNDS', "DON'T RUN", 'LIGHTS OFF', 'IT HEARS YOU', 'KEEP QUIET'],
     };
   },
+
+  // ---------------------------------------------------------------- The Computer Lab (school)
+  // Compact on purpose: every part spawns inside a labelled room (never a hallway or the tunnels).
+  complab(b) {
+    const { Z, carve, door, prop } = b;
+    const hN = Z('Upper Hall', 0, 'hall'); carve(2, 2, 37, 3, hN);
+    const hW = Z('West Hall', 0, 'hall'); carve(2, 4, 3, 20, hW);
+    const hE = Z('East Hall', 0, 'hall'); carve(36, 4, 37, 20, hE);
+    const hM = Z('Main Hall', 0, 'hall'); carve(4, 12, 35, 13, hM); carve(16, 14, 17, 14, hM);
+    const labA = Z('Computer Lab A', 0, 'complab'); carve(5, 5, 16, 10, labA); door(10, 11, 'D', labA, 'COMPUTER LAB A'); door(10, 4, 'D', labA); door(4, 8, 'D', labA);
+    const labB = Z('Computer Lab B', 0, 'complab'); carve(18, 5, 26, 10, labB); door(22, 11, 'D', labB, 'COMPUTER LAB B'); door(22, 4, 'D', labB);
+    const it = Z('IT Office', 0, 'security'); carve(28, 5, 34, 10, it); door(31, 11, 'R', it, 'IT OFFICE');
+    const lib = Z('Library', 0, 'library'); carve(5, 15, 14, 20, lib); door(9, 14, 'D', lib, 'LIBRARY'); door(4, 18, 'D', lib);
+    const sw = Z('Stairwell', 0, 'stairs'); b.ramp(16, 15, 17, 21, sw, 'z', 1);
+    const cls = Z('Room 104', 0, 'classroom'); carve(19, 15, 25, 20, cls); door(22, 14, 'D', cls, 'ROOM 104');
+    const robo = Z('Robotics Lab', 0, 'robotics'); carve(27, 15, 34, 20, robo); door(30, 14, 'D', robo, 'ROBOTICS'); door(35, 17, 'D', robo);
+    const lob = Z('Front Office', 0, 'lobby'); carve(39, 6, 45, 18, lob); door(38, 12, 'P', lob, 'EXIT'); door(38, 13, 'P', lob);
+    door(46, 12, 'G', lob, 'EXIT', { keypad: true }); door(46, 13, 'G', lob);
+    const xg = Z('Bus Loop', 0, 'exit', { exit: 'gate' }); carve(47, 9, 48, 16, xg);
+
+    const bh = Z('Basement Hall', -1, 'bhall'); carve(8, 22, 40, 23, bh);
+    const bo = Z('Boiler Room', -1, 'boiler'); carve(10, 25, 17, 30, bo); door(13, 24, 'D', bo, 'BOILER'); door(13, 31, 'D', bo);
+    const el = Z('Electrical', -1, 'electrical'); carve(19, 25, 25, 29, el); door(22, 24, 'D', el, 'ELECTRICAL'); door(22, 30, 'D', el);
+    const st = Z('Storage', -1, 'storage'); carve(27, 25, 32, 29, st); door(29, 24, 'D', st, 'STORAGE');
+    const srv = Z('Server Room', -1, 'server'); carve(34, 25, 41, 30, srv); door(37, 24, 'D', srv, 'SERVER ROOM'); door(38, 31, 'D', srv);
+    const tn = Z('Tunnels', -1, 'tunnel');
+    carve(8, 24, 8, 33, tn); carve(8, 33, 42, 33, tn); carve(13, 32, 13, 32, tn); carve(22, 31, 22, 32, tn); carve(38, 32, 38, 32, tn);
+    door(43, 33, 'C', tn, 'DRAIN');
+    const xs = Z('Storm Drain', -1, 'exit', { exit: 'sewer' }); carve(44, 32, 48, 34, xs);
+
+    // halls: school lockers (lots of places to hide)
+    // (never two lockers across the 2-wide hall from each other, or diagonal, so the hall stays walkable)
+    [[6, 12], [7, 12], [14, 12], [19, 12], [26, 12], [27, 12], [34, 12], [11, 13], [21, 13], [24, 13], [32, 13]].forEach(([x, z]) => prop(x, z, 'locker'));
+    prop(2, 20, 'locker'); prop(37, 20, 'locker'); prop(37, 4, 'locker');
+    prop(24, 2, 'vending'); prop(12, 3, 'bench'); prop(36, 8, 'plant');
+    // Computer Lab A: rows of PCs with an aisle down the middle
+    [7, 8, 9, 11, 12, 13, 14].forEach(x => { prop(x, 7, 'pc'); prop(x, 9, 'pc'); });
+    prop(16, 5, 'desk'); prop(5, 10, 'locker'); prop(16, 10, 'locker'); prop(13, 5, 'shelf');
+    // Computer Lab B
+    [19, 20, 21, 23, 24, 25].forEach(x => { prop(x, 6, 'pc'); prop(x, 8, 'pc'); });
+    prop(26, 5, 'shelf'); prop(18, 10, 'locker'); prop(26, 10, 'locker');
+    // IT office (the exit code is on the admin console)
+    prop(29, 5, 'desk'); prop(30, 5, 'monitor'); prop(31, 5, 'desk'); prop(34, 6, 'server'); prop(34, 8, 'server'); prop(28, 10, 'locker'); prop(34, 10, 'shelf');
+    // Library
+    [[7, 17], [8, 17], [11, 17], [12, 17]].forEach(([x, z]) => prop(x, z, 'stack'));
+    [6, 8, 10, 12].forEach(x => prop(x, 20, 'shelf')); prop(14, 16, 'shelf'); prop(14, 18, 'shelf');
+    prop(11, 15, 'table'); prop(5, 15, 'locker'); prop(14, 20, 'locker');
+    // Room 104 (you start here)
+    [20, 22, 24].forEach(x => prop(x, 19, 'sdesk')); prop(25, 15, 'desk'); prop(19, 15, 'locker'); prop(19, 20, 'locker'); prop(25, 20, 'shelf');
+    // Robotics lab: workbenches and the empty charging dock
+    [29, 30, 31].forEach(x => prop(x, 18, 'counter')); prop(33, 15, 'dock'); prop(34, 15, 'locker'); prop(27, 20, 'shelf'); prop(33, 20, 'crate'); prop(28, 15, 'pc'); prop(34, 20, 'locker');
+    // Front office
+    prop(41, 8, 'counter'); prop(42, 8, 'counter'); prop(41, 16, 'bench'); prop(42, 16, 'bench');
+    [[39, 6], [45, 6], [39, 18], [45, 18]].forEach(([x, z]) => prop(x, z, 'plant')); prop(45, 9, 'locker'); prop(39, 9, 'vending');
+    // basement
+    prop(10, 27, 'valve'); prop(15, 28, 'tank'); prop(10, 25, 'locker'); prop(17, 30, 'locker'); prop(16, 25, 'crate');
+    prop(25, 26, 'breaker'); prop(25, 28, 'panel'); prop(19, 26, 'panel'); prop(19, 29, 'locker');
+    prop(27, 25, 'shelf'); prop(32, 25, 'shelf'); prop(27, 29, 'shelf'); prop(30, 27, 'crate'); prop(29, 28, 'crate'); prop(31, 29, 'locker');
+    [[36, 27], [37, 27], [39, 27], [36, 29], [37, 29], [39, 29]].forEach(([x, z]) => prop(x, z, 'server'));
+    prop(41, 26, 'server'); prop(41, 28, 'server'); prop(34, 30, 'locker'); prop(41, 30, 'locker');
+    prop(9, 22, 'locker'); prop(40, 22, 'locker');
+
+    const A = [labA, labB, lib, cls, robo], B = [bo, st, srv];
+    return {
+      A, B, extra: [], keyZ: [...A, st, srv], cutZ: [bo, st, srv],
+      all: [labA, labB, lib, cls, robo, hN, hW, hE, hM, bh, bo, el, st, srv, tn],
+      spawns: [[21, 16], [23, 16], [21, 17], [23, 17]], yaw: 0, mZones: [srv, bo, tn],
+      secrets: [[17, 7], [26, 17], [6, 4], [18, 27], [33, 27]],
+      signs: [{ x: 18 * C - 0.012, y: 2.55, z: 14.5 * C, ry: -Math.PI / 2, text: 'B  ↓  BASEMENT' }],
+      water: { x0: 31, z0: 32, x1: 49, z1: 35 },
+      writings: ['SHUT IT DOWN', 'IT FOLLOWS THE NOISE', 'R-7 IS AWAKE', "DON'T RUN", 'CTRL ALT DELETE', 'IT HEARS YOU', 'KEEP QUIET'],
+    };
+  },
 };
 
 // ------------------------------------------------------------------ build
@@ -330,7 +409,7 @@ export function buildMap(seed, key = 'hospital', diffKey = 'normal') {
     zone[I(x, z)] = zz; secrets.push({ id: secrets.length, x, z, zone: zz });
   });
 
-  const map = { key, theme: key, diff: D.key, W, H, C, g, zone, zones, doors, props, secrets, ramps, doorIdx, propIdx, secIdx, rampIdx, seed, signs: cfg.signs || [], water: cfg.water || null };
+  const map = { key, theme: key, diff: D.key, easy: !!mapInfo(key).easy, monster: mapInfo(key).monster || 'creature', keyLabel: mapInfo(key).L.keyLabel, W, H, C, g, zone, zones, doors, props, secrets, ramps, doorIdx, propIdx, secIdx, rampIdx, seed, signs: cfg.signs || [], water: cfg.water || null };
   map.doorOpen = new Uint8Array(doors.length);
   map.secretOpen = new Uint8Array(secrets.length);
   Object.assign(map, api);
@@ -553,5 +632,5 @@ const api = {
   inExit(wx, wz) { const zz = this.zoneAt(wx, wz); return zz && zz.kind === 'exit' ? zz.exit : null; },
 };
 // wall-mounted props: collision depth from the wall
-const WALL_PROPS = { locker: 0.75, valve: 0.6, breaker: 0.75, panel: 0.75, vending: 0.9, washer: 0.8 };
-const PROP_MARGIN = { tank: 0.1, bench: 0.6, plant: 0.68, pillar: 0.62, tube: 0.32, table: 0.42 };
+const WALL_PROPS = { locker: 0.75, valve: 0.6, breaker: 0.75, panel: 0.75, vending: 0.9, washer: 0.8, dock: 0.8 };
+const PROP_MARGIN = { tank: 0.1, bench: 0.6, plant: 0.68, pillar: 0.62, tube: 0.32, table: 0.42, pc: 0.3, sdesk: 0.45, server: 0.5, stack: 0.3 };
