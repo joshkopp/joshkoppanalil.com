@@ -135,6 +135,32 @@ function buildThemeTextures() {
     stains(x, 16);
   });
   TEX.mallCeil = tileCeil('#bdb6a5', '#5a554a', 4);
+  TEX.airportWall = canvasTex(512, 512, x => {
+    const sky = x.createLinearGradient(0, 0, 0, 300); sky.addColorStop(0, '#05070d'); sky.addColorStop(0.75, '#0d1626'); sky.addColorStop(1, '#1b2436');
+    x.fillStyle = sky; x.fillRect(0, 0, 512, 300);
+    // runway and taxiway lights on the horizon
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 40; i++) { const yy = 230 + r * 18 + Math.random() * 3; x.fillStyle = ['#ffcf6a', '#6aa8ff', '#ff5a4a', '#e8f0ff'][(r + (i % 4 === 0 ? 1 : 0)) % 4]; x.globalAlpha = 0.5 + Math.random() * 0.5; x.fillRect(i * 13 + Math.random() * 4, yy, 3, 2); }
+    x.globalAlpha = 1; x.fillStyle = 'rgba(255,255,255,.05)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(180, 0); x.lineTo(40, 300); x.lineTo(0, 300); x.fill(); // glass sheen
+    x.fillStyle = '#8f969c'; for (let k = 0; k <= 512; k += 128) x.fillRect(k - 5, 0, 10, 300); x.fillRect(0, 140, 512, 6); // mullions
+    x.fillStyle = '#c9cdd0'; x.fillRect(0, 300, 512, 212); x.fillStyle = '#1f5f8a'; x.fillRect(0, 300, 512, 14); x.fillStyle = '#9aa1a6'; x.fillRect(0, 314, 512, 4);
+    x.strokeStyle = 'rgba(60,64,70,.35)'; x.lineWidth = 2; for (let k = 0; k <= 512; k += 128) { x.beginPath(); x.moveTo(k, 318); x.lineTo(k, 512); x.stroke(); }
+    photo(x, TEX.wall_diff.image, 0.18); grime(x, 512, 512, 10);
+  });
+  TEX.airportFloor = canvasTex(512, 512, x => {
+    x.fillStyle = '#c8c4ba'; x.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 14000; i++) { x.fillStyle = ['#9a968c', '#e2ded4', '#7c7a74', '#b4ab9a', '#5f6a74'][i % 5]; x.globalAlpha = 0.45; x.fillRect(Math.random() * 512, Math.random() * 512, 1.5 + Math.random() * 2, 1.5 + Math.random() * 2); }
+    x.globalAlpha = 1; photo(x, TEX.floor_diff.image, 0.22);
+    x.strokeStyle = 'rgba(40,44,48,.55)'; x.lineWidth = 2; for (let k = 0; k <= 512; k += 256) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k, 512); x.stroke(); x.beginPath(); x.moveTo(0, k); x.lineTo(512, k); x.stroke(); }
+    stains(x, 8);
+  });
+  TEX.airportCeil = tileCeil('#d6d6d2', '#7e7f7c', 4);
+  TEX.fids = canvasTex(512, 288, x => {
+    x.fillStyle = '#05080c'; x.fillRect(0, 0, 512, 288);
+    x.fillStyle = '#123a6a'; x.fillRect(0, 0, 512, 40); x.fillStyle = '#e8f0ff'; x.font = '700 26px Arial'; x.fillText('DEPARTURES', 14, 29); x.fillText('03:13', 430, 29);
+    const rows = [['BW 113', 'LONDON', 'CANCELLED'], ['BW 207', 'TOKYO', 'CANCELLED'], ['BW 013', 'NOWHERE', 'BOARDING'], ['BW 441', 'CHICAGO', 'CANCELLED'], ['BW 090', 'OSLO', 'CANCELLED'], ['BW 666', 'HOME', 'GATE CLOSED']];
+    x.font = '22px "Share Tech Mono", monospace';
+    rows.forEach((r, i) => { const y = 72 + i * 36; x.fillStyle = '#ffc94a'; x.fillText(r[0], 14, y); x.fillText(r[1], 140, y); x.fillStyle = r[2] === 'CANCELLED' ? '#ff5a5a' : '#7dff9c'; x.fillText(r[2], 330, y); });
+  });
   // The Computer Lab: painted cinderblock with a school stripe, speckled VCT tile, drop ceiling
   TEX.schoolWall = canvasTex(512, 512, x => {
     x.fillStyle = '#d9d2bf'; x.fillRect(0, 0, 512, 512);
@@ -169,6 +195,7 @@ export const THEMES = {
   hotel: { wall: 'hotelWall', floor: 'hotelFloor', ceil: 'hotelCeil', floorRough: 0.95, door: ['crate_diff', 0x7a4a2c], locker: 0x8a5c38, lockerBody: 0x4a2e1c, wood: true, sign: { bg: '#2a120c', fg: '#e8cf96' }, tube: [1, 0.8, 0.52], bulb0: [1, 0.66, 0.36], fog: 0x040202, hemi: 0x6a5040, secret: 0xe6e0dc },
   lab: { wall: 'labWall', floor: 'labFloor', ceil: 'labCeil', floorRough: 0.3, door: ['door_diff', 0xd4dadc], locker: 0xc4ccd0, lockerBody: 0x8a949a, sign: { bg: '#0d2533', fg: '#a9e8ff' }, tube: [0.78, 0.92, 1.0], fog: 0x010304, hemi: 0x4a6a80, secret: 0xe0e4e4 },
   complab: { wall: 'schoolWall', floor: 'schoolFloor', ceil: 'schoolCeil', floorRough: 0.3, door: ['door_diff', 0x6f8fbf], locker: 0x3567b0, lockerBody: 0x24497f, sign: { bg: '#10264a', fg: '#ffd24a' }, tube: [0.9, 0.95, 1.0], fog: 0x020304, hemi: 0x56657a, secret: 0xe4dece },
+  airport: { wall: 'airportWall', floor: 'airportFloor', ceil: 'airportCeil', floorRough: 0.22, door: ['door_diff', 0xa9b2ba], locker: 0x6f7c88, lockerBody: 0x46525e, sign: { bg: '#0e2a4a', fg: '#ffd24a' }, tube: [0.95, 0.97, 1.0], fog: 0x05070b, hemi: 0x8a96a8, secret: 0xd8dcdf },
   mall: { wall: 'mallWall', floor: 'mallFloor', ceil: 'mallCeil', floorRough: 0.28, door: ['door_diff', 0xc8b896], locker: 0x8fa3b8, lockerBody: 0x56687a, sign: { bg: '#1c1c1c', fg: '#ffd25a' }, tube: [0.96, 0.95, 0.86], fog: 0x030302, hemi: 0x6a6658, secret: 0xe2dcd2 },
 };
 function canvasTex(w, h, draw, srgb = true) {
@@ -449,7 +476,8 @@ export class World {
       } else if (p.type === 'bench') {
         const g = new THREE.Group(); g.position.set((p.x + 0.5) * C, this.y0(p), (p.z + 0.5) * C); g.rotation.y = (R() - 0.5) * 0.3; this.root.add(g);
         this.box(1.9, 0.06, 0.45, M.wood, 0, 0.46, 0, g); for (const sx of [-0.85, 0.85]) this.box(0.05, 0.45, 0.4, M.dark, sx, 0.22, 0, g);
-        for (let k = 0; k < 3; k++) { const ch = this.box(0.45, 0.04, 0.42, M.red, -0.6 + k * 0.6, 0.5, 0, g); this.box(0.45, 0.42, 0.04, M.red, -0.6 + k * 0.6, 0.72, -0.2, g); }
+        const seat = this.m.theme === 'airport' ? M.blue : M.red;
+        for (let k = 0; k < 3; k++) { this.box(0.45, 0.04, 0.42, seat, -0.6 + k * 0.6, 0.5, 0, g); this.box(0.45, 0.42, 0.04, seat, -0.6 + k * 0.6, 0.72, -0.2, g); }
       } else if (p.type === 'tank') {
         const g = new THREE.Group(); g.position.set((p.x + 0.5) * C, this.y0(p), (p.z + 0.5) * C); this.root.add(g);
         const cyl = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 2.3, 24), M.rust); cyl.position.y = 1.15; g.add(cyl);
@@ -539,6 +567,13 @@ export class World {
         const hl = new THREE.MeshStandardMaterial({ color: 0xd8d4c0, roughness: 0.2, emissive: 0x000000 });
         for (const hx of [-0.6, 0.6]) { this.box(0.3, 0.12, 0.04, hl, hx, 0.72, 2.11, g); this.box(0.3, 0.1, 0.04, M.red, hx, 0.74, -2.11, g); }
         if (R() < 0.35) { const sheet = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.9, 4.3), new THREE.MeshStandardMaterial({ color: 0x5a5a50, roughness: 1 })); sheet.position.y = 0.95; sheet.scale.set(1, 1, 1); g.add(sheet); cab.visible = false; }
+      } else if (p.type === 'pillar' && this.m.theme === 'airport') {
+        const g = new THREE.Group(); g.position.set((p.x + 0.5) * C, this.y0(p), (p.z + 0.5) * C); this.root.add(g);
+        const h = this.m.ceilH(p.x, p.z) - this.y0(p);
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, h, 20), M.plastic); col.position.y = h / 2; col.castShadow = true; g.add(col);
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.12, 20), M.steel); ring.position.y = 0.06; g.add(ring);
+        const lbl = new THREE.MeshStandardMaterial({ map: textTex('GATES A1–A3', { bg: '#0e2a4a', fg: '#ffd24a', size: 40, w: 256, h: 64 }), roughness: 0.7 });
+        for (const a of [0, Math.PI]) { const sg = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.16), lbl); sg.position.set(Math.sin(a) * 0.43, 2.0, Math.cos(a) * 0.43); sg.rotation.y = a; g.add(sg); }
       } else if (p.type === 'pillar') {
         const g = new THREE.Group(); g.position.set((p.x + 0.5) * C, this.y0(p), (p.z + 0.5) * C); this.root.add(g);
         const h = this.m.ceilH(p.x, p.z) - this.y0(p);
@@ -551,6 +586,22 @@ export class World {
         const ring = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.035, 8, 20), M.steel); ring.position.set(0, 0.52, 0.36); g.add(ring);
         const glass = new THREE.Mesh(new THREE.CircleGeometry(0.2, 18), M.carGlass); glass.position.set(0, 0.52, 0.355); g.add(glass);
         if (R() < 0.4) { const lid = this.box(0.6, 0.02, 0.5, M.white, 0, 0.99, 0.15, g); lid.rotation.x = -0.2; }
+      } else if (p.type === 'fids') { // flight information board on the wall
+        const { g } = this.placeOnWall(p, 0.35);
+        this.box(1.9, 1.12, 0.1, M.dark, 0, 2.05, -0.1, g);
+        const fm = new THREE.MeshBasicMaterial({ map: this.T.fids, color: new THREE.Color(0.08, 0.1, 0.12) });
+        const f = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.01), fm); f.position.set(0, 2.05, -0.045); g.add(f); this.vends.push(fm);
+        for (const sx of [-0.6, 0.6]) this.box(0.04, 0.6, 0.04, M.steel, sx, 2.9, -0.1, g);
+      } else if (p.type === 'belt') { // baggage conveyor / carousel section, cells join into a long belt
+        const g = new THREE.Group(); g.position.set((p.x + 0.5) * C, this.y0(p), (p.z + 0.5) * C); this.root.add(g);
+        this.box(C, 0.42, C * 0.86, M.steel, 0, 0.21, 0, g);
+        this.box(C, 0.06, C * 0.7, M.dark, 0, 0.45, 0, g);
+        for (let k = 0; k < 4; k++) this.box(0.03, 0.065, C * 0.68, M.lockerBody, -C / 2 + 0.3 + k * 0.6, 0.455, 0, g);
+        const bags = Math.floor(R() * 3);
+        for (let k = 0; k < bags; k++) {
+          const w = 0.5 + R() * 0.3, b = this.box(w, 0.25 + R() * 0.2, 0.35 + R() * 0.15, [M.red, M.blue, M.dark, M.lockerBody, M.wood][Math.floor(R() * 5)], (R() - 0.5) * 1.4, 0.6, (R() - 0.5) * 0.9, g);
+          b.rotation.y = R() * 6.28; b.position.y = 0.48 + b.geometry.parameters.height / 2;
+        }
       } else if (p.type === 'pc') { // computer desk: monitor, keyboard, tower, chair
         const g = new THREE.Group(); g.position.set((p.x + 0.5) * C, this.y0(p), (p.z + 0.5) * C); this.root.add(g);
         const [fx, fz] = this.m.facing(p.x, p.z); g.rotation.y = this.m.t(p.x - fx, p.z - fz) === WALL ? Math.atan2(fx, fz) : 0;
@@ -761,20 +812,25 @@ export class World {
   update(s) {
     const L = this.m.lamps, dt = s.dt;
     // lamps
-    const md = s.mpos;
+    const mps = Array.isArray(s.mpos) ? s.mpos : s.mpos ? [s.mpos] : [];
+    const night = this.m.lit && !s.power && !s.blackout; // the airport: terminal night lighting before the power is fixed
     for (const l of L) {
       let k = 0;
-      const lit = s.power && !s.blackout;
+      const lit = (s.power || this.m.lit) && !s.blackout;
       if (l.emergency) k = lit ? 0.0 : 0.55 + 0.35 * Math.sin(s.t * 2.2 + l.ph);
       else if (l.broken) k = lit && Math.sin(s.t * 13 + l.ph * 7) > 0.995 && Math.random() < 0.6 ? 1.2 : 0;
-      else if (lit) {
+      else if (night) {
+        k = 0.62;
+        if (l.flicky && Math.sin(s.t * 0.7 + l.ph) > 0.6) k = Math.random() < 0.82 ? 0.62 : 0.06;
+        for (const md of mps) { const d = Math.hypot(md.x - l.x, md.z - l.z); if (d < 10 && Math.random() < (10 - d) / 10 * 0.55) k = 0.02; }
+      } else if (lit) {
         const since = s.powerT - l.delay;
-        if (since < 0) k = 0;
+        if (since < 0) k = this.m.lit ? 0.62 : 0;
         else if (since < 0.9) k = Math.random() < 0.5 ? 1 : 0.05;
         else {
           k = 1;
           if (l.flicky && Math.sin(s.t * 0.7 + l.ph) > 0.6) k = Math.random() < 0.82 ? 1 : 0.1;
-          if (md) { const d = Math.hypot(md.x - l.x, md.z - l.z); if (d < 10) { const p = (10 - d) / 10; if (Math.random() < p * 0.55) k = 0.02; } }
+          for (const md of mps) { const d = Math.hypot(md.x - l.x, md.z - l.z); if (d < 10) { const p = (10 - d) / 10; if (Math.random() < p * 0.55) k = 0.02; } }
         }
       }
       l.k = (l.k || 0) + (k - (l.k || 0)) * Math.min(1, dt * 40);

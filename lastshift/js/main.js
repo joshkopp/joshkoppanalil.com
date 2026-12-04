@@ -81,7 +81,7 @@ const G = {
   noLock: TOUCH || !('requestPointerLock' in HTMLElement.prototype),
   phase: 'boot', map: null, world: null, scene: null, W: null, Wm: null, host: false, ai: null, roster: [], names: {}, colors: {}, seed: 0,
   me: { x: 0, y: 0, z: 0, fy: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, crouch: false, ck: 0, flash: true, bat: 100, sta: 100, staT: 0, exh: false, hidden: -1, noise: 0, bob: 0, stepAcc: 0, speed: 0, sprint: false, flick: 0 },
-  mon: { model: null, buf: [], x: 0, z: 0, y: -99, yaw: 0, st: 'roam', sp: 0, stepAcc: 0, seen: false },
+  mon: { model: null, buf: [], x: 0, z: 0, y: -99, yaw: 0, st: 'roam', sp: 0, stepAcc: 0, seen: false }, mons: [], ais: [],
   remotes: new Map(), keys: {}, t: 0, dirty: false, lastW: 0, lastSend: 0, powerT: 0, blackoutUntil: 0, shake: 0, glitch: 0, scareT: 160, apparT: 60,
   appar: null, interact: null, holdT: 0, spect: 0, ready: false, spots: [], dir: { doorT: 70, boT: 200 }, endShown: false, startAt: 0,
   mapKey: 'hospital', diff: DIFFS.normal, info: MAPS[0], danger: { v: 0, raw: 0, hunt: false },
@@ -292,18 +292,24 @@ async function beginRound(m) {
   const th = THEMES[G.mapKey] || THEMES.hospital;
   const scene = G.scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(th.fog, 0.062); scene.background = new THREE.Color(0x000000);
-  scene.add(new THREE.HemisphereLight(th.hemi, 0x0c0606, 0.075));
+  // lit maps (the airport): the terminal lights are on, so the dark is thinner and the fog lighter
+  if (map.lit) scene.fog.density = 0.03;
+  scene.add(new THREE.HemisphereLight(th.hemi, 0x0c0606, map.lit ? 0.42 : 0.075));
   G.world = new World(scene, map, S.gfx);
   scene.add(flash, flashTgt, beam);
   G.spots = []; for (let i = 0; i < 3; i++) { const s = new THREE.SpotLight(0xfff1dc, 0, 26, 0.44, 0.55, 1.65); const tg = new THREE.Object3D(); s.target = tg; scene.add(s, tg); G.spots.push(s); }
   sfx.robot = map.monster === 'robot';
-  G.mon.model = makeMonster(map.monster); scene.add(G.mon.model.group);
-  G.mon.x = map.monsterSpawn.x; G.mon.z = map.monsterSpawn.z; G.mon.y = map.floorH(G.mon.x, G.mon.z); G.mon.buf = []; G.mon.st = 'roam'; G.mon.sp = 0;
+  // one monster on most maps, two at the airport
+  G.mons = map.monsterSpawns.map((sp, i) => {
+    const M = { model: makeMonster(map.monster, i), buf: [], x: sp.x, z: sp.z, y: map.floorH(sp.x, sp.z), yaw: 0, st: 'roam', sp: 0, stepAcc: 0, tg: '' };
+    scene.add(M.model.group); return M;
+  });
+  G.mon = G.mons[0];
   const ap = makeMonster(map.monster); ap.group.visible = false; scene.add(ap.group); G.appar = { model: ap, on: false };
   for (const id of m.roster) if (id !== myId) addRemote(id);
   const idx = Math.max(0, m.roster.indexOf(myId)), sp = map.spawns[idx % map.spawns.length];
   Object.assign(G.me, { x: sp.x, z: sp.z, fy: 0, y: EYE, yaw: sp.yaw, pitch: 0, vx: 0, vz: 0, crouch: false, ck: 0, flash: true, bat: 100, sta: 100, exh: false, hidden: -1, noise: 0, stepAcc: 0, speed: 0 });
-  G.W = initWorld(map, m.roster); G.Wm = null; G.host = false; G.ai = null;
+  G.W = initWorld(map, m.roster); G.Wm = null; G.host = false; G.ai = null; G.ais = [];
   applyWorld(G.W, true);
   if (isHost()) becomeHost(true);
   G.t = 0; G.powerT = 0; G.blackoutUntil = 0; G.scareT = (150 + Math.random() * 120) / G.diff.scare; G.apparT = (50 + Math.random() * 60) / G.diff.scare; G.dir = { doorT: 60 + Math.random() * 40, boT: 220 + Math.random() * 100 };
@@ -329,7 +335,7 @@ function endRound() {
   if (G.world) { G.world.dispose(); G.world = null; }
   if (G.scene) { G.scene.remove(flash, flashTgt, beam); G.spots.forEach(s => G.scene.remove(s, s.target)); G.scene = null; }
   for (const id of [...G.remotes.keys()]) removeRemote(id);
-  G.ai = null; G.host = false; G.map = null; G.appar = null;
+  G.ai = null; G.ais = []; G.host = false; G.map = null; G.appar = null;
 }
 function backToLobby() {
   endRound();
@@ -353,9 +359,12 @@ function initWorld(map, roster) {
 function becomeHost(initial) {
   G.host = true;
   G.Wm = JSON.parse(JSON.stringify(G.W));
-  const from = initial ? null : { x: G.mon.x, z: G.mon.z, yaw: G.mon.yaw };
-  G.ai = new MonsterAI(G.map, rng(G.seed ^ 0x77 ^ (initial ? 0 : Date.now())), from, G.diff);
-  if (!initial) { for (const id of Object.keys(G.Wm.pl)) G.ai.ignore[id] = G.Wm.t + 6; feed('You are now the host', 'sys'); const ids = new Set(net.players().map(p => p.id)); for (const id of Object.keys(G.Wm.pl)) if (!ids.has(id)) delete G.Wm.pl[id]; commit(); }
+  G.ais = G.mons.map((M, i) => new MonsterAI(G.map, rng(G.seed ^ (0x77 + i * 131) ^ (initial ? 0 : Date.now())), initial ? G.map.monsterSpawns[i] : { x: M.x, z: M.z, yaw: M.yaw }, G.diff));
+  G.ais.forEach(a => { a.others = G.ais.filter(o => o !== a); });
+  G.ai = G.ais[0];
+  // the second one stays still for a few seconds at the start so nobody is caught instantly
+  if (initial) for (const a of G.ais.slice(1)) { a.wait = 7; for (const id of Object.keys(G.Wm.pl)) a.ignore[id] = 7; }
+  if (!initial) { for (const a of G.ais) for (const id of Object.keys(G.Wm.pl)) a.ignore[id] = G.Wm.t + 6; feed('You are now the host', 'sys'); const ids = new Set(net.players().map(p => p.id)); for (const id of Object.keys(G.Wm.pl)) if (!ids.has(id)) delete G.Wm.pl[id]; commit(); }
 }
 function commit() { if (!G.host) return; G.Wm.v++; G.dirty = true; applyWorld(JSON.parse(JSON.stringify(G.Wm))); }
 function fx(m) { if (!G.host) return; m.t = 'fx'; m.from = myId; net.send(m); onFx(m); }
@@ -403,7 +412,7 @@ function hostReq(r, from) {
     case 'valve': if (!W.power) deny(TX().valveDead); else if (!W.valve) { W.valve = 1; fx({ k: 'valve' }); commit(); } break;
     case 'monitor': if (W.power && !W.code) { W.code = 1; fx({ k: 'code', by: from }); commit(); } break;
     case 'secret': if (!W.sec[r.s]) { W.sec[r.s] = 1; fx({ k: 'secret', s: r.s, by: from }); commit(); } break;
-    case 'revive': { const T = W.pl[r.id]; if (T && T.dn && !T.tk) { T.dn = 0; if (G.ai) G.ai.ignore[r.id] = W.t + 8; fx({ k: 'revive', by: from, id: r.id }); commit(); } break; }
+    case 'revive': { const T = W.pl[r.id]; if (T && T.dn && !T.tk) { T.dn = 0; for (const a of G.ais) a.ignore[r.id] = W.t + 8; fx({ k: 'revive', by: from, id: r.id }); commit(); } break; }
   }
 }
 function playerList() {
@@ -426,13 +435,15 @@ function hostUpdate(dt) {
   const stage = Math.min(3, Math.floor(W.t / 170));
   if (stage > W.stage) { W.stage = stage; fx({ k: 'stage', n: stage }); }
   const players = playerList();
-  const ev = G.ai.update(dt, players, { aggr: W.aggr, time: W.t });
-  for (const e of ev) {
-    if (e.k === 'catch') { const P = W.pl[e.id]; if (P && !P.dn) { P.dn = 1; P.da = W.t; fx({ k: 'down', id: e.id, locker: !!e.locker }); commit(); } }
-    else if (e.k === 'door') { if (!W.doors[e.id][0]) { W.doors[e.id][0] = 1; fx({ k: 'door', d: e.id, slam: 1 }); commit(); } }
-    else if (e.k === 'screech' || e.k === 'growl') fx({ k: 'roar', r: e.k });
-    else if (e.k === 'leave') fx({ k: 'leave' });
-  }
+  G.ais.forEach((ai, mi) => {
+    const ev = ai.update(dt, players, { aggr: W.aggr, time: W.t });
+    for (const e of ev) {
+      if (e.k === 'catch') { const P = W.pl[e.id]; if (P && !P.dn) { P.dn = 1; P.da = W.t; fx({ k: 'down', id: e.id, locker: !!e.locker, mi }); commit(); } }
+      else if (e.k === 'door') { if (!W.doors[e.id][0]) { W.doors[e.id][0] = 1; fx({ k: 'door', d: e.id, slam: 1 }); commit(); } }
+      else if (e.k === 'screech' || e.k === 'growl') fx({ k: 'roar', r: e.k, mi });
+      else if (e.k === 'leave') fx({ k: 'leave' });
+    }
+  });
   // bleeding out
   for (const [id, P] of Object.entries(W.pl)) if (P.dn && !P.tk && W.t - P.da > G.diff.bleed) { P.tk = 1; fx({ k: 'taken', id }); commit(); }
   // escape state
@@ -449,7 +460,7 @@ function hostUpdate(dt) {
     const al = players.filter(p => p.alive && !p.escaped);
     if (al.length) {
       const p = al[Math.floor(Math.random() * al.length)];
-      const cands = G.map.doors.filter(d => d.type === 'D').filter(d => { const x = (d.x + 0.5) * C, z = (d.z + 0.5) * C, dd = Math.hypot(x - p.x, z - p.z); return dd > 5 && dd < 16 && Math.hypot(x - G.ai.x, z - G.ai.z) > 8; });
+      const cands = G.map.doors.filter(d => d.type === 'D').filter(d => { const x = (d.x + 0.5) * C, z = (d.z + 0.5) * C, dd = Math.hypot(x - p.x, z - p.z); return dd > 5 && dd < 16 && G.ais.every(a => Math.hypot(x - a.x, z - a.z) > 8); });
       if (cands.length) { const d = cands[Math.floor(Math.random() * cands.length)]; W.doors[d.id][0] = W.doors[d.id][0] ? 0 : 1; fx({ k: 'door', d: d.id, slam: Math.random() < 0.6 ? 1 : 0 }); commit(); }
     }
   }
@@ -497,7 +508,7 @@ function onFx(m) {
     case 'deny': if (m.to === myId) { sfx.beep(false); toast(m.msg); } break;
     case 'badcode': if (m.to === myId) { sfx.beep(false); const d = $('kpDisp'); d.textContent = 'DENIED'; d.classList.add('bad'); setTimeout(() => { d.classList.remove('bad'); kpCode = ''; d.textContent = ''; }, 900); } break;
     case 'fuse': sfx.metal(G.world.breaker, 0.5); feed(`Fuses installed (${m.n}/3)`, 'sys'); break;
-    case 'power': sfx.powerOn(); callout('POWER RESTORED', TX().power, 4000); setTimeout(() => sfx.growl({ x: G.mon.x, y: G.mon.y + 2, z: G.mon.z }, 1.2, 2.2), 1800); break;
+    case 'power': sfx.powerOn(); callout('POWER RESTORED', TX().power, 4000); G.mons.forEach((M, i) => setTimeout(() => sfx.growl({ x: M.x, y: M.y + 2, z: M.z }, 1.2, 2.2), 1800 + i * 1100)); break;
     case 'valve': sfx.metal(G.world.valve, 0.7); sfx.thud(G.world.valve, 0.8); feed('The tunnels are draining…', 'sys'); break;
     case 'code': feed(`${who(m.by)} found the exit code: ${map.code}`, 'sys'); break;
     case 'gate': sfx.beep(true); sfx.metal(doorPos(map.doors.findIndex(d => d.type === 'G')), 1); callout('THE GATE IS OPEN', 'GET EVERYONE TO THE ' + TX().gate.toUpperCase(), 4500); break;
@@ -508,10 +519,10 @@ function onFx(m) {
       break;
     case 'revive': feed(`${who(m.by)} revived ${m.id === myId ? 'you' : nameOf(m.id)}`, 'sys'); break;
     case 'taken': feed(`${m.id === myId ? 'You were' : nameOf(m.id) + ' was'} taken.`, 'sys'); break;
-    case 'roar': { const p = { x: G.mon.x, y: G.mon.y + 2.1, z: G.mon.z }; if (m.r === 'screech') sfx.screech(p, 1.1); else sfx.growl(p, 1); break; }
+    case 'roar': { const M = G.mons[m.mi || 0] || G.mon, p = { x: M.x, y: M.y + 2.1, z: M.z }; if (m.r === 'screech') sfx.screech(p, 1.1); else sfx.growl(p, 1); break; }
     case 'blackout': G.blackoutUntil = now() + m.dur * 1000; sfx.thud(null, 0.8); sfx.setHum(0); setTimeout(() => { if (G.W && G.W.power) sfx.setHum(0.05); }, m.dur * 1000); break;
-    case 'leave': if (G.me.hidden >= 0) toast("It's moving away… wait a moment, then go", 3500); break;
-    case 'stage': callout('', ['', 'IT IS GETTING RESTLESS', 'IT KNOWS YOU ARE HERE', 'IT IS HUNTING NOW'][m.n] || '', 3500); break;
+    case 'leave': if (G.me.hidden >= 0) toast(G.mons.length > 1 ? 'One of them is moving away… watch for the other one' : "It's moving away… wait a moment, then go", 3500); break;
+    case 'stage': callout('', (G.mons.length > 1 ? ['', 'THEY ARE GETTING RESTLESS', 'THEY KNOW YOU ARE HERE', 'THEY ARE HUNTING NOW'] : ['', 'IT IS GETTING RESTLESS', 'IT KNOWS YOU ARE HERE', 'IT IS HUNTING NOW'])[m.n] || '', 3500); break;
   }
 }
 
@@ -529,7 +540,7 @@ function onPlayerState(m) {
   const r = G.remotes.get(m.id); r.last = m; r.lastRecv = now();
   r.buf.push({ t: now(), x: m.x, y: m.y, z: m.z, yw: m.yw, pt: m.pt }); if (r.buf.length > 12) r.buf.shift();
   r.f = m.f; r.c = m.c; r.h = m.h; r.n = m.n;
-  if (m.m && m.id === net.hostId() && !G.host) { G.mon.buf.push({ t: now(), ...m.m }); if (G.mon.buf.length > 12) G.mon.buf.shift(); G.mon.st = m.m.st; G.mon.tg = m.m.tg; }
+  if (m.ms && m.id === net.hostId() && !G.host) m.ms.forEach((s, i) => { const M = G.mons[i]; if (!M) return; M.buf.push({ t: now(), ...s }); if (M.buf.length > 12) M.buf.shift(); M.st = s.st; M.tg = s.tg; });
 }
 function interp(buf, delay) {
   const t = now() - delay; if (!buf.length) return null;
@@ -631,7 +642,7 @@ function updateMe(dt) {
 function spectate(dt) {
   const al = [...G.remotes.values()].filter(r => { const P = G.W.pl[r.id]; return P && !P.tk && r.av.group.visible; });
   $('specSub').textContent = al.length ? 'SPECTATING ' + nameOf(al[G.spect % al.length].id).toUpperCase() + (TOUCH ? ' · TAP TO SWITCH' : G.noLock ? ' · E TO SWITCH' : ' · CLICK TO SWITCH') : 'NO ONE LEFT TO WATCH';
-  if (!al.length) { camera.position.set(G.mon.x, G.mon.y + 3.5, G.mon.z + 3); camera.lookAt(G.mon.x, G.mon.y + 1.5, G.mon.z); return; }
+  if (!al.length) { const M = G.mons[G.spect % G.mons.length]; camera.position.set(M.x, M.y + 3.5, M.z + 3); camera.lookAt(M.x, M.y + 1.5, M.z); return; }
   const r = al[G.spect % al.length];
   const P = G.W.pl[r.id];
   const bx = r.x + Math.sin(r.yaw) * 1.6, bz = r.z + Math.cos(r.yaw) * 1.6;
@@ -740,10 +751,10 @@ function onDowned() {
   const me = G.me;
   if (me.hidden >= 0) { me.hidden = -1; $('lockerOv').classList.add('hidden'); const lk = Object.values(G.world.lockers).find(l => Math.hypot(l.ex - me.x, l.ez - me.z) < 3); if (lk) { me.x = lk.ex; me.z = lk.ez; } }
   // the scare: snap to face it
-  const dx = G.mon.x - me.x, dz = G.mon.z - me.z; me.yaw = Math.atan2(-dx, -dz); me.pitch = 0.25;
+  const M = nearestMon(), dx = M.x - me.x, dz = M.z - me.z; me.yaw = Math.atan2(-dx, -dz); me.pitch = 0.25;
   sfx.stinger(1.1); G.glitch = 1.4; G.shake = 1.6; redFlash(0.9);
-  if (G.mon.model) G.mon.model.setEyes(14);
-  setTimeout(() => G.mon.model && G.mon.model.setEyes(5), 800);
+  if (M.model) M.model.setEyes(14);
+  setTimeout(() => M.model && M.model.setEyes(5), 800);
   $('downOv').classList.remove('hidden');
 }
 function onRevived() { $('downOv').classList.add('hidden'); toast('You were revived. Get up and move.'); G.me.sta = 60; }
@@ -848,10 +859,16 @@ addEventListener('keyup', e => { G.keys[e.code] = false; if (e.code === 'KeyV' &
 addEventListener('blur', () => { G.keys = {}; });
 
 // ======================================================================== horror director (local, per player)
+// the monster closest to me (one on another floor counts as much further away)
+function nearestMon(x = G.me.x, z = G.me.z, y = G.me.fy) {
+  let best = G.mons[0], bd = 1e9;
+  for (const M of G.mons) { const d = Math.hypot(M.x - x, M.z - z) + (Math.abs(M.y - y) > 2.2 ? 40 : 0); if (d < bd) { bd = d; best = M; } }
+  return best;
+}
 function director(dt, fl) {
-  const me = G.me, map = G.map, P = G.W.pl[myId] || {};
-  const md = Math.hypot(G.mon.x - me.x, G.mon.z - me.z), sameLv = Math.abs(G.mon.y - me.fy) < 2.2;
-  const chasing = G.mon.st === 'chase' || G.mon.st === 'grab';
+  const me = G.me, map = G.map, P = G.W.pl[myId] || {}, N = nearestMon();
+  const md = Math.hypot(N.x - me.x, N.z - me.z), sameLv = Math.abs(N.y - me.fy) < 2.2;
+  const chasing = N.st === 'chase' || N.st === 'grab';
   // glitch + heartbeat
   let g = 0.02;
   if (sameLv && md < 14) g = Math.max(g, (chasing ? 0.5 : 0.18) * (1 - md / 14));
@@ -901,8 +918,12 @@ function director(dt, fl) {
 
 // ======================================================================== monster visuals (all clients)
 function updateMonster(dt) {
-  const M = G.mon;
-  if (G.host && G.ai) { M.x = G.ai.x; M.z = G.ai.z; M.yaw = G.ai.yaw; M.st = G.ai.st; M.sp = G.ai.spd; M.tg = G.ai.snapshot().tg; }
+  G.mons.forEach((M, i) => updateOneMonster(dt, M, G.host ? G.ais[i] : null));
+  const N = nearestMon();
+  sfx.monster({ x: N.x, y: N.y + 2.1, z: N.z }, N.st === 'chase');
+}
+function updateOneMonster(dt, M, ai) {
+  if (ai) { M.x = ai.x; M.z = ai.z; M.yaw = ai.yaw; M.st = ai.st; M.sp = ai.spd; M.tg = ai.snapshot().tg; }
   else { const s = interp(M.buf, 170); if (s) { M.x = s.x; M.z = s.z; M.yaw = s.yw; M.sp = s.sp; } }
   M.y = G.map.floorH(M.x, M.z);
   const mdl = M.model; mdl.group.position.set(M.x, M.y, M.z); mdl.group.rotation.y = M.yaw;
@@ -914,7 +935,6 @@ function updateMonster(dt) {
     sfx.thud(p, M.st === 'chase' ? 1.15 : 0.75);
     const d = Math.hypot(M.x - G.me.x, M.z - G.me.z); if (d < 9 && Math.abs(M.y - G.me.fy) < 2.2) G.shake = Math.max(G.shake, (1 - d / 9) * 0.6);
   }
-  sfx.monster({ x: M.x, y: M.y + 2.1, z: M.z }, M.st === 'chase');
 }
 
 // ======================================================================== HUD
@@ -976,25 +996,30 @@ function updateDanger(dt) {
   dangerT -= dt;
   if (dangerT <= 0) {
     dangerT = 0.25;
-    const me = G.me, map = G.map, M = G.mon;
-    const [mx, mz] = map.cell(M.x, M.z), [px, pz] = map.cell(me.x, me.z);
-    const straight = Math.hypot(M.x - me.x, M.z - me.z);
-    let dist = straight;
-    const p = map.path(mx, mz, px, pz, 4000);
-    if (p) dist = Math.max(straight, p.length > 1 ? map.lastPathCost * C : straight); else dist = straight * 1.6 + 8;
-    let v = Math.min(1, Math.max(0, 1 - (dist - 3) / 34));
-    const hunting = M.st === 'chase' || M.st === 'grab';
-    const onMe = hunting && M.tg === myId;
-    if (onMe) v = Math.max(v, 0.82); else if (hunting) v = Math.min(1, v + 0.08);
-    if (M.st === 'leave') v *= 0.8;
-    G.danger.raw = v; G.danger.hunt = onMe;
+    // with two monsters the bar shows whichever one is the bigger threat
+    const me = G.me, map = G.map, [px, pz] = map.cell(me.x, me.z);
+    let best = 0, anyOnMe = false;
+    for (const M of G.mons) {
+      const [mx, mz] = map.cell(M.x, M.z);
+      const straight = Math.hypot(M.x - me.x, M.z - me.z);
+      let dist = straight;
+      const p = map.path(mx, mz, px, pz, 4000);
+      if (p) dist = Math.max(straight, p.length > 1 ? map.lastPathCost * C : straight); else dist = straight * 1.6 + 8;
+      let v = Math.min(1, Math.max(0, 1 - (dist - 3) / 34));
+      const hunting = M.st === 'chase' || M.st === 'grab';
+      const onMe = hunting && M.tg === myId;
+      if (onMe) v = Math.max(v, 0.82); else if (hunting) v = Math.min(1, v + 0.08);
+      if (M.st === 'leave') v *= 0.8;
+      best = Math.max(best, v); anyOnMe = anyOnMe || onMe;
+    }
+    G.danger.raw = best; G.danger.hunt = anyOnMe;
   }
   const D = G.danger; D.v += (D.raw - D.v) * Math.min(1, dt * 4);
   const v = D.v, hue = Math.round(120 - v * 120);
   $('dangerF').style.width = (4 + v * 96).toFixed(1) + '%';
   $('dangerF').style.background = `hsl(${hue},85%,${48 + v * 6}%)`;
   const hidden = G.me.hidden >= 0;
-  $('dangerT').textContent = D.hunt ? 'IT SEES YOU' : v > 0.88 ? 'RIGHT ON YOU' : hidden && v > 0.45 ? 'STAY STILL' : v > 0.7 ? 'VERY CLOSE' : v > 0.45 ? 'CLOSE' : v > 0.2 ? 'NEARBY' : 'CALM';
+  $('dangerT').textContent = D.hunt ? (G.mons.length > 1 ? 'ONE SEES YOU' : 'IT SEES YOU') : v > 0.88 ? 'RIGHT ON YOU' : hidden && v > 0.45 ? 'STAY STILL' : v > 0.7 ? 'VERY CLOSE' : v > 0.45 ? 'CLOSE' : v > 0.2 ? 'NEARBY' : 'CALM';
   el.classList.toggle('hunt', D.hunt || v > 0.88);
   $('dangerVig').style.opacity = Math.max(0, v - 0.45) * 1.6;
 }
@@ -1095,7 +1120,7 @@ function step(render) {
   updateMonster(dt);
   if (G.phase === 'play') { director(dt, fl); updatePrompt(dt); updateHUD(dt); updateDanger(dt); updateHint(dt); }
   G.powerT += dt;
-  G.world.update({ t: G.t, dt, cam: camera.position, power: !!G.W.power, powerT: G.powerT, blackout: now() < G.blackoutUntil, mpos: { x: G.mon.x, z: G.mon.z }, flash: fl });
+  G.world.update({ t: G.t, dt, cam: camera.position, power: !!G.W.power, powerT: G.powerT, blackout: now() < G.blackoutUntil, mpos: G.mons.map(M => ({ x: M.x, z: M.z })), flash: fl });
   // audio listener + voice
   const f = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation);
   sfx.listener(camera.position, f);
@@ -1110,7 +1135,7 @@ function step(render) {
   if (sendAcc > (G.host ? 0.12 : moving ? 0.14 : 0.45)) {
     sendAcc = 0; const me = G.me;
     const m = { t: 'p', id: myId, x: +me.x.toFixed(2), y: +me.fy.toFixed(2), z: +me.z.toFixed(2), yw: +me.yaw.toFixed(2), pt: +me.pitch.toFixed(2), c: me.crouch ? 1 : 0, f: fl.on ? 1 : 0, h: me.hidden, n: Math.round(me.noise * 100) };
-    if (G.host && G.ai) m.m = G.ai.snapshot();
+    if (G.host && G.ais.length) m.ms = G.ais.map(a => a.snapshot());
     net.send(m);
   }
   vhs.uniforms.time.value = G.t; vhs.uniforms.glitch.value = Math.min(1, G.glitch);

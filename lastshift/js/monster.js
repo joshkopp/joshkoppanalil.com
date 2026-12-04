@@ -162,7 +162,99 @@ export function makeRobotModel() {
   const setEyes = v => { eyeBase = v; mEye.emissiveIntensity = v; };
   return { group: root, update, setEyes, head };
 }
-export function makeMonster(kind) { return kind === 'robot' ? makeRobotModel() : makeMonsterModel(); }
+// ------------------------------------------------------------------ The Passenger: the airport's two stalkers
+// Very tall and pale, a face that splits open down the middle. Walks hunched; drops to all fours to chase.
+export function makeStalkerModel(variant = 0) {
+  const tex = skin();
+  const mSkin = new THREE.MeshStandardMaterial({ color: variant ? 0x9d9484 : 0xbab1a0, roughness: 0.78, map: tex });
+  const mCoat = new THREE.MeshStandardMaterial({ color: variant ? 0x1b2333 : 0x14161c, roughness: 0.92, side: THREE.DoubleSide });
+  const mDark = new THREE.MeshStandardMaterial({ color: 0x0a0404, roughness: 0.45 });
+  const mGum = new THREE.MeshStandardMaterial({ color: 0x4a0d0d, roughness: 0.35 });
+  const mEye = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xc8ecff, emissiveIntensity: 5 });
+  const mTooth = new THREE.MeshStandardMaterial({ color: 0xe0d8c0, roughness: 0.3 });
+  const limb = (r0, r1, l, m = mSkin) => { const g = new THREE.CylinderGeometry(r0, r1, l, 8); g.translate(0, -l / 2, 0); const me = new THREE.Mesh(g, m); me.castShadow = true; return me; };
+  const ball = (r, m, p, sx = 1, sy = 1, sz = 1) => { const b = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 9), m); b.scale.set(sx, sy, sz); b.castShadow = true; p.add(b); return b; };
+  const sc = variant ? 0.94 : 1;
+  const root = new THREE.Group(); root.scale.setScalar(sc);
+  const hips = new THREE.Group(); hips.position.y = 1.32; root.add(hips);
+  ball(0.15, mSkin, hips, 1.2, 0.7, 0.8);
+  const spine = new THREE.Group(); hips.add(spine);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.62, 4, 10), mSkin); torso.position.y = 0.42; torso.scale.set(1, 1, 0.62); torso.castShadow = true; spine.add(torso);
+  for (let i = 0; i < 5; i++) { const rib = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.012, 4, 12, Math.PI), mSkin); rib.rotation.set(0, Math.PI / 2, Math.PI / 2); rib.position.set(0, 0.36 + i * 0.07, 0.035); rib.scale.set(1, 0.62, 1); spine.add(rib); }
+  // tattered long coat (an old uniform), ragged hem
+  const cg = new THREE.CylinderGeometry(0.19, 0.3, 1.05, 12, 4, true); const pa = cg.attributes.position;
+  for (let i = 0; i < pa.count; i++) { if (pa.getY(i) < -0.4) pa.setY(i, pa.getY(i) - Math.random() * 0.25); pa.setX(i, pa.getX(i) * (0.95 + Math.random() * 0.12)); }
+  cg.computeVertexNormals(); cg.rotateY(Math.PI / 2);
+  const coat = new THREE.Mesh(cg, mCoat); coat.position.y = 0.32; coat.scale.z = 0.75; coat.castShadow = true; spine.add(coat);
+  const chest = new THREE.Group(); chest.position.y = 0.8; spine.add(chest);
+  const neck = new THREE.Group(); neck.position.y = 0.06; chest.add(neck);
+  const nm = limb(0.035, 0.05, 0.36); nm.rotation.x = Math.PI; nm.position.y = 0; neck.add(nm);
+  const head = new THREE.Group(); head.position.y = 0.42; neck.add(head);
+  ball(0.12, mSkin, head, 0.82, 1.55, 0.95).position.y = 0.06; // long skull
+  const maw = ball(0.08, mGum, head, 0.6, 1.6, 0.5); maw.position.set(0, -0.02, 0.06);
+  // the face splits down the middle and opens like a door
+  const halves = [];
+  for (const sd of [-1, 1]) {
+    const h = new THREE.Group(); h.position.set(sd * 0.012, 0, 0.1); head.add(h);
+    const f = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 10, sd < 0 ? Math.PI : 0, Math.PI, 0.2, 2.6), mSkin); f.scale.set(0.75, 1.45, 0.45); f.position.set(0, 0.0, -0.02); f.castShadow = true; h.add(f);
+    for (let k = 0; k < 7; k++) { const t = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.045, 4), mTooth); t.rotation.z = sd * -Math.PI / 2; t.position.set(-sd * 0.004, -0.11 + k * 0.032, 0.03); h.add(t); }
+    halves.push(h);
+  }
+  const eyeM = [];
+  for (const [ex, ey] of [[-0.05, 0.13], [0.045, 0.15], [-0.03, 0.18], [0.06, 0.1], [0.0, 0.205]]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), mEye); e.position.set(ex, ey, 0.105); head.add(e); eyeM.push(e); }
+  const arm = sd => {
+    const sh = new THREE.Group(); sh.position.set(sd * 0.22, 0.02, 0); chest.add(sh); ball(0.05, mSkin, sh);
+    sh.add(limb(0.04, 0.032, 0.66));
+    const el = new THREE.Group(); el.position.y = -0.66; sh.add(el); ball(0.034, mSkin, el);
+    el.add(limb(0.032, 0.024, 0.64));
+    const hand = new THREE.Group(); hand.position.y = -0.64; el.add(hand); ball(0.035, mSkin, hand, 1, 1.2, 0.6);
+    const fingers = [];
+    for (let k = 0; k < 4; k++) { const fg = new THREE.Group(); fg.position.set((k - 1.5) * 0.018, -0.03, 0.01); hand.add(fg); fg.add(limb(0.008, 0.004, 0.24, mSkin)); fingers.push(fg); }
+    return [sh, el, hand, fingers];
+  };
+  const leg = sd => {
+    const hp = new THREE.Group(); hp.position.set(sd * 0.1, -0.04, 0); hips.add(hp);
+    hp.add(limb(0.055, 0.04, 0.68));
+    const kn = new THREE.Group(); kn.position.y = -0.68; hp.add(kn); ball(0.042, mSkin, kn);
+    kn.add(limb(0.04, 0.028, 0.62));
+    const an = new THREE.Group(); an.position.y = -0.62; kn.add(an); ball(0.04, mSkin, an, 0.8, 0.6, 2.2).position.z = 0.06;
+    return [hp, kn, an];
+  };
+  const armL = arm(-1), armR = arm(1), legL = leg(-1), legR = leg(1);
+  root.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+
+  let ph = Math.random() * 6, crawl = 0, open = 0, tilt = 0, tiltT = 0, tiltTo = 0;
+  const L = (a, b, k) => a + (b - a) * k;
+  const update = (dt, speed, mode, t) => {
+    const run = mode === 'chase' || mode === 'grab' ? 1 : 0;
+    crawl += (run - crawl) * Math.min(1, dt * 3.5);
+    ph += dt * (1.0 + speed * (1.05 + crawl * 0.6));
+    const k = Math.min(1, speed / 1.4), s1 = Math.sin(ph), s2 = Math.sin(ph + Math.PI);
+    hips.position.y = L(1.32 - Math.abs(s1) * 0.04 * k, 0.86 + Math.abs(s1) * 0.06 * k, crawl);
+    hips.rotation.z = s1 * 0.05 * k * (1 - crawl);
+    spine.rotation.x = L(0.32 + Math.sin(t * 0.9) * 0.03, 1.32, crawl);
+    neck.rotation.x = L(0.45, -1.1, crawl);
+    // walking: long slow strides · crawling: legs folded under, galloping
+    legL[0].rotation.x = L(s1 * 0.5 * k, -0.55 + s1 * 0.6 * k, crawl); legR[0].rotation.x = L(s2 * 0.5 * k, -0.55 + s2 * 0.6 * k, crawl);
+    legL[1].rotation.x = L(Math.max(0, -Math.sin(ph - 0.6)) * 0.9 * k + 0.05, 1.5 + Math.max(0, -s1) * 0.4, crawl);
+    legR[1].rotation.x = L(Math.max(0, Math.sin(ph - 0.6)) * 0.9 * k + 0.05, 1.5 + Math.max(0, -s2) * 0.4, crawl);
+    armL[0].rotation.x = L(-0.32 + s2 * 0.25 * k, -1.62 + s1 * 0.55 * k, crawl); armR[0].rotation.x = L(-0.32 + s1 * 0.25 * k, -1.62 + s2 * 0.55 * k, crawl);
+    armL[0].rotation.z = L(-0.1, -0.25, crawl); armR[0].rotation.z = L(0.1, 0.25, crawl);
+    armL[1].rotation.x = L(-0.15, -0.35 + Math.max(0, s2) * 0.4, crawl); armR[1].rotation.x = L(-0.15, -0.35 + Math.max(0, s1) * 0.4, crawl);
+    for (const a of [armL, armR]) a[3].forEach((f, i) => { f.rotation.x = 0.35 + Math.sin(t * 3 + i) * 0.08 + crawl * 0.4; });
+    // the face: shut while it wanders, twitching open now and then; wide open when it runs at you
+    const want = run ? 0.85 + Math.sin(t * 14) * 0.12 : Math.sin(t * 0.6 + 1.3) > 0.93 ? 0.35 : 0;
+    open += (want - open) * Math.min(1, dt * (run ? 10 : 4));
+    halves[0].rotation.y = -open * 0.9; halves[1].rotation.y = open * 0.9;
+    // sudden sideways head tilts
+    tiltT -= dt; if (tiltT <= 0) { tiltT = run ? 0.3 + Math.random() * 0.4 : 0.8 + Math.random() * 2.5; tiltTo = Math.random() < 0.5 ? 0 : (Math.random() - 0.5) * (run ? 0.4 : 1.3); }
+    tilt += (tiltTo - tilt) * Math.min(1, dt * 18);
+    head.rotation.set(L(-0.15, -0.25, crawl), Math.sin(t * 0.7) * 0.2 * (1 - crawl), tilt);
+  };
+  const setEyes = v => { mEye.emissiveIntensity = v; };
+  return { group: root, update, setEyes, head };
+}
+export function makeMonster(kind, i = 0) { return kind === 'robot' ? makeRobotModel() : kind === 'stalker' ? makeStalkerModel(i % 2) : makeMonsterModel(); }
 
 // ------------------------------------------------------------------ AI (runs only on the host)
 // States: roam · investigate (heard something) · chase · search (lost you) · grab (saw you hide)
@@ -176,6 +268,7 @@ export class MonsterAI {
     this.spd = 0; this.target = null; this.last = null; this.wait = 1.5; this.lostT = 0; this.stateT = 0;
     this.farT = 0; this.percT = 0; this.seenAt = {}; this.noiseLvl = 0; this.ignore = {};
     this.hid = {}; this.campT = 0; this.avoid = null; this.avoidUntil = 0; this.grab = null;
+    this.others = []; this.hiders = []; // the other monster(s) on this map · who's hiding right now
   }
   get y() { return this.m.floorH(this.x, this.z); }
   snapshot() {
@@ -190,14 +283,24 @@ export class MonsterAI {
   goWorld(wx, wz) { const [cx, cz] = this.m.cell(wx, wz); return this.goCell(cx, cz); }
   setState(st) { if (this.st !== st) { this.st = st; this.stateT = 0; } }
   avoided(c, t) {
-    if (!c || !this.avoid || t > this.avoidUntil) return false;
+    if (!c) return false;
     const x = (c[0] + 0.5) * C, z = (c[1] + 0.5) * C;
+    // never wander back to a spot someone is hiding in (unless it saw them get in: that's the grab)
+    if (this.hiders.some(p => Math.hypot(x - p.hideX, z - p.hideZ) < 12)) return true;
+    if (!this.avoid || t > this.avoidUntil) return false;
     return this.avoid.some(a => Math.hypot(x - a.x, z - a.z) < 13);
+  }
+  // two monsters spread out instead of hunting as a pack
+  crowded(c) {
+    if (!c || !this.others.length) return false;
+    const x = (c[0] + 0.5) * C, z = (c[1] + 0.5) * C;
+    return this.others.some(o => Math.hypot(x - o.x, z - o.z) < 16);
   }
   // it has been sniffing around a hiding spot for too long: give up and walk far away
   leave(hiders, ctx, ev) {
     this.campT = 0;
-    this.avoid = hiders.map(p => ({ x: p.hideX, z: p.hideZ })); this.avoidUntil = ctx.time + 22 + this.D.patience;
+    this.avoid = hiders.map(p => ({ x: p.hideX, z: p.hideZ })); this.avoidUntil = ctx.time + 30 + this.D.patience;
+    for (const o of this.others) { o.avoid = this.avoid.slice(); o.avoidUntil = this.avoidUntil; } // and its partner stays away too
     let dest = null;
     for (let i = 0; i < 80 && !dest; i++) { const c = this.m.randomNavCell(this.R); if (c && hiders.every(p => Math.hypot((c[0] + 0.5) * C - p.hideX, (c[1] + 0.5) * C - p.hideZ) > 24)) dest = c; }
     if (!dest) dest = this.m.randomNavCell(this.R);
@@ -221,6 +324,7 @@ export class MonsterAI {
       else if (!p.hidden && h.on) { h.on = false; h.off = ctx.time; }
     }
     const hiders = alive.filter(p => p.hidden && p.hideX != null);
+    this.hiders = hiders;
 
     // ---------------- perception ----------------
     if (this.percT <= 0) {
@@ -271,8 +375,9 @@ export class MonsterAI {
 
     // ---------------- no camping outside hiding spots ----------------
     if (hiders.length && this.st !== 'chase' && this.st !== 'grab' && this.st !== 'feed' && this.st !== 'leave') {
-      const near = hiders.some(p => Math.hypot(p.hideX - this.x, p.hideZ - this.z) < 11 && Math.abs(p.y - my) < 2.2);
-      this.campT = near ? this.campT + dt : Math.max(0, this.campT - dt * 0.5);
+      const near = hiders.some(p => Math.hypot(p.hideX - this.x, p.hideZ - this.z) < 13 && Math.abs(p.y - my) < 2.2);
+      // standing still near a hiding spot is camping: that runs the clock out twice as fast
+      this.campT = near ? this.campT + dt * (this.spd < 0.4 ? 2 : 1) : Math.max(0, this.campT - dt * 0.5);
       if (this.campT > D.patience) this.leave(hiders, ctx, ev);
     } else if (!hiders.length) this.campT = Math.max(0, this.campT - dt);
 
@@ -302,7 +407,7 @@ export class MonsterAI {
       }
       case 'feed': { speed = 0; this.wait -= dt; if (this.wait <= 0) { this.setState('roam'); this.path = null; this.wait = 0.5; } break; }
       case 'leave': {
-        speed = (2.6 + 0.3 * (aggr - 1)) * D.spd;
+        speed = (3.2 + 0.3 * (aggr - 1)) * D.spd; // walks off briskly so it doesn't feel like it's lingering
         if (!this.path || this.pi >= this.path.length || this.stateT > 18) { this.setState('roam'); this.path = null; this.wait = 1 + this.R() * 2; }
         break;
       }
@@ -318,6 +423,8 @@ export class MonsterAI {
           if (c) this.goCell(c[0], c[1]);
         }
         if (this.stateT > 9) { this.setState('roam'); this.path = null; }
+        // lost someone right where they hid: a short look around, then it walks off for real
+        else if (this.stateT > 3 && this.last && hiders.some(p => Math.hypot(p.hideX - this.last.x, p.hideZ - this.last.z) < 9)) this.leave(hiders, ctx, ev);
         break;
       }
       default: { // roam
@@ -332,7 +439,7 @@ export class MonsterAI {
             for (let i = 0; i < 8; i++) {
               const anchor = pool.length && this.R() < 0.55 + 0.15 * aggr ? pool[Math.floor(this.R() * pool.length)] : null;
               c = anchor ? m.randomNavCell(this.R, anchor, 6, 22) : m.randomNavCell(this.R);
-              if (!this.avoided(c, ctx.time)) break;
+              if (!this.avoided(c, ctx.time) && (i > 5 || !this.crowded(c))) break;
             }
             if (c) this.goCell(c[0], c[1]);
           }
@@ -350,7 +457,7 @@ export class MonsterAI {
         const c = m.randomNavCell(this.R, a, 16, 28); if (!c) continue;
         const wx = (c[0] + 0.5) * C, wz = (c[1] + 0.5) * C;
         if (alive.some(p => m.los(p.x, p.z, wx, wz) || Math.hypot(p.x - wx, p.z - wz) < 14)) continue;
-        if (this.avoided(c, ctx.time)) continue;
+        if (this.avoided(c, ctx.time) || this.crowded(c)) continue;
         this.x = wx; this.z = wz; this.path = null; this.farT = 0; ev.push({ k: 'relocate' }); break;
       }
     }

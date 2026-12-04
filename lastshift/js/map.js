@@ -15,13 +15,13 @@ export function rng(seed) {
 // grab: how quickly after seeing you hide it can still drag you out · grace: seconds you're
 // invisible after leaving a hiding spot · scare: how often the director scares you
 export const DIFFS = {
-  easy: { key: 'easy', name: 'Easy', spd: 0.84, cap: 4.6, sense: 0.75, hear: 0.75, aggr: -0.2, bleed: 90, drain: 0.7, batteries: 10, revive: 2, patience: 4, grab: 0.7, grace: 4, scare: 0.75,
+  easy: { key: 'easy', name: 'Easy', spd: 0.84, cap: 4.6, sense: 0.75, hear: 0.75, aggr: -0.2, bleed: 90, drain: 0.7, batteries: 10, revive: 2, patience: 3, grab: 0.7, grace: 4, scare: 0.75,
     desc: 'Slower creature, worse senses, 90s to bleed out, plenty of batteries.' },
-  normal: { key: 'normal', name: 'Normal', spd: 1, cap: 5.15, sense: 1, hear: 1, aggr: 0, bleed: 60, drain: 1, batteries: 7, revive: 3, patience: 7, grab: 1.4, grace: 3, scare: 1,
+  normal: { key: 'normal', name: 'Normal', spd: 1, cap: 5.15, sense: 1, hear: 1, aggr: 0, bleed: 60, drain: 1, batteries: 7, revive: 3, patience: 4.5, grab: 1.4, grace: 3, scare: 1,
     desc: 'The way it was meant to be played.' },
-  hard: { key: 'hard', name: 'Hard', spd: 1.1, cap: 5.35, sense: 1.15, hear: 1.2, aggr: 0.25, bleed: 45, drain: 1.3, batteries: 5, revive: 3.5, patience: 10, grab: 1.9, grace: 2.2, scare: 1.25,
+  hard: { key: 'hard', name: 'Hard', spd: 1.1, cap: 5.35, sense: 1.15, hear: 1.2, aggr: 0.25, bleed: 45, drain: 1.3, batteries: 5, revive: 3.5, patience: 6, grab: 1.9, grace: 2.2, scare: 1.25,
     desc: 'Faster, sharper ears, 45s to bleed out, fewer batteries.' },
-  nightmare: { key: 'nightmare', name: 'Nightmare', spd: 1.2, cap: 5.7, sense: 1.3, hear: 1.4, aggr: 0.5, bleed: 30, drain: 1.6, batteries: 3, revive: 4, patience: 13, grab: 2.4, grace: 1.6, scare: 1.5,
+  nightmare: { key: 'nightmare', name: 'Nightmare', spd: 1.2, cap: 5.7, sense: 1.3, hear: 1.4, aggr: 0.5, bleed: 30, drain: 1.6, batteries: 3, revive: 4, patience: 8, grab: 2.4, grace: 1.6, scare: 1.5,
     desc: 'It can outrun you. 30s to bleed out. Barely any light.' },
 };
 export const DIFF_KEYS = Object.keys(DIFFS);
@@ -50,6 +50,12 @@ export const MAPS = [
     L: { loading: 'BOOTING UP', intro: 'SCHOOL IS CLOSED', breaker: 'Electrical', breakerLv: 'basement', sec: 'IT office', valve: 'Boiler', gate: 'Bus loop', sewer: 'Storm drain', hide: 'locker', key: 'IT keycard', keyShort: 'keycard', keyLabel: 'IT',
       monTitle: 'WESTBROOK HIGH IT · ADMIN CONSOLE', monLines: 'UNIT R-7 [ROBOTICS]: STATUS UNKNOWN<br>R-7 LAST PING: SERVER ROOM<br>&gt; FRONT DOOR LOCKDOWN OVERRIDE',
       win: "SCHOOL'S OUT. YOU MADE IT.", lose: 'R-7 HAS NEW STUDENTS.', power: 'THE COMPUTERS BOOT UP · SO DOES IT', flooded: 'The storm drain is flooded. Open the boiler valve first.', valveDead: "The valve pump is dead. Get the power on first." } },
+  // lit: the terminal lights are on from the start (you can see everything, and so can they) · monsters: two of them
+  { key: 'airport', name: 'Blackwood International', place: 'Airport', time: '3:13 AM', threat: 3, monster: 'stalker', monsters: 2, lit: true,
+    blurb: 'A night terminal with the lights still on. Huge open concourse, nowhere dark to hide. You can see everything. So can the two of them.',
+    L: { loading: 'NOW BOARDING', intro: 'ALL FLIGHTS CANCELLED', breaker: 'Electrical', breakerLv: 'basement', sec: 'Security office', valve: 'Drain pump', gate: 'Taxi rank', sewer: 'Runway drain', hide: 'luggage locker', key: 'security badge', keyShort: 'badge', keyLabel: 'TSA',
+      monTitle: 'BLACKWOOD INTL · SECURITY CCTV', monLines: 'CAM 13: TWO (2) UNIDENTIFIED<br>GATES A1–A3: MOVEMENT<br>&gt; TERMINAL LOCKDOWN OVERRIDE',
+      win: 'YOU MADE YOUR FLIGHT.', lose: 'NOW BOARDING: YOU.', power: 'THE BOARDS FLICKER ON · THEY BOTH HEARD', flooded: 'The runway drain is flooded. Open the drain pump valve first.', valveDead: 'The drain pump has no power.' } },
 ];
 export const MAP_KEYS = MAPS.map(m => m.key);
 export const mapInfo = key => MAPS.find(m => m.key === key) || MAPS[0];
@@ -388,6 +394,81 @@ const LAYOUTS = {
       writings: ['SHUT IT DOWN', 'IT FOLLOWS THE NOISE', 'R-7 IS AWAKE', "DON'T RUN", 'CTRL ALT DELETE', 'IT HEARS YOU', 'KEEP QUIET'],
     };
   },
+
+  // ---------------------------------------------------------------- Blackwood International (airport)
+  // One huge open, lit concourse: gates and shops open straight onto it, so sightlines are long both ways.
+  airport(b) {
+    const { Z, carve, door, prop } = b;
+    const hC = Z('Concourse', 0, 'hall'); carve(2, 10, 41, 15, hC);
+    const g1 = Z('Gate A1', 0, 'gate'); carve(2, 3, 9, 9, g1);
+    const g2 = Z('Gate A2', 0, 'gate'); carve(11, 3, 18, 9, g2);
+    const g3 = Z('Gate A3', 0, 'gate'); carve(20, 3, 27, 9, g3);
+    const sec = Z('Security Office', 0, 'security'); carve(29, 3, 35, 8, sec); door(32, 9, 'R', sec, 'SECURITY');
+    const duty = Z('Duty Free', 0, 'shop'); carve(37, 3, 41, 9, duty);
+    const food = Z('Food Court', 0, 'food'); carve(2, 16, 12, 21, food);
+    const rest = Z('Restrooms', 0, 'restroom'); carve(14, 17, 18, 21, rest); door(16, 16, 'D', rest, 'RESTROOMS');
+    const sw = Z('Stairs', 0, 'stairs'); b.ramp(20, 16, 21, 22, sw, 'z', 1);
+    const lng = Z('Lounge', 0, 'lounge'); carve(23, 17, 30, 21, lng); door(26, 16, 'D', lng, 'LOUNGE');
+    const bc = Z('Baggage Claim', 0, 'claim'); carve(32, 16, 41, 21, bc);
+    const lob = Z('Check-In', 0, 'lobby'); carve(43, 5, 46, 20, lob); door(42, 12, 'P', lob, 'EXIT'); door(42, 13, 'P', lob);
+    door(47, 12, 'G', lob, 'EXIT', { keypad: true }); door(47, 13, 'G', lob);
+    const xg = Z('Taxi Rank', 0, 'exit', { exit: 'gate' }); carve(48, 9, 48, 16, xg);
+
+    const bh = Z('Service Tunnel', -1, 'bhall'); carve(6, 23, 44, 24, bh);
+    const bag = Z('Baggage Handling', -1, 'storage'); carve(8, 26, 19, 31, bag); door(12, 25, 'D', bag, 'BAGGAGE'); door(17, 25, 'D', bag); door(14, 32, 'D', bag);
+    const el = Z('Electrical', -1, 'electrical'); carve(21, 26, 26, 31, el); door(23, 25, 'D', el, 'ELECTRICAL'); door(23, 32, 'D', el);
+    const fu = Z('Drain Pumps', -1, 'boiler'); carve(28, 26, 34, 31, fu); door(31, 25, 'D', fu, 'PUMPS');
+    const cg = Z('Cargo Hold', -1, 'cold'); carve(36, 26, 43, 31, cg); door(39, 25, 'D', cg, 'CARGO'); door(40, 32, 'D', cg);
+    const tn = Z('Drainage', -1, 'tunnel'); carve(6, 25, 6, 33, tn); carve(6, 33, 44, 33, tn);
+    door(45, 33, 'C', tn, 'DRAIN');
+    const xs = Z('Runway Drain', -1, 'exit', { exit: 'sewer' }); carve(46, 32, 48, 34, xs);
+
+    // gates: rows of seats, a flight board, luggage lockers
+    for (const [x0, fx] of [[3, 5], [12, 14], [22, 24]]) {
+      [0, 1, 3, 4].forEach(d => { prop(x0 + d, 5, 'bench'); prop(x0 + d, 7, 'bench'); });
+      prop(fx, 3, 'fids');
+    }
+    prop(2, 3, 'plant'); prop(9, 3, 'locker'); prop(2, 9, 'locker'); prop(18, 3, 'locker'); prop(11, 9, 'locker'); prop(27, 3, 'locker'); prop(27, 9, 'locker');
+    // security office (the exit code is on the CCTV desk)
+    prop(30, 3, 'desk'); prop(31, 3, 'monitor'); prop(33, 3, 'desk'); prop(29, 8, 'locker'); prop(35, 8, 'locker'); prop(35, 4, 'shelf');
+    // duty free
+    prop(37, 4, 'shelf'); prop(37, 6, 'shelf'); prop(41, 4, 'shelf'); prop(41, 6, 'shelf'); prop(39, 5, 'counter'); prop(39, 6, 'counter'); prop(41, 8, 'locker');
+    // concourse: pillars and seat islands, not much else
+    [9, 18, 27, 36].forEach(x => prop(x, 12, 'pillar'));
+    [[4, 13], [5, 13], [12, 13], [13, 13], [22, 13], [23, 13], [31, 13], [32, 13]].forEach(([x, z]) => prop(x, z, 'bench'));
+    prop(24, 11, 'counter'); prop(25, 11, 'counter'); prop(2, 10, 'plant'); prop(2, 15, 'plant'); prop(41, 10, 'plant'); prop(41, 15, 'plant');
+    // food court
+    [[4, 18], [7, 18], [4, 20], [7, 20], [10, 20]].forEach(([x, z]) => prop(x, z, 'table'));
+    prop(9, 21, 'counter'); prop(10, 21, 'counter'); prop(11, 21, 'counter'); prop(2, 19, 'vending'); prop(12, 16, 'locker'); prop(2, 21, 'locker');
+    // restrooms: the stalls are lockers you can hide in
+    [15, 16, 17, 18].forEach(x => prop(x, 21, 'locker')); prop(18, 18, 'locker');
+    // lounge
+    prop(25, 19, 'table'); prop(28, 19, 'table'); prop(23, 17, 'plant'); prop(30, 17, 'plant'); prop(24, 21, 'bench'); prop(27, 21, 'bench'); prop(30, 21, 'shelf'); prop(23, 21, 'locker');
+    // baggage claim: two carousels side by side
+    for (let x = 34; x <= 39; x++) { prop(x, 18, 'belt'); prop(x, 19, 'belt'); }
+    prop(32, 21, 'locker'); prop(41, 21, 'locker');
+    // check-in
+    prop(44, 7, 'counter'); prop(45, 7, 'counter'); prop(44, 17, 'counter'); prop(45, 17, 'counter'); prop(44, 10, 'bench'); prop(44, 15, 'bench');
+    [[43, 5], [46, 5], [43, 20], [46, 20]].forEach(([x, z]) => prop(x, z, 'plant')); prop(46, 9, 'locker'); prop(46, 16, 'locker');
+    // basement
+    prop(10, 23, 'locker'); prop(30, 23, 'locker'); prop(43, 23, 'locker');
+    for (let x = 9; x <= 16; x++) prop(x, 28, 'belt'); for (let x = 10; x <= 13; x++) prop(x, 30, 'belt');
+    prop(18, 27, 'crate'); prop(8, 31, 'locker'); prop(19, 31, 'locker'); prop(8, 26, 'locker');
+    prop(26, 27, 'breaker'); prop(26, 29, 'panel'); prop(21, 27, 'panel'); prop(21, 31, 'locker'); prop(26, 31, 'locker');
+    prop(28, 28, 'valve'); prop(31, 28, 'tank'); prop(32, 30, 'tank'); prop(34, 31, 'locker'); prop(28, 31, 'locker'); prop(34, 26, 'crate');
+    [[38, 28], [39, 28], [41, 28], [42, 29], [38, 30]].forEach(([x, z]) => prop(x, z, 'crate')); prop(43, 26, 'shelf'); prop(36, 26, 'shelf'); prop(43, 31, 'locker'); prop(36, 31, 'locker');
+
+    const A = [g1, g2, g3, duty, food, lng, bc, rest], B = [bag, fu, cg];
+    return {
+      A, B, extra: [hC], keyZ: [...A, ...B], cutZ: [bag, fu, cg],
+      all: [g1, g2, g3, duty, food, lng, bc, rest, hC, bh, bag, el, fu, cg, tn],
+      spawns: [[3, 4], [4, 4], [3, 6], [4, 6]], yaw: Math.PI, mZones: [bag, fu, cg], mZones2: [bc, lng],
+      secrets: [[10, 6], [19, 5], [13, 19], [20, 28], [35, 28]],
+      signs: [{ x: 22 * C - 0.012, y: 2.55, z: 16.5 * C, ry: -Math.PI / 2, text: 'B  ↓  BAGGAGE' }],
+      water: { x0: 30, z0: 32, x1: 49, z1: 35 }, lit: true,
+      writings: ['ALL FLIGHTS CANCELLED', 'THERE ARE TWO', 'THEY SEE YOU', "DON'T RUN", 'NO WAY HOME', 'LIGHTS DONT HELP', 'KEEP QUIET'],
+    };
+  },
 };
 
 // ------------------------------------------------------------------ build
@@ -409,7 +490,7 @@ export function buildMap(seed, key = 'hospital', diffKey = 'normal') {
     zone[I(x, z)] = zz; secrets.push({ id: secrets.length, x, z, zone: zz });
   });
 
-  const map = { key, theme: key, diff: D.key, easy: !!mapInfo(key).easy, monster: mapInfo(key).monster || 'creature', keyLabel: mapInfo(key).L.keyLabel, W, H, C, g, zone, zones, doors, props, secrets, ramps, doorIdx, propIdx, secIdx, rampIdx, seed, signs: cfg.signs || [], water: cfg.water || null };
+  const map = { key, theme: key, diff: D.key, easy: !!mapInfo(key).easy, monster: mapInfo(key).monster || 'creature', keyLabel: mapInfo(key).L.keyLabel, lit: !!cfg.lit, monsters: mapInfo(key).monsters || 1, W, H, C, g, zone, zones, doors, props, secrets, ramps, doorIdx, propIdx, secIdx, rampIdx, seed, signs: cfg.signs || [], water: cfg.water || null };
   map.doorOpen = new Uint8Array(doors.length);
   map.secretOpen = new Uint8Array(secrets.length);
   Object.assign(map, api);
@@ -439,6 +520,13 @@ export function buildMap(seed, key = 'hospital', diffKey = 'normal') {
   map.spawns = cfg.spawns.map(([x, z]) => ({ x: (x + 0.5) * C, z: (z + 0.5) * C, yaw: cfg.yaw }));
   const mcells = cfg.mZones.flatMap(zi => cellsIn(zi));
   const ms = pick(mcells); map.monsterSpawn = { x: (ms[0] + 0.5) * C, z: (ms[1] + 0.5) * C };
+  map.monsterSpawns = [map.monsterSpawn];
+  if (map.monsters > 1) {
+    const m2 = (cfg.mZones2 || cfg.mZones).flatMap(zi => cellsIn(zi));
+    let best = null, bd = -1;
+    for (let i = 0; i < 24; i++) { const c = pick(m2), wx = (c[0] + 0.5) * C, wz = (c[1] + 0.5) * C; const d = Math.min(Math.hypot(wx - map.monsterSpawn.x, wz - map.monsterSpawn.z), ...map.spawns.map(s => Math.hypot(wx - s.x, wz - s.z))); if (d > bd) { bd = d; best = { x: wx, z: wz }; } }
+    map.monsterSpawns.push(best);
+  }
   map.initialDoorsOpen = doors.map(d => d.type === 'D' && R() < 0.4 ? 1 : 0);
 
   // ---------- Lamps (greedy spacing) ----------
@@ -453,7 +541,7 @@ export function buildMap(seed, key = 'hospital', diffKey = 'normal') {
     const lv = t === RAMP ? 0 : zz.lv;
     const r = R();
     lamps.push({ id: lamps.length, x: (x + 0.5) * C, z: (z + 0.5) * C, y: map.ceilH(x, z) - 0.06, cx: x, cz: z, lv, kind: lv < 0 ? 'bulb' : (cfg.groundLamp || 'tube'),
-      emergency: r < 0.12, broken: r >= 0.12 && r < 0.36, flicky: R() < 0.3, ph: R() * 100 });
+      emergency: r < (cfg.lit ? 0.04 : 0.12), broken: cfg.lit ? r >= 0.04 && r < 0.1 : r >= 0.12 && r < 0.36, flicky: R() < 0.3, ph: R() * 100 });
   }
   map.lamps = lamps;
 
@@ -632,5 +720,5 @@ const api = {
   inExit(wx, wz) { const zz = this.zoneAt(wx, wz); return zz && zz.kind === 'exit' ? zz.exit : null; },
 };
 // wall-mounted props: collision depth from the wall
-const WALL_PROPS = { locker: 0.75, valve: 0.6, breaker: 0.75, panel: 0.75, vending: 0.9, washer: 0.8, dock: 0.8 };
-const PROP_MARGIN = { tank: 0.1, bench: 0.6, plant: 0.68, pillar: 0.62, tube: 0.32, table: 0.42, pc: 0.3, sdesk: 0.45, server: 0.5, stack: 0.3 };
+const WALL_PROPS = { locker: 0.75, valve: 0.6, breaker: 0.75, panel: 0.75, vending: 0.9, washer: 0.8, dock: 0.8, fids: 0.35 };
+const PROP_MARGIN = { tank: 0.1, bench: 0.6, plant: 0.68, pillar: 0.62, tube: 0.32, table: 0.42, pc: 0.3, sdesk: 0.45, server: 0.5, stack: 0.3, belt: 0.12 };

@@ -20,9 +20,9 @@ Co-op multiplayer horror game (1–4 players) at `/lastshift/`. Hidden: type `ho
 | --- | --- |
 | `index.html` | UI: menu, lobby, settings, HUD, keypad, end screens |
 | `js/main.js` | Game client: rounds, host authority, player controller, interaction, director, HUD |
-| `js/map.js` | The 5 map layouts, difficulty table, per-round randomization, collision, line of sight, A* pathfinding |
+| `js/map.js` | The 6 map layouts, difficulty table, per-round randomization, collision, line of sight, A* pathfinding |
 | `js/world.js` | Builds and animates the 3D facility (per-map themes, walls, doors, props, lamps, decals) |
-| `js/monster.js` | Creature model, R-7 robot model + host-side AI (roam, investigate, chase, search, locker grab, leave, stalking) |
+| `js/monster.js` | Creature, R-7 robot and Passenger models + host-side AI (one per monster) (roam, investigate, chase, search, locker grab, leave, stalking) |
 | `js/net.js` | Supabase room transport (+ local test transports) |
 | `js/voice.js` | Proximity voice chat |
 | `js/audio.js` | Synthesized positional audio |
@@ -50,6 +50,7 @@ The host picks the map and difficulty in the lobby (synced to everyone through p
 | Halcyon Research Site | Lab | Ring corridor around an open lab, containment sublevel, sideways access ramp. |
 | Ashgrove Mall | Mall | Wide-open concourse, parking garage with cars and pillars, few hiding spots. |
 | The Computer Lab | School | The easy map. Computer labs, library, robotics lab, server room. The monster is R-7, the robotics club's robot. Parts only spawn inside labelled rooms (never hallways or tunnels), they glow with a light column, the objective list names the room each part is in, hints recharge twice as fast, and the halls are full of lockers. |
+| Blackwood International | Airport | The hard map. Two monsters (the Passengers: tall, pale, faces that split open, drop to all fours to chase). The terminal lights are on from the start, so you can see across the whole open concourse, and they can see you. Gates and shops open straight onto the concourse, luggage lockers and restroom stalls to hide in, baggage handling and cargo below. The two spread out instead of hunting as a pack, and the second one waits a few seconds at the start. |
 
 ## Difficulty
 
@@ -58,6 +59,10 @@ The host picks the map and difficulty in the lobby (synced to everyone through p
 ## Hiding
 
 The creature no longer camps hiding spots. If it didn't see you climb in, it sniffs around for a while (the difficulty's `patience`), then walks somewhere far away and avoids that area for a bit. Players who come out of a spot it didn't see them enter get a few seconds where it can't spot them. If it *did* see you climb in, it still drags you out.
+
+## No camping
+
+The monsters don't wait outside your hiding spot. Hanging around near someone who's hiding runs out its patience (Easy 3s, Normal 4.5s, Hard 6s, Nightmare 8s; twice as fast if it's standing still), then it walks far away. It never picks a wander destination near a spot someone is hiding in, and if it lost you right where you hid, it gives up after a short look around. With two monsters, when one gives up on a spot the other stays away from it too. If it *saw* you get in, it can still drag you out.
 
 ## Hints
 
