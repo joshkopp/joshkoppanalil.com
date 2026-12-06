@@ -35,7 +35,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://api.fontshare.com/v2/css?f[]=tanker@400&f[]=switzer@400,500,600&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Martian+Mono:wdth,wght@75..112.5,300..500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Noto+Sans+Malayalam:wght@500&family=Martian+Mono:wdth,wght@75..112.5,300..500&display=swap" rel="stylesheet">
 <script>
 (()=>{const d=document.documentElement,rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
   d.classList.add('js');try{if(localStorage.getItem('jk-neg')==='1')d.classList.add('neg')}catch(_){}
@@ -80,7 +80,7 @@ button,input{font:inherit;color:inherit}
 #intro .ib{position:absolute;inset:0;background:#000}
 #intro .ic{position:absolute;left:var(--gut);top:max(20px,env(safe-area-inset-top));font:400 11px var(--mono);letter-spacing:.14em;color:#fff;opacity:.7}
 #intro canvas{position:absolute;inset:0;width:100%;height:100%}
-#intro .nm{position:absolute;left:0;right:0;top:calc(50% + min(23vmin,160px) + 30px);display:flex;justify-content:center;font:400 12px var(--mono);letter-spacing:.42em;color:#fff;white-space:pre}
+#intro .nm{position:absolute;left:0;right:0;top:calc(50% + min(23vmin,160px) + 28px);display:flex;flex-wrap:wrap;justify-content:center;gap:.1em .38em;padding:0 20px;font:500 clamp(16px,2.1vw,22px)/1.5 "Noto Sans Malayalam","Kartika","Malayalam MN",sans-serif;letter-spacing:0;color:#fff;text-align:center}
 #intro .nm span{display:inline-block;opacity:0;transform:translateY(10px);filter:blur(4px);transition:opacity .5s ease,transform .7s var(--ease),filter .5s ease}
 #intro .nm.on span{opacity:1;transform:none;filter:none}
 #intro .nm.off span{opacity:0;transform:translateY(-8px);filter:blur(3px);transition-duration:.3s;transition-delay:0s!important}
@@ -278,7 +278,7 @@ section{position:relative}
   <div class="ib"></div>
   <p class="ic"><span id="icount">000</span> / 100</p>
   <canvas id="ixc"></canvas>
-  <p class="nm" id="inm"></p>
+  <p class="nm" id="inm" lang="ml"></p>
 </div>
 
 <header class="top">
@@ -527,7 +527,8 @@ const intro=()=>{window.__intro=1;
   const box=$('intro'),cv=$('ixc'),x=cv.getContext('2d'),ib=box.querySelector('.ib'),cnt=$('icount'),nm=$('inm');
   let seen=false;try{seen=sessionStorage.getItem('jk-intro')==='1';sessionStorage.setItem('jk-intro','1')}catch(_){}
   const sp=seen?.55:1; // a quicker cut on repeat visits in the same session
-  nm.innerHTML=[...'JOSH KOPPANALIL'].map((c,i)=>`<span style="transition-delay:${(i*.03).toFixed(2)}s">${c===' '?' ':c}</span>`).join('');
+  // words, not letters: splitting Malayalam into letters would break its joined characters
+  nm.innerHTML='വാക്കുകളല്ല, പ്രവൃത്തിയാണ് വലുത്'.split(' ').map((w,i)=>`<span style="transition-delay:${(i*.14).toFixed(2)}s">${w}</span>`).join('');
   const D=['M68 64 H96 V118 Q96 140 76 140 Q64 140 60 130','M96 108 L138 64','M114 89 L140 140'],P=D.map(p=>new Path2D(p));
   const sv=document.createElementNS('http://www.w3.org/2000/svg','svg');sv.style.cssText='position:absolute;width:0;height:0';document.body.append(sv);
   const L=D.map(p=>{const e=document.createElementNS('http://www.w3.org/2000/svg','path');e.setAttribute('d',p);sv.append(e);return e.getTotalLength()});sv.remove();
