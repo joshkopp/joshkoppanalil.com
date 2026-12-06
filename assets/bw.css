@@ -1,0 +1,13 @@
+/* Black and white layer for the project pages: every page renders in greyscale, and opens with the JK shutter */
+html{filter:grayscale(1)}
+::selection{background:#000;color:#fff}
+
+.jk-in{position:fixed;inset:0;z-index:2147483000;pointer-events:all;display:grid;place-items:center;overflow:hidden}
+.jk-in i{position:absolute;left:0;right:0;background:#000;transition:transform .55s cubic-bezier(.7,0,.2,1)}
+.jk-in svg{position:relative;width:min(22vmin,120px);height:min(22vmin,120px);transform:scale(.55) rotate(-12deg);opacity:0;transition:transform .45s cubic-bezier(.34,1.5,.64,1),opacity .25s}
+.jk-in.a svg{transform:none;opacity:1}
+.jk-in.b svg{transform:scale(1.6);opacity:0;transition:transform .45s cubic-bezier(.7,0,.2,1),opacity .3s}
+.jk-in.b i:nth-child(odd){transform:translateX(-101%)}
+.jk-in.b i:nth-child(even){transform:translateX(101%)}
+.jk-in.done{display:none}
+@media (prefers-reduced-motion:reduce){.jk-in{display:none}}
