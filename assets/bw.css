@@ -1,5 +1,4 @@
-/* Black and white layer for the project pages: every page renders in greyscale, and opens with the JK shutter */
-html{filter:grayscale(1)}
+/* Shared layer for the project pages: opens each one with the JK shutter. Pages keep their own colours. */
 ::selection{background:#000;color:#fff}
 
 .jk-in{position:fixed;inset:0;z-index:2147483000;pointer-events:all;display:grid;place-items:center;overflow:hidden}
