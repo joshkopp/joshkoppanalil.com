@@ -41,7 +41,7 @@
   d.classList.add('js');try{if(localStorage.getItem('jk-neg')==='1')d.classList.add('neg')}catch(_){}
   if(!rm)d.classList.add('intro');else d.classList.add('go');
   if(matchMedia('(hover:hover) and (pointer:fine)').matches)d.classList.add('fine');
-  setTimeout(()=>{if(d.classList.contains('intro')&&!window.__intro){d.classList.remove('intro');d.classList.add('go')}},7000)})();
+  setTimeout(()=>{if(d.classList.contains('intro')&&!window.__intro){d.classList.remove('intro');d.classList.add('go')}},9000)})();
 </script>
 <style>
 @property --bg{syntax:'<color>';inherits:true;initial-value:#000}
@@ -81,7 +81,7 @@ button,input{font:inherit;color:inherit}
 #intro .ic{position:absolute;left:var(--gut);top:max(20px,env(safe-area-inset-top));font:400 11px var(--mono);letter-spacing:.14em;color:#fff;opacity:.7}
 #intro canvas{position:absolute;inset:0;width:100%;height:100%}
 #intro .nm{position:absolute;left:0;right:0;top:calc(50% + min(23vmin,160px) + 28px);display:flex;flex-wrap:wrap;justify-content:center;gap:.1em .38em;padding:0 20px;font:500 clamp(16px,2.1vw,22px)/1.5 "Noto Sans Malayalam","Kartika","Malayalam MN",sans-serif;letter-spacing:0;color:#fff;text-align:center}
-#intro .nm span{display:inline-block;opacity:0;transform:translateY(10px);filter:blur(4px);transition:opacity .5s ease,transform .7s var(--ease),filter .5s ease}
+#intro .nm span{display:inline-block;opacity:0;transform:translateY(10px);filter:blur(4px);transition:opacity .8s ease,transform 1s var(--ease),filter .8s ease}
 #intro .nm.on span{opacity:1;transform:none;filter:none}
 #intro .nm.off span{opacity:0;transform:translateY(-8px);filter:blur(3px);transition-duration:.3s;transition-delay:0s!important}
 #intro .ic{transition:opacity .3s}
@@ -528,7 +528,7 @@ const intro=()=>{window.__intro=1;
   let seen=false;try{seen=sessionStorage.getItem('jk-intro')==='1';sessionStorage.setItem('jk-intro','1')}catch(_){}
   const sp=seen?.55:1; // a quicker cut on repeat visits in the same session
   // words, not letters: splitting Malayalam into letters would break its joined characters
-  nm.innerHTML='വാക്കുകളല്ല, പ്രവൃത്തിയാണ് വലുത്'.split(' ').map((w,i)=>`<span style="transition-delay:${(i*.14).toFixed(2)}s">${w}</span>`).join('');
+  nm.innerHTML='വാക്കുകളല്ല, പ്രവൃത്തിയാണ് വലുത്'.split(' ').map((w,i)=>`<span style="transition-delay:${(i*.3).toFixed(2)}s">${w}</span>`).join('');
   const D=['M68 64 H96 V118 Q96 140 76 140 Q64 140 60 130','M96 108 L138 64','M114 89 L140 140'],P=D.map(p=>new Path2D(p));
   const sv=document.createElementNS('http://www.w3.org/2000/svg','svg');sv.style.cssText='position:absolute;width:0;height:0';document.body.append(sv);
   const L=D.map(p=>{const e=document.createElementNS('http://www.w3.org/2000/svg','path');e.setAttribute('d',p);sv.append(e);return e.getTotalLength()});sv.remove();
@@ -540,12 +540,12 @@ const intro=()=>{window.__intro=1;
   const t0=performance.now();let done=false;
   const f=now=>{const t=(now-t0)/1000;
     const S=Math.min(320,Math.min(W,H)*.46),u=S/136,cx=W/2,cy=H/2,hx=cx+(HX-100)*u,hy=cy+(HY-100)*u;
-    cnt.textContent=String(Math.round(oc(seg(t,0,1.5))*100)).padStart(3,'0');
+    cnt.textContent=String(Math.round(oc(seg(t,0,3.2))*100)).padStart(3,'0');
     const dr=[seg(t,.1,.8),seg(t,.32,.9),seg(t,.48,1.02)].map(oc);
-    const tile=seg(t,1.0,1.45),sheet=io(seg(t,1.95,2.4)),z=seg(t,2.35,3.25);
+    const tile=seg(t,1.0,1.45),sheet=io(seg(t,3.55,4.0)),z=seg(t,3.95,4.85);
     const zs=Math.pow(140,Math.pow(z,1.8)),rot=-(1-oc(tile))*.18*(tile>0?1:0)+z*z*.32,ps=tile>0?.8+.2*back(tile):1;
-    nm.classList.toggle('on',t>1.25*sp);nm.classList.toggle('off',t>1.9*sp);box.classList.toggle('zoom',t>2.1*sp);
-    ib.style.opacity=String(1-seg(t,2.3,2.55));if(t>2.3*sp)window.__peek=1;
+    nm.classList.toggle('on',t>1.25*sp);nm.classList.toggle('off',t>3.5*sp);box.classList.toggle('zoom',t>3.7*sp);
+    ib.style.opacity=String(1-seg(t,3.9,4.15));if(t>3.9*sp)window.__peek=1;
     x.setTransform(DPR,0,0,DPR,0,0);x.clearRect(0,0,W,H);
     x.translate(hx,hy);x.rotate(rot);x.scale(zs,zs);x.translate(-hx,-hy);
     x.translate(cx,cy);x.scale(u*ps,u*ps);x.translate(-100,-100);
@@ -557,9 +557,9 @@ const intro=()=>{window.__intro=1;
       x.globalAlpha=1;x.globalCompositeOperation='destination-out';x.strokeStyle='#000';P.forEach(p=>x.stroke(p));x.globalCompositeOperation='source-over'}
     const sa=1-cl(tile*1.8);
     if(sa>0){x.globalAlpha=sa;x.strokeStyle='#fff';P.forEach((p,i)=>{if(dr[i]<=0)return;x.setLineDash([L[i],L[i]+2]);x.lineDashOffset=L[i]*(1-dr[i]);x.stroke(p)});x.setLineDash([]);x.globalAlpha=1}
-    cv.style.opacity=String(1-seg(t,3.05,3.25));
-    if(t>2.6*sp&&!d.classList.contains('go')){d.classList.add('go');settle()}
-    if(t>=3.25*sp){if(!done){done=true;d.classList.remove('intro');window.__intro=2;removeEventListener('resize',size)}return}
+    cv.style.opacity=String(1-seg(t,4.65,4.85));
+    if(t>4.2*sp&&!d.classList.contains('go')){d.classList.add('go');settle()}
+    if(t>=4.85*sp){if(!done){done=true;d.classList.remove('intro');window.__intro=2;removeEventListener('resize',size)}return}
     requestAnimationFrame(f)};
   requestAnimationFrame(f)};
 if(d.classList.contains('intro'))intro();
