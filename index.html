@@ -88,17 +88,17 @@ button,input{font:inherit;color:inherit}
 #intro.zoom .ic{opacity:0}
 
 /* ---------- chrome ---------- */
-.top{position:fixed;inset:0 0 auto;z-index:60;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:max(16px,env(safe-area-inset-top)) var(--gut) 0;pointer-events:none;mix-blend-mode:difference;color:#fff}
+.top{position:fixed;inset:0 0 auto;z-index:60;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:max(10px,env(safe-area-inset-top)) var(--gut) 0;pointer-events:none;mix-blend-mode:difference;color:#fff}
 .top>*{pointer-events:auto}
-.brand{display:block;width:40px;height:40px}
+.brand{display:block;width:30px;height:30px}
 .brand svg{width:100%;height:100%;transition:transform .9s var(--ease)}
 .brand.spin svg{transform:rotate(360deg) scale(.85)}
 .nav{display:flex;align-items:center;gap:clamp(14px,2.4vw,32px);font:500 11px var(--mono);letter-spacing:.14em;text-transform:uppercase}
-.nav a,.negb{position:relative;padding:10px 0}
-.negb{display:inline-flex;align-items:center;gap:8px;background:none;border:0;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit}
-.negb i{width:14px;height:14px;border-radius:50%;border:1.5px solid currentColor;background:linear-gradient(90deg,currentColor 50%,transparent 50%);transition:transform .7s var(--ease)}
+.nav a{position:relative;padding:8px 0}
+.negb{display:inline-grid;place-items:center;width:32px;height:32px;margin-right:-8px;padding:0;background:none;border:0;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit}
+.negb i{width:15px;height:15px;border-radius:50%;border:1.5px solid currentColor;background:linear-gradient(90deg,currentColor 50%,transparent 50%);transition:transform .7s var(--ease)}
 .neg .negb i{transform:rotate(180deg)}
-@media (max-width:620px){.nav .hide-s,.negb span{display:none}}
+@media (max-width:620px){.nav .hide-s{display:none}}
 .ul::after{content:"";position:absolute;left:0;right:0;bottom:4px;height:1px;background:currentColor;transform:scaleX(0);transform-origin:right;transition:transform .5s var(--ease)}
 .ul:hover::after,.ul:focus-visible::after{transform:scaleX(1);transform-origin:left}
 .top{transition:opacity .8s ease .2s,transform .8s var(--ease) .2s}
@@ -287,7 +287,7 @@ section{position:relative}
     <a class="ul hide-s" href="#work">Work</a>
     <a class="ul hide-s" href="#about">About</a>
     <a class="ul" href="#contact">Contact</a>
-    <button class="negb" id="negb" type="button" aria-pressed="false" title="Flip the whole site to its negative"><i aria-hidden="true"></i><span>Negative</span></button>
+    <button class="negb" id="negb" type="button" aria-pressed="false" aria-label="Switch between dark and light" title="Dark / light"><i aria-hidden="true"></i></button>
   </nav>
 </header>
 <div class="rail at-top" id="rail" aria-hidden="true"><span>Scroll</span><b><i></i></b></div>
