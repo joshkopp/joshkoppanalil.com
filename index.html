@@ -78,10 +78,7 @@ button,input{font:inherit;color:inherit}
 #intro{position:fixed;inset:0;z-index:200;display:none;pointer-events:all}
 .intro #intro{display:block}
 #intro .ib{position:absolute;inset:0;background:#000}
-#intro .ic{position:absolute;left:var(--gut);top:max(20px,env(safe-area-inset-top));font:400 11px var(--mono);letter-spacing:.14em;color:#fff;opacity:.7}
 #intro canvas{position:absolute;inset:0;width:100%;height:100%}
-#intro .ic{transition:opacity .3s}
-#intro.zoom .ic{opacity:0}
 
 /* ---------- chrome ---------- */
 .top{position:fixed;inset:0 0 auto;z-index:60;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:max(10px,env(safe-area-inset-top)) var(--gut) 0;pointer-events:none;mix-blend-mode:difference;color:#fff}
@@ -272,7 +269,6 @@ section{position:relative}
 <!-- intro: the logo draws itself, becomes a tile, then you fly through the J -->
 <div id="intro" aria-hidden="true">
   <div class="ib"></div>
-  <p class="ic"><span id="icount">000</span> / 100</p>
   <canvas id="ixc"></canvas>
 </div>
 
@@ -519,7 +515,7 @@ if(d.classList.contains('go'))settle();
    all on one canvas so every frame is cheap: the JK draws itself, snaps into the tile,
    the tile spreads into a white sheet, and the camera flies through the hole in the J */
 const intro=()=>{window.__intro=1;
-  const box=$('intro'),cv=$('ixc'),x=cv.getContext('2d'),ib=box.querySelector('.ib'),cnt=$('icount');
+  const box=$('intro'),cv=$('ixc'),x=cv.getContext('2d'),ib=box.querySelector('.ib');
   let seen=false;try{seen=sessionStorage.getItem('jk-intro')==='1';sessionStorage.setItem('jk-intro','1')}catch(_){}
   const sp=seen?.55:1; // a quicker cut on repeat visits in the same session
   const D=['M68 64 H96 V118 Q96 140 76 140 Q64 140 60 130','M96 108 L138 64','M114 89 L140 140'],P=D.map(p=>new Path2D(p));
@@ -533,7 +529,6 @@ const intro=()=>{window.__intro=1;
   const t0=performance.now();let done=false;
   const f=now=>{const t=(now-t0)/1000;
     const S=Math.min(320,Math.min(W,H)*.46),u=S/136,cx=W/2,cy=H/2,hx=cx+(HX-100)*u,hy=cy+(HY-100)*u;
-    cnt.textContent=String(Math.round(oc(seg(t,0,1.5))*100)).padStart(3,'0');
     const dr=[seg(t,.1,.8),seg(t,.32,.9),seg(t,.48,1.02)].map(oc);
     const tile=seg(t,1.0,1.45),sheet=io(seg(t,1.95,2.4)),z=seg(t,2.35,3.25);
     const zs=Math.pow(140,Math.pow(z,1.8)),rot=-(1-oc(tile))*.18*(tile>0?1:0)+z*z*.32,ps=tile>0?.8+.2*back(tile):1;
