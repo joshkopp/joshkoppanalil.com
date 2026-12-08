@@ -401,6 +401,26 @@ export function buildCasino(scene, opts = {}) {
     station('__cashier', 'Cashier', g, { hot: [0, 1.4], r: 2.2, lbl: [0, 4, .2], look: [0, 0], sub: 'ACCOUNT · REFILLS' });
   }
 
+  /* ================================================= High Roller Lounge door (north wall): velvet curtains, brass rope, a host */
+  {
+    const g = new THREE.Group(); place(g, -12, HALL.z0 + .06, 0);
+    add(g, box(4.4, 5, .3, M.gold), 0, 2.5, 0, true);
+    add(g, box(3.8, 4.5, .32, M.black), 0, 2.25, .02);
+    const curtain = new THREE.MeshStandardMaterial({ color: 0x5a0a18, roughness: .9 });
+    for (const sd of [-1, 1]) for (let i = 0; i < 6; i++) { const c = cyl(.17, .2, 4.3, curtain, 10); c.position.set(sd * (.25 + i * .28), 2.17, .22); c.scale.z = .55; c.castShadow = true; g.add(c); }
+    add(g, new THREE.Mesh(new THREE.TorusGeometry(.12, .025, 8, 20), M.gold), -.3, 1.9, .38); add(g, new THREE.Mesh(new THREE.TorusGeometry(.12, .025, 8, 20), M.gold), .3, 1.9, .38);
+    add(g, box(4.6, .25, .5, M.gold), 0, 5.05, .1);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.6), glowMap(neonText('HIGH ROLLERS', { color: '#ffd36b', size: 128, sub: 'MEMBERS ONLY · $10K MINIMUM', subColor: '#ff7a8a' }), 1.35, { transparent: true, depthWrite: false })); sign.position.set(0, 6, .2); g.add(sign);
+    add(g, new THREE.Mesh(new THREE.SphereGeometry(.22, 16, 12), glow('#ffd36b', 2.2)), 0, 4.75, .3);
+    for (const sx of [-1.6, 1.6]) { const p = new THREE.Group(); p.position.set(sx, 0, 1.6); g.add(p); add(p, cyl(.2, .22, .05, M.gold, 16), 0, .025, 0); add(p, cyl(.035, .035, 1, M.gold, 10), 0, .52, 0); add(p, new THREE.Mesh(new THREE.SphereGeometry(.07, 12, 8), M.gold), 0, 1.05, 0); }
+    { const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-1.6, .97, 1.6), new THREE.Vector3(0, .72, 1.75), new THREE.Vector3(1.6, .97, 1.6)]); add(g, new THREE.Mesh(new THREE.TubeGeometry(curve, 16, .035, 8), M.velvet)); }
+    const rug = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.2), new THREE.MeshStandardMaterial({ color: 0x5a0a18, roughness: 1 })); rug.rotation.x = -Math.PI / 2; rug.position.set(0, .012, 1.9); rug.receiveShadow = true; g.add(rug);
+    dealer(g, 2.5, 1.1, [0, 3], 'tux', 'Host');
+    colliders.push({ t: 'b', x: -12, z: HALL.z0 + .4, hw: 2.3, hd: .5, a: 0 });
+    colliders.push({ t: 'b', x: -12, z: HALL.z0 + 1.66, hw: 1.65, hd: .08, a: 0 });
+    station('__vip', 'High Roller Lounge', g, { hot: [0, 3.1], r: 2.4, lbl: false, look: [0, 0] });
+  }
+
   /* ================================================= center bar */
   {
     const g = new THREE.Group(); place(g, 0, 2, 0);

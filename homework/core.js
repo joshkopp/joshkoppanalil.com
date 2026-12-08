@@ -86,7 +86,7 @@ function flyChips(from,n=8){if(RM)return;const a=from.getBoundingClientRect?cent
 
 /* ------------------------------------------------------------ bank + stats */
 const Stats=(()=>{const s=store.get(KEY+'-stats',{played:0,wagered:0,won:0,biggest:0,best:0});
-  return{s,record(bet,payout){Bank.settled(bet);window.Luck&&Luck.round();s.played++;s.wagered+=bet;s.won+=payout;const net=payout-bet;if(net>s.biggest)s.biggest=net;if(bet>0&&payout/bet>s.best)s.best=payout/bet;store.set(KEY+'-stats',s);paintStats()}}})();
+  return{s,record(bet,payout){Bank.settled(bet);window.Luck&&Luck.round();s.played++;s.wagered+=bet;s.won+=payout;const net=payout-bet;if(net>s.biggest)s.biggest=net;if(bet>0&&payout/bet>s.best)s.best=payout/bet;store.set(KEY+'-stats',s);paintStats();try{dispatchEvent(new CustomEvent('br-round',{detail:{id:current?current.id:'',bet,payout}}))}catch(e){}}}})();
 const Bank=(()=>{
   let bal=Number(store.get(KEY,1000));if(!isFinite(bal)||bal<0)bal=1000;let shown=bal,anim=0,out=0,giving=false;
   /* out = chips on the table in an unfinished round; no free refill until they're settled */

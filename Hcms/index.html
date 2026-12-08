@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="casino.css?v=15">
 <link rel="stylesheet" href="world/world.css?v=1">
 <link rel="stylesheet" href="luxe.css?v=1">
+<link rel="stylesheet" href="vip.css?v=1">
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 </head>
 <body>
@@ -37,7 +38,7 @@
       <svg class="bulbs" aria-hidden="true"></svg>
       <div class="kick">Members only · Fake money, real thrills</div>
       <h1>The <span class="flick">Back</span> Room</h1>
-      <p><span id="ngames">15</span> games, one bankroll. Everything here is play money, so bet big and enjoy the show.</p>
+      <p><span id="ngames">18</span> games, one bankroll. Everything here is play money, so bet big and enjoy the show.</p>
       <div class="suits" aria-hidden="true"><span class="k" style="--i:0">♠</span><span class="r" style="--i:1">♥</span><span class="k" style="--i:2">♣</span><span class="r" style="--i:3">♦</span></div>
     </div>
     <div class="pstats">
@@ -65,17 +66,19 @@
 <canvas id="fx" aria-hidden="true"></canvas>
 <div class="toast" id="toast"></div>
 
-<script src="core.js?v=12"></script>
+<script src="core.js?v=13"></script>
 <script src="games-table.js?v=5"></script>
 <script src="games-slots.js?v=4"></script>
 <script src="games-instant.js?v=11"></script>
+<script src="lounge.js?v=1"></script>
 <script src="account.js?v=9"></script>
+<script src="rewards.js?v=1"></script>
 <script src="luck.js?v=2"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
 <script src="chat.js?v=6" defer></script>
 <script src="fun.js?v=1" defer></script>
 <script src="admin.js?v=5" defer></script>
-<script type="module" src="world/main.js?v=1" onerror="document.body.classList.remove('w-loading')"></script>
+<script type="module" src="world/main.js?v=2" onerror="document.body.classList.remove('w-loading')"></script>
 <script>
   // every game gets its own section in the stage
   for(const g of GAMES){const s=document.createElement('section');s.className='game';s.id='g-'+g.id;document.getElementById('stage').appendChild(s)}
