@@ -1,6 +1,6 @@
 # THE LAST SHIFT
 
-Co-op multiplayer horror game (1–4 players) at `/lastshift/`. Hidden: type `horror` into the homepage access code box.
+Co-op multiplayer horror game (1–4 players) at `/lastshift/`. Reached from the JK lobby (`/play/`).
 
 ## How it works
 

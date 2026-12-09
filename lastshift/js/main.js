@@ -13,6 +13,7 @@ import { Sfx } from './audio.js';
 import { Net, LocalNet, BCNet, newCode, MAX_PLAYERS } from './net.js';
 import { Voice } from './voice.js';
 import { makeAvatar, COLORS, VHSShader } from './players.js';
+import { Career, CONDS, drawBadge } from './career.js';
 
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -105,7 +106,7 @@ async function boot() {
   renderPass.scene = menuScene;
   makeThumbs();
   $('loading').classList.add('hidden');
-  $('name').value = S.name || '';
+  $('name').value = S.name || ''; drawBadge($('badge'), S.name || '', esc);
   const room = (Q.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
   if (room) { $('code').value = room; show('play'); } else show('menu');
   G.phase = 'menu';
@@ -203,7 +204,7 @@ function renderLobby() {
   ps.forEach((p, i) => { G.colors[p.id] = COLORS[i % 4]; G.names[p.id] = p.name; });
   // the host's presence carries the chosen map + difficulty
   const hp = ps.find(p => p.id === host);
-  if (host !== myId && hp && hp.cfg) G.cfg = { map: mapInfo(hp.cfg.map).key, diff: DIFFS[hp.cfg.diff] ? hp.cfg.diff : 'normal' };
+  if (host !== myId && hp && hp.cfg) G.cfg = { map: mapInfo(hp.cfg.map).key, diff: DIFFS[hp.cfg.diff] ? hp.cfg.diff : 'normal', cond: CONDS[hp.cfg.cond] ? hp.cfg.cond : 'none' };
   if (host === myId && net.meta && JSON.stringify(net.meta.cfg || null) !== JSON.stringify(G.cfg)) net.update({ cfg: { ...G.cfg } });
   renderPicker(host === myId);
   const rows = ps.map(p => `<div class="pl"><i style="background:${colorOf(p.id)}"></i><span class="nm">${esc(p.name)}${p.id === myId ? ' <span style="color:var(--dim)">(you)</span>' : ''}</span>${p.id === host ? '<span class="host">HOST</span>' : ''}<svg class="spk${(p.id === myId ? voice && voice.level > 0.02 : voice && voice.speaking(p.id)) ? ' on' : ''}" data-id="${p.id}" viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12z"/></svg>${p.id === host ? '' : `<span class="st ${p.ready ? 'ok' : ''}">${p.ready ? 'READY' : 'NOT READY'}</span>`}</div>`);
@@ -241,7 +242,8 @@ function renderPicker(amHost) {
     return `<button class="mapc${mp.key === cfg.map ? ' sel' : ''}" data-k="${mp.key}"><img src="${THUMBS[mp.key] || ''}" alt=""><span class="mi"><b>${esc(mp.name)}</b><span>${mp.place.toUpperCase()} · THREAT ${'●'.repeat(mp.threat)}${'○'.repeat(3 - mp.threat)}</span><small>${best ? 'BEST ' + fmtT(best) : 'NOT ESCAPED YET'}</small></span></button>`;
   }).join('');
   $('diffs').innerHTML = DIFF_KEYS.map(k => `<button class="dfc d-${k}${k === cfg.diff ? ' sel' : ''}" data-k="${k}">${DIFFS[k].name}</button>`).join('');
-  $('mapBlurb').textContent = mapInfo(cfg.map).blurb + ' ' + DIFFS[cfg.diff].desc;
+  const cd = CONDS[cfg.cond] ? cfg.cond : 'none'; $('conds').innerHTML = Object.entries(CONDS).map(([k, c]) => `<button class="dfc${k === cd ? ' sel' : ''}" data-k="${k}">${c[0]}</button>`).join(''); $('conds').classList.toggle('ro', !amHost);
+  $('mapBlurb').textContent = mapInfo(cfg.map).blurb + ' ' + DIFFS[cfg.diff].desc + (cd !== 'none' ? ` ${CONDS[cd][1]} Worth ${CONDS[cd][2]}× XP.` : '');
   $('maps').classList.toggle('ro', !amHost); $('diffs').classList.toggle('ro', !amHost);
   $('pickNote').textContent = amHost ? '' : '· the host picks';
 }
@@ -251,6 +253,7 @@ function pick(kind, e) {
 }
 $('maps').onclick = e => pick('map', e);
 $('diffs').onclick = e => pick('diff', e);
+$('conds').onclick = e => pick('cond', e);
 
 // ======================================================================== networking
 function bindNet() {
@@ -275,13 +278,15 @@ function bindNet() {
 }
 function hostStart() {
   const ps = net.players();
-  const m = { t: 'start', from: myId, seed: (Math.random() * 2 ** 31) | 0, roster: ps.map(p => p.id), names: Object.fromEntries(ps.map(p => [p.id, p.name])), map: G.cfg.map, diff: G.cfg.diff };
+  const m = { t: 'start', from: myId, seed: (Math.random() * 2 ** 31) | 0, roster: ps.map(p => p.id), names: Object.fromEntries(ps.map(p => [p.id, p.name])), map: G.cfg.map, diff: G.cfg.diff, cond: G.cfg.cond || 'none' };
   net.send(m); beginRound(m);
 }
 
 // ======================================================================== round lifecycle
 async function beginRound(m) {
-  G.mapKey = mapInfo(m.map).key; G.info = mapInfo(G.mapKey); G.diff = DIFFS[m.diff] || DIFFS.normal;
+  G.mapKey = mapInfo(m.map).key; G.info = mapInfo(G.mapKey); G.diff = { ...(DIFFS[m.diff] || DIFFS.normal) }; G.cond = CONDS[m.cond] ? m.cond : 'none';
+  if (G.cond === 'dying') G.diff.drain *= 2.2; if (G.cond === 'quiet') G.diff.hear *= 1.7; if (G.cond === 'hunt') { G.diff.spd *= 1.1; G.diff.aggr += .35; G.diff.patience += 2; G.diff.scare *= 1.3; }
+  flash.color.set(Career.lens);
   G.phase = 'loading'; $('loading').classList.remove('hidden'); $('loadMsg').textContent = TX().loading;
   show(null);
   await new Promise(r => setTimeout(r, 30));
@@ -293,7 +298,7 @@ async function beginRound(m) {
   const scene = G.scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(th.fog, 0.062); scene.background = new THREE.Color(0x000000);
   // lit maps (the airport): the terminal lights are on, so the dark is thinner and the fog lighter
-  if (map.lit) scene.fog.density = 0.03;
+  if (map.lit) scene.fog.density = 0.03; if (G.cond === 'fog') scene.fog.density *= 1.75;
   scene.add(new THREE.HemisphereLight(th.hemi, 0x0c0606, map.lit ? 0.42 : 0.075));
   G.world = new World(scene, map, S.gfx);
   scene.add(flash, flashTgt, beam);
@@ -327,7 +332,7 @@ async function beginRound(m) {
   ['lockerOv', 'downOv', 'escOv', 'specOv'].forEach(i => $(i).classList.add('hidden'));
   $('feed').innerHTML = ''; $('toast').innerHTML = '';
   sfx.resumeAmbient(); sfx.setHum(0);
-  setTimeout(() => callout(G.info.name.toUpperCase(), `${G.info.time} · ${TX().intro} · ${G.diff.name.toUpperCase()}`, 4200), 600);
+  setTimeout(() => callout(G.info.name.toUpperCase(), `${G.info.time} · ${TX().intro} · ${G.diff.name.toUpperCase()}${G.cond !== 'none' ? ' · ' + CONDS[G.cond][0].toUpperCase() : ''}`, 4200), 600);
   setTimeout(() => toast('Restore power. Find a way out. Stay together.', 5000), 5200);
   setTimeout(() => { if (G.phase === 'play') toast(`Lost? Press ${TOUCH ? '?' : 'H'} for a hint`, 5000); }, 11000);
 }
@@ -606,10 +611,10 @@ function updateMe(dt) {
   const moving = fx || fz;
   const wantSprint = !typing && (keyDown('ShiftLeft') || keyDown('ShiftRight')) && moving && fz <= 0 && !me.crouch;
   me.sprint = wantSprint && !me.exh && me.sta > 0;
-  if (me.sprint) { me.sta -= dt * 17; me.staT = 1.2; if (me.sta <= 0) { me.sta = 0; me.exh = true; sfx.breathe(0.35); } }
+  if (me.sprint) { me.sta -= dt * 17 * (Career.has('lungs') ? .72 : 1); me.staT = 1.2; if (me.sta <= 0) { me.sta = 0; me.exh = true; sfx.breathe(0.35); } }
   else { me.staT -= dt; if (me.staT <= 0) me.sta = Math.min(100, me.sta + dt * 12); if (me.exh && me.sta > 35) me.exh = false; }
   if (me.exh && Math.random() < dt * 1.2) sfx.breathe(0.18);
-  const maxV = me.crouch ? 1.55 : me.sprint ? 5.5 : 3.0;
+  const maxV = me.crouch ? 1.55 : me.sprint ? (Career.has('legs') ? 5.8 : 5.5) : 3.0;
   const l = Math.hypot(fx, fz) || 1, s = Math.sin(me.yaw), c = Math.cos(me.yaw);
   const tx = (fx * c + fz * s) / l * maxV * (moving ? 1 : 0), tz = (-fx * s + fz * c) / l * maxV * (moving ? 1 : 0);
   const acc = Math.min(1, dt * (moving ? 11 : 9));
@@ -629,7 +634,7 @@ function updateMe(dt) {
   if (me.stepAcc > stride) {
     me.stepAcc = 0;
     const v = me.crouch ? 0.1 : me.sprint ? 0.55 : 0.3; sfx.step({ x: me.x, y: me.fy + 0.1, z: me.z }, v, me.fy < -1.7);
-    me.noise = Math.max(me.noise, me.crouch ? 0.06 : me.sprint ? 1 : 0.32);
+    me.noise = Math.max(me.noise, (me.crouch ? 0.06 : me.sprint ? 1 : 0.32) * (Career.has('soles') ? .66 : 1));
   }
   me.noise = Math.max(0, me.noise - dt * 0.9);
   if (voice) { const lv = voice.micLevel(); if (lv > 0.02) me.noise = Math.max(me.noise, Math.min(0.9, lv * 9)); }
@@ -655,7 +660,7 @@ function spectate(dt) {
 function updateFlash(dt) {
   const me = G.me, P = G.W.pl[myId] || {};
   const on = me.flash && me.bat > 0 && !P.tk && me.hidden < 0;
-  if (on) me.bat = Math.max(0, me.bat - dt * 100 / 270 * G.diff.drain);
+  if (on) me.bat = Math.max(0, me.bat - dt * 100 / 270 * G.diff.drain * (Career.has('cells') ? .6 : 1));
   let k = on ? 1 : 0;
   if (on && me.bat < 15 && Math.random() < 0.08) k = 0.1;
   if (me.flick > 0) { me.flick -= dt; k = me.flick > 0.15 ? 0 : k; }
@@ -771,6 +776,7 @@ function showEnd(w) {
   if (win) { if (!best || w.t < best) { store.set(bk, Math.round(w.t)); rec = ' · <span style="color:#6fe08a">NEW BEST</span>'; } else rec = ' · BEST ' + fmtT(best); }
   const rows = Object.entries(w.pl).map(([id, P]) => `<span style="color:${colorOf(id)}">■</span> ${esc(nameOf(id))} — ${P.tk ? 'taken' : P.es ? 'escaped' : P.dn ? 'down' : 'survived'}`);
   $('endStats').innerHTML = `${esc(G.info.name.toUpperCase())} · ${G.diff.name.toUpperCase()}<br>TIME ${mins}:${String(secs).padStart(2, '0')}${rec} · ITEMS FOUND ${w.found} · ${w.power ? 'POWER RESTORED' : 'POWER NEVER CAME BACK'}<br>${rows.join('<br>')}`;
+  { const me = w.pl[myId] || {}, c = Career.clockOut({ win, found: w.found, power: w.power, diff: G.diff.key, cond: G.cond, escaped: !!me.es || (win && !me.tk), taken: !!me.tk }); $('endStats').innerHTML += `<div class="stampx${c.up ? ' up' : ''}">+${c.xp} XP${c.up ? `<span>Clearance ${Career.level}${c.unlocked.length ? '. ' + esc(c.unlocked.join(', ')) + ' unlocked' : ''}</span>` : ''}</div>`; drawBadge($('badge'), S.name || '', esc); }
   $('bEndLobby').textContent = isHost() ? 'Back to lobby' : 'Waiting for host…'; $('bEndLobby').disabled = !isHost();
   if (win) { sfx.tone(220, 2, 0.15, 'triangle'); sfx.tone(330, 2.5, 0.1, 'triangle', 0.4); } else { sfx.stinger(0.7); }
   setTimeout(() => { if (G.phase === 'end') show('end'); }, win ? 600 : 1800);
@@ -982,8 +988,8 @@ function updatePrompt(dt) {
   el.innerHTML = actionable ? `<kbd>${TOUCH ? (t.kind === 'revive' ? 'HOLD E / ACT' : 'E / TAP') : t.kind === 'revive' ? 'HOLD E' : 'E'}</kbd>${esc(t.text)}` : esc(t.text);
   if (t.kind === 'revive') {
     if (keyDown('KeyE')) { G.holdT += dt; G.me.noise = Math.max(G.me.noise, 0.25); } else G.holdT = 0;
-    $('hold').classList.toggle('hidden', G.holdT <= 0); $('holdC').style.strokeDashoffset = 113 * (1 - Math.min(1, G.holdT / G.diff.revive));
-    if (G.holdT >= G.diff.revive) { G.holdT = 0; req({ k: 'revive', id: t.id }); }
+    $('hold').classList.toggle('hidden', G.holdT <= 0); $('holdC').style.strokeDashoffset = 113 * (1 - Math.min(1, G.holdT / (G.diff.revive * (Career.has('medic') ? .5 : 1))));
+    if (G.holdT >= G.diff.revive * (Career.has('medic') ? .5 : 1)) { G.holdT = 0; req({ k: 'revive', id: t.id }); }
   } else { G.holdT = 0; $('hold').classList.add('hidden'); }
 }
 
@@ -1077,7 +1083,7 @@ function useHint() {
   for (const t of ts) { const [d] = routeTo(t.x, t.z); if (d < bd) { bd = d; best = t; } }
   const zz = G.map.zoneAt(best.x, best.z);
   best.where = zoneLabel(zz); best.lv = zz && zz.lv < 0 ? -1 : 0;
-  G.hint = { tgt: best, t: 12, rt: 0, way: null, dist: bd }; G.hintCd = hintCooldown();
+  G.hint = { tgt: best, t: 12, rt: 0, way: null, dist: bd }; G.hintCd = hintCooldown() * (Career.has('plan') ? .5 : 1);
   sfx.ping({ x: best.x, y: G.map.floorH(best.x, best.z) + 1, z: best.z });
   toast(`Hint · ${best.what} → ${best.where}`, 4500);
 }
