@@ -10,6 +10,10 @@ export const TRACKS = {
     pts: [[0, 0], [760, 0], [880, 60], [870, 380], [700, 430], [680, 600], [880, 640], [920, 900], [540, 930], [470, 720], [220, 700], [170, 930], [-220, 940], [-250, 520], [-60, 470], [-130, 70]] },
   alpine: { name: 'Alpine Ring', blurb: 'Flowing climb through pine forest', time: 'day', width: 14,
     pts: [[0, 0], [520, -30], [900, 60], [1200, 320], [1160, 620], [900, 720], [700, 570], [470, 650], [390, 900], [110, 1010], [-200, 870], [-270, 570], [-110, 390], [-330, 210], [-270, 40]] },
+  coast: { name: 'Coral Coast', blurb: 'Blind crests and hairpins by the sea', time: 'day', width: 14,
+    pts: [[0, 0], [600, -30], [980, 30], [1260, -90], [1500, 80], [1430, 370], [1120, 430], [930, 640], [1060, 880], [820, 1050], [430, 960], [310, 700], [30, 650], [-130, 860], [-430, 780], [-470, 460], [-240, 310], [-300, 90]] },
+  skyline: { name: 'Skyline Speedway', blurb: 'Flat out, four wide, after dark', time: 'night', width: 17,
+    pts: [[0, 0], [900, 0], [1300, 130], [1450, 440], [1300, 760], [900, 870], [620, 770], [360, 880], [-100, 870], [-450, 720], [-570, 420], [-420, 100]] },
 };
 export const TIMES = {
   day: { sky: ['#2f6fcf', '#9cc4ee', '#dde9f3'], fog: '#bcd2e6', sun: '#fff4e2', sunI: 3, hemi: ['#d6e8ff', '#5d6b45', 1.1], dir: [-.4, .75, -.5], exp: 1, lamps: 0, grass: '#4f7d36' },
@@ -105,7 +109,7 @@ export class Track {
       const d = Math.abs(lat - this.RL[i]), rub = Math.max(0, 1 - d / 2.4) * .35, c = 1 - rub; col.push(c, c, c); }
       if (k < N) for (let a = 0; a < across; a++) { const p = k * (across + 1) + a, q = p + across + 1; idx.push(p, q, p + 1, q, q + 1, p + 1); } }
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); rg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); rg.setIndex(idx); rg.computeVertexNormals();
-    const road = new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ map: asphaltT, vertexColors: true, roughness: .82, metalness: 0 })); road.receiveShadow = true; g.add(road);
+    const road = g.userData.road = new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ map: asphaltT, vertexColors: true, roughness: .82, metalness: 0 })); road.receiveShadow = true; g.add(road);
     const white = new THREE.MeshStandardMaterial({ color: '#cfd0cc', roughness: .85 });
     ribbon(W / 2 - .45, W / 2 - .2, .05, white); ribbon(-W / 2 + .2, -W / 2 + .45, .05, white);
     // kerbs

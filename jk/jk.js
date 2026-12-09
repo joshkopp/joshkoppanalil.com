@@ -69,7 +69,9 @@ window.JK = (() => {
     const t = await token(); if (!t) return true;
     const [row] = await req('/rest/v1/jk_saves?select=data,stamp&game=eq.' + game + '&id=eq.' + S.id, { tok: t });
     if (row && Number(row.stamp) > Number(LS.get('jk-stamp-' + game) || 0)) { // newest save wins; a local one that never made it up is pushed instead
-      off = true; local().filter(mine).forEach(k => LS.del(k)); for (const k in row.data) if (mine(k)) LS.set(k, row.data[k]); LS.set('jk-stamp-' + game, row.stamp); location.reload(); return false;
+      off = true; local().filter(mine).forEach(k => LS.del(k)); for (const k in row.data) if (mine(k)) LS.set(k, row.data[k]); LS.set('jk-stamp-' + game, row.stamp);
+      try { Storage.prototype.setItem = Storage.prototype.removeItem = () => {}; } catch (e) {} // the half-booted game must not write its blank save over the one that just arrived
+      location.reload(); return false;
     }
     last = row ? JSON.stringify(Object.fromEntries(Object.keys(row.data).sort().map(k => [k, row.data[k]]))) : ''; return true;
   }
@@ -78,6 +80,7 @@ window.JK = (() => {
   function giveName() {
     const n = S.name.slice(0, 14);
     if (game === 'jet') LS.set('jkstrike-name', JSON.stringify(n)); if (game === 'lastshift') asJSON('lastshift-settings', o => { o.name = n; });
+    if (game === 'bike') asJSON('jk-throttle', o => { o.rider = { ...o.rider, name: S.name.slice(0, 12) }; });
     if (game === 'recess') asJSON('recess-settings', o => { o.name = n; }); if (game === 'jkml') asJSON('jkml-prefs', o => { o.name = n; });
   }
 
