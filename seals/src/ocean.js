@@ -4,12 +4,13 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 
 export const WAVES = [[.35, 140, .95], [1.15, 76, .55], [-.45, 41, .26]]; // dir (rad), wavelength (m), amplitude (m)
 const K = WAVES.map(([a, L, A]) => { const k = Math.PI * 2 / L; return { dx: Math.cos(a), dz: Math.sin(a), k, c: Math.sqrt(9.81 / k), A, Q: .55 / (k * A * WAVES.length) }; });
-export function waveHeight(x, z, t) { let y = 0; for (const w of K) y += w.A * Math.sin(w.k * (w.dx * x + w.dz * z - w.c * t)); return y; }
+export const SEA = { k: 1, u: { value: 1 } }; // sea state: storms make the swell taller
+export function waveHeight(x, z, t) { let y = 0; for (const w of K) y += w.A * Math.sin(w.k * (w.dx * x + w.dz * z - w.c * t)); return y * SEA.k; }
 const GLSL_WAVES = `
 const int NW = ${K.length};
-uniform float uT;
+uniform float uT; uniform float uSea;
 vec3 gerstner(vec2 p, out vec3 nrm){ vec3 o = vec3(0.); vec3 n = vec3(0., 1., 0.);
-  ${K.map((w, i) => `{ vec2 d = vec2(${w.dx.toFixed(5)}, ${w.dz.toFixed(5)}); float k = ${w.k.toFixed(6)}, A = ${w.A.toFixed(4)}, Q = ${w.Q.toFixed(5)}, f = k * (dot(d, p) - ${w.c.toFixed(5)} * uT);
+  ${K.map((w, i) => `{ vec2 d = vec2(${w.dx.toFixed(5)}, ${w.dz.toFixed(5)}); float k = ${w.k.toFixed(6)}, A = ${w.A.toFixed(4)} * uSea, Q = ${w.Q.toFixed(5)}, f = k * (dot(d, p) - ${w.c.toFixed(5)} * uT);
     o.x += Q * A * d.x * cos(f); o.z += Q * A * d.y * cos(f); o.y += A * sin(f); n.x -= d.x * k * A * cos(f); n.z -= d.y * k * A * cos(f); n.y -= Q * k * A * sin(f); }`).join('\n  ')}
   nrm = normalize(n); return o; }`;
 
@@ -21,7 +22,7 @@ export function buildOcean(Q) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length).fill(0).map((_, k) => k % 3 === 1 ? 1 : 0), 3)); g.setIndex(idx);
   const uni = { uT: { value: 0 } };
   const m = new THREE.MeshStandardMaterial({ color: '#0b3346', roughness: .09, metalness: 0, envMapIntensity: .9 });
-  m.onBeforeCompile = sh => { sh.uniforms.uT = uni.uT;
+  m.onBeforeCompile = sh => { sh.uniforms.uT = uni.uT; sh.uniforms.uSea = SEA.u;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + GLSL_WAVES + '\nvarying vec3 vWP; varying float vH;')
       .replace('#include <beginnormal_vertex>', 'vec3 wp0 = (modelMatrix * vec4(position, 1.)).xyz; vec3 gn; vec3 gd = gerstner(wp0.xz, gn); vec3 objectNormal = gn;')
       .replace('#include <begin_vertex>', 'vec3 transformed = position + gd; vH = gd.y; vWP = wp0 + gd;');

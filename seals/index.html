@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#0a1418">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700;800&family=Saira:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@1&family=Saira+Condensed:wght@600;700;800&family=Saira:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--head:"Saira Condensed";--mono:"IBM Plex Mono";--ink:#eef2f4;--muted:#a7b3b9;--dim:#6c7a82;--line:rgba(255,255,255,.12);--line2:rgba(255,255,255,.2);--acc:#ffb547;--red:#ff4d4d;--blue:#5fb3ff;--glass:rgba(8,16,20,.62);--ease:cubic-bezier(.2,.8,.2,1);--pop:cubic-bezier(.34,1.56,.64,1)}
 *{box-sizing:border-box}
@@ -96,6 +96,18 @@ body.touch #radar{width:150px;height:150px;bottom:max(10px,env(safe-area-inset-b
 .mpanel{background:linear-gradient(color-mix(in srgb,var(--acc) 70%,transparent),color-mix(in srgb,var(--acc) 70%,transparent)) left 8px top 8px/1px calc(100% - 16px) no-repeat,linear-gradient(color-mix(in srgb,var(--acc) 70%,transparent),color-mix(in srgb,var(--acc) 70%,transparent)) right 8px top 8px/1px calc(100% - 16px) no-repeat,linear-gradient(color-mix(in srgb,var(--acc) 70%,transparent),color-mix(in srgb,var(--acc) 70%,transparent)) left 8px top 8px/26px 1px no-repeat,linear-gradient(color-mix(in srgb,var(--acc) 70%,transparent),color-mix(in srgb,var(--acc) 70%,transparent)) right 8px top 8px/26px 1px no-repeat,linear-gradient(color-mix(in srgb,var(--acc) 70%,transparent),color-mix(in srgb,var(--acc) 70%,transparent)) left 8px bottom 8px/26px 1px no-repeat,linear-gradient(color-mix(in srgb,var(--acc) 70%,transparent),color-mix(in srgb,var(--acc) 70%,transparent)) right 8px bottom 8px/26px 1px no-repeat,linear-gradient(160deg,rgba(14,22,27,.88),rgba(7,12,15,.78))!important}
 .mpanel h1,#bigT,.hero h2,#ovT{text-transform:uppercase;letter-spacing:.02em!important;font-weight:800!important}.lbl,.keys{letter-spacing:.18em}
 .stat,#tinfo{background:rgba(7,13,16,.78)!important;border-color:rgba(255,181,71,.18)!important}.brand i{border-radius:4px}#radar{filter:drop-shadow(0 0 10px rgba(0,0,0,.6))}
+
+.desk{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}.desk button{background:none;border:0;padding:4px;cursor:pointer;text-align:center;transition:transform .35s var(--pop)}.desk button:hover{transform:translateY(-5px) rotate(-1.5deg)}.desk button:last-child:hover{transform:translateY(-5px) rotate(1.5deg)}.desk svg{width:100%;max-height:110px;filter:drop-shadow(0 10px 14px rgba(0,0,0,.55))}.desk b{display:block;font:italic 400 19px "IM Fell English",Georgia,serif;color:#f1deae;margin-top:2px}.desk small{color:var(--muted);font-size:12px}
+.desk .rl{transition:transform .5s var(--ease)}.desk button:hover .rl{transform:translateX(12px)}.desk .rt{animation:rt 2s linear infinite}@keyframes rt{to{stroke-dashoffset:-18}}.desk .fl{transform-box:fill-box;transform-origin:0 50%;animation:fla 1.4s ease-in-out infinite alternate}.desk .b{animation-delay:-.5s}.desk .c{animation-delay:-.9s}@keyframes fla{from{transform:skewY(-5deg)}to{transform:skewY(6deg) scaleX(.94)}}
+.scard.lock{opacity:.5;filter:saturate(.2)}.scard.no{animation:no .35s}@keyframes no{25%{transform:translateX(-7px)}60%{transform:translateX(6px)}}
+#table{position:fixed;inset:0;z-index:45;display:none}#table.on{display:block;animation:fin .3s}#table canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}#table.flags #orders{display:none}
+#orders{position:absolute;right:max(26px,3vw);bottom:26px;width:min(330px,84vw);padding:24px 26px 22px;color:#3d250c;font:italic 400 17px/1.4 "IM Fell English",Georgia,serif;background:#f3e6c4 radial-gradient(circle at 80% 110%,rgba(120,70,20,.35),transparent 60%);clip-path:polygon(0 2%,12% 0,40% 1.5%,70% 0,100% 2%,99% 40%,100% 99%,62% 98%,30% 100%,1% 98%,1.5% 50%);transform:translateY(130%) rotate(6deg);visibility:hidden;transition:transform .7s var(--pop),visibility 0s .7s}#orders.on{transform:rotate(-1.6deg);visibility:visible;transition:transform .7s var(--pop)}
+#orders p{margin:0}.od{color:#8e1f1a;font-size:14px}#orders h4{margin:2px 0 6px;font:inherit;font-size:32px;line-height:1.05}.or{margin-top:8px!important;color:#7a5526;font-size:15px}#seal{position:relative;display:block;margin:6px auto -6px;background:none;border:0;cursor:pointer;font:inherit;color:#8e1f1a;transition:transform .25s var(--pop)}#seal:hover{transform:scale(1.07) rotate(-3deg)}#seal svg{width:104px;display:block;margin:auto;filter:drop-shadow(0 5px 6px rgba(60,10,0,.5));overflow:visible}#seal .sl{fill:#a4261f;transition:transform .6s var(--ease),opacity .6s}#seal .r{fill:#b5322a}#seal .si{fill:#7a1713;transition:opacity .2s}#seal.crack .l{transform:translate(34px,30px) rotate(34deg);opacity:0}#seal.crack .r{transform:translate(-30px,26px) rotate(-28deg);opacity:0}#seal.crack .si{opacity:0}#seal.crack{animation:no .25s}
+#tip{position:absolute;left:0;top:0;padding:5px 12px;background:#f1deae;color:#3d250c;font:italic 400 16px "IM Fell English",Georgia,serif;opacity:0;pointer-events:none;transition:opacity .2s;box-shadow:0 5px 14px rgba(0,0,0,.4)}#tip.on{opacity:1}
+#rollup{position:absolute;right:22px;top:0;background:none;border:0;cursor:pointer;transform-origin:50% 0;animation:sway 3s ease-in-out infinite alternate;color:#fff4d6;font:italic 400 17px "IM Fell English",Georgia,serif;text-shadow:0 1px 4px #000}#rollup svg{width:46px;display:block}@keyframes sway{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
+.anch{display:flex;justify-content:center;gap:12px;margin:2px 0 8px}.anch svg{width:44px;fill:rgba(255,255,255,.13)}.anch svg.on{fill:var(--acc);animation:drp .7s var(--pop) calc(var(--i)*.28s) both}@keyframes drp{from{transform:translateY(-120px) rotate(-30deg);opacity:0}}
+.ingot{display:flex;align-items:center;gap:6px;justify-content:center;margin-bottom:12px;color:var(--muted)}.ingot i{width:26px;height:12px;background:linear-gradient(#dfe8ee,#8fa1ad);transform:skewX(-14deg);animation:drp .6s var(--pop) both}.ingot i:nth-child(2){animation-delay:.12s}.ingot i:nth-child(3){animation-delay:.24s}.ingot b{font:800 28px "Saira Condensed";color:#fff;margin-left:8px}.gift{margin-bottom:12px;text-align:center;font:italic 400 21px "IM Fell English",Georgia,serif;color:#f1deae;animation:rbi .6s var(--pop) 1s both}
+.tAir,.tSmk{width:52px;height:52px;border-radius:50%;font-size:20px}.tAir{right:88px;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 292px)}.tSmk{right:18px;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 304px)}
 </style>
 </head>
 <body>
@@ -113,13 +125,14 @@ body.touch #radar{width:150px;height:150px;bottom:max(10px,env(safe-area-inset-b
   <div class="mpanel">
     <h1>Iron <b>Seas</b></h1>
     <p class="sub">Range the target, lead it, fire — and ride the shell all the way in.</p>
+    <div class="desk"><button id="deskChart"><svg viewBox="0 0 150 90"><defs><linearGradient id="pp" x2="0" y2="1"><stop stop-color="#f1deae"/><stop offset="1" stop-color="#c9a866"/></linearGradient></defs><path d="M18 18h104v56H18z" fill="url(#pp)"/><path d="M30 60q14-34 34-16t44-18" fill="none" stroke="#8e1f1a" stroke-width="3" stroke-dasharray="1 8" stroke-linecap="round" class="rt"/><path d="M100 20l12 12m0-12l-12 12" stroke="#8e1f1a" stroke-width="4" stroke-linecap="round"/><rect x="8" y="10" width="16" height="72" rx="8" fill="#b98f4d"/><rect class="rl" x="116" y="10" width="16" height="72" rx="8" fill="#b98f4d"/></svg><b>Unroll the chart</b><small id="deskZ"></small></button><button id="deskFlags"><svg viewBox="0 0 150 90"><path d="M20 86V4M20 10h100" stroke="#c9b98f" stroke-width="4"/><g class="fl"><path d="M48 12h34v22H48z" fill="#d9342b"/><path d="M60 12h10v22H60z" fill="#f4f1e6"/></g><g class="fl b"><path d="M48 40h34v22H48z" fill="#1d4f9c"/><path d="M65 40h17v22H65z" fill="#f4c430"/></g><g class="fl c"><path d="M92 12h34v22H92z" fill="#f4c430"/><path d="M92 34l34-22v22z" fill="#111418"/></g><path d="M48 10v70M92 10v70" stroke="#e9dfc6" stroke-width="1.5"/></svg><b>Hoist the flags</b><small id="deskF"></small></button></div>
     <div class="lbl">Choose your ship · best <span id="best">0</span></div><div id="mShips"></div>
     <div class="lbl">After firing</div><div class="chips" id="mCam"></div>
     <div class="lbl">Mouse sensitivity</div><div class="chips" id="mSens"></div>
     <div class="lbl">Graphics</div><div class="chips" id="mQual"></div>
-    <button class="go" id="go">SET SAIL</button>
+    <button class="go" id="go">Set sail</button>
     <button class="go alt" id="cineGo">▶ CINEMATIC MODE <small>present-day fleet battle</small></button>
-    <div class="keys"><b>W</b><b>S</b> engine telegraph · <b>A</b><b>D</b> rudder<br><b>Mouse</b> aim · <b>Click</b> fire salvo · <b>Right-click</b> / <b>Shift</b> binoculars<br><b>Space</b> lock target / skip shell cam · <b>F</b> shell cam on/off<br><b>T</b> torpedoes · <b>R</b> damage control · <b>Wheel</b> zoom · <b>Esc</b> pause</div>
+    <div class="keys"><b>W</b><b>S</b> engine telegraph · <b>A</b><b>D</b> rudder<br><b>Mouse</b> aim · <b>Click</b> fire salvo · <b>Right-click</b> / <b>Shift</b> binoculars<br><b>Space</b> lock target / skip shell cam · <b>F</b> shell cam on/off<br><b>E</b> bomber strike · <b>Q</b> smoke screen<br><b>T</b> torpedoes · <b>R</b> damage control · <b>Wheel</b> zoom · <b>Esc</b> pause</div>
   </div>
   <div class="hero"><div>FIRE FOR EFFECT</div><h2>Iron Seas</h2></div>
 </div>
@@ -140,6 +153,7 @@ body.touch #radar{width:150px;height:150px;bottom:max(10px,env(safe-area-inset-b
     <div class="row" style="margin-top:8px"><span id="spd">0 kn</span><span id="tel"></span></div>
     <div class="rudder"><i id="rud"></i></div>
     <div class="row"><div id="turrets"></div><span class="mini" id="torpB">TORP</span><span class="mini" id="dcB">R · DC</span></div>
+    <div class="row" style="margin-top:7px;justify-content:flex-start"><span class="mini" id="airB">E · BOMBERS</span><span class="mini" id="smkB">Q · SMOKE</span></div>
     <div class="row" style="margin-top:6px"><span id="fires"></span><span id="flood"></span></div>
   </div>
   <div id="toast"></div>
@@ -147,15 +161,15 @@ body.touch #radar{width:150px;height:150px;bottom:max(10px,env(safe-area-inset-b
 </div>
 <div id="clickfly">CLICK TO TAKE COMMAND</div>
 <div class="touchc">
-  <button class="tb tFire" data-k="fire">FIRE</button><button class="tb tZoom" data-k="zoom">🔭</button><button class="tb tTorp" data-k="torp">TORP</button><button class="tb tDc" data-k="dc">DC</button>
+  <button class="tb tFire" data-k="fire">FIRE</button><button class="tb tZoom" data-k="zoom">🔭</button><button class="tb tTorp" data-k="torp">TORP</button><button class="tb tDc" data-k="dc">DC</button><button class="tb tAir" data-k="air">✈</button><button class="tb tSmk" data-k="smk">💨</button>
   <button class="tb tL" data-k="left">◀</button><button class="tb tR" data-k="right">▶</button><button class="tb tUp" data-k="up">▲</button><button class="tb tDn" data-k="down">▼</button>
 </div>
 <div class="ov" id="pause"><div class="card"><h3>Paused</h3><button class="btn p" id="pResume">Resume</button><button class="btn" id="pRestart">Restart battle</button><button class="btn" id="pMenu">Back to port</button></div></div>
-<div class="ov" id="over"><div class="card"><h2 id="ovT"></h2><div id="ovS"></div><div id="ovStats"></div><button class="btn p" id="ovNext">Next battle</button><button class="btn" id="ovRetry">Try again</button><button class="btn" id="ovMenu">Back to port</button></div></div>
+<div class="ov" id="over"><div class="card"><h2 id="ovT"></h2><div id="ovS"></div><div id="ovSteel"></div><div id="ovStats"></div><button class="btn p" id="ovNext">Next battle</button><button class="btn" id="ovRetry">Try again</button><button class="btn" id="ovMenu">Back to port</button></div></div>
 <div id="cine"><i class="lb t"></i><i class="lb b"></i>
   <div id="lower"><span class="tag">LIVE</span><div><b id="cineT"></b><small id="cineS"></small></div></div>
   <div class="cctl"><button id="cineN">NEXT SHOT ›</button><button id="cineX">EXIT</button></div><div class="chint">SPACE next shot · ESC exit</div></div>
 <div id="loading" class="on"><div><i></i>FITTING OUT THE FLEET</div></div>
-<script type="module" src="game.js?v=2"></script>
+<script type="module" src="game.js?v=3"></script>
 </body>
 </html>

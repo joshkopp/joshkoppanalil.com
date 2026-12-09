@@ -10,6 +10,11 @@ export const CLASSES = {
     turrets: [[.33, 0, 1], [.24, 1, 1], [-.3, 0, -1]], desc: 'Balanced. Nine 203 mm guns, decent armour, torpedoes.' },
   bb: { id: 'bb', name: 'Battleship', L: 252, B: 33, F: 9.5, D: 10, speed: 13.5, accel: .3, turn: .03, hp: 12500, cal: 406, barrels: 3, v0: 790, range: 17500, reload: 22, dmg: 2250, spread: .0075, torp: 0, camDist: 230,
     turrets: [[.3, 0, 1], [.2, 1, 1], [-.28, 0, -1]], desc: 'Slow and enormous. 406 mm guns that can delete a cruiser.' },
+  bc: { id: 'bc', name: 'Battlecruiser', L: 228, B: 28, F: 9, D: 9, speed: 17, accel: .45, turn: .038, hp: 8400, cal: 356, barrels: 2, v0: 790, range: 16000, reload: 13, dmg: 1350, spread: .0075, torp: 0, camDist: 210, prize: 'Win Night Raid',
+    turrets: [[.33, 0, 1], [.24, 1, 1], [-.22, 1, -1], [-.31, 0, -1]], desc: 'Battleship guns on a cruiser\'s engines. Do not get hit.' },
+  ld: { id: 'ld', name: 'Leviathan', L: 300, B: 41, F: 11, D: 11.5, speed: 13, accel: .28, turn: .027, hp: 19000, cal: 460, barrels: 3, v0: 790, range: 18500, reload: 24, dmg: 2700, spread: .0075, torp: 0, camDist: 270, prize: 'Sink it first',
+    turrets: [[.33, 0, 1], [.25, 1, 1], [-.22, 1, -1], [-.31, 0, -1]], desc: 'The biggest thing afloat. It used to be theirs.' },
+  mv: { id: 'mv', name: 'Freighter', L: 150, B: 21, F: 8, D: 7, speed: 10, accel: .3, turn: .03, hp: 3000, cal: 127, barrels: 1, v0: 800, range: 9500, reload: 99, dmg: 0, spread: .01, torp: 0, camDist: 170, turrets: [], npc: true, desc: '' },
 };
 // present-day ships for the cinematic (not playable)
 export const MODERN = {
@@ -48,6 +53,10 @@ function superGeo(C) {
     [.55, .45].forEach(u => { funnels.push([0, F + 9, dz(u)]); gray.push(cyl(1.9, 2.1, 7, 0, F + 4.2, dz(u), 16, -.08)); dark.push(cyl(1.95, 1.95, .8, 0, F + 7.9, dz(u) - .3, 16, -.08)); });
     gray.push(cyl(.35, .45, 16, 0, F + 12, dz(.63)), box(7, .3, .3, 0, F + 16, dz(.63))); dark.push(box(2.6, .9, .9, 0, F + 18.4, dz(.63)));
     [-1, 1].forEach(s => dark.push(...[0, 1, 2].map(k => cyl(.3, .3, 6, s * .8 + (k - 1) * .65, F + 1.2, dz(.5), 8, Math.PI / 2))));
+  } else if (C.id === 'mv') {
+    gray.push(box(B * .8, 12, 16, 0, F + 6, dz(.14)), box(B * 1.05, 2.6, 10, 0, F + 13, dz(.145))); glass.push(box(B * 1.06, 1, 10.1, 0, F + 13.3, dz(.145)));
+    funnels.push([0, F + 20, dz(.09)]); gray.push(cyl(2.2, 2.6, 8, 0, F + 15, dz(.09), 14)); dark.push(cyl(2.25, 2.25, 1.6, 0, F + 18.5, dz(.09), 14));
+    [.3, .45, .6, .75].forEach((u, i) => { dark.push(box(B * .66, 2 + (i % 2) * 3, 15, 0, F + 1.5 + (i % 2) * 1.5, dz(u))); gray.push(cyl(.5, .7, 17, 0, F + 8, dz(u - .07), 8), box(.5, .5, 14, 0, F + 14, dz(u - .03))); });
   } else if (C.id === 'ca') {
     gray.push(box(B * .62, 6, 24, 0, F + 3, dz(.6)), box(B * .48, 5, 14, 0, F + 8.5, dz(.62)), box(B * .36, 4, 9, 0, F + 13, dz(.63)), box(B * .6, 5, 22, 0, F + 2.5, dz(.33)), box(B * .4, 4, 10, 0, F + 7, dz(.32)));
     glass.push(box(B * .37, 1, 9.1, 0, F + 13.8, dz(.63)));

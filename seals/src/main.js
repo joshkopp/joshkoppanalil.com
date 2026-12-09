@@ -4,7 +4,8 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { buildOcean, buildSky, buildIslands, waveHeight, ISLANDS } from './ocean.js';
+import { buildOcean, buildSky, buildIslands, waveHeight, ISLANDS, SEA } from './ocean.js';
+import { makeFleet, ZONES } from './fleet.js';
 import { CLASSES, buildShip, insideHull, halfBeam } from './ships.js';
 import { Audio } from './audio.js';
 import { buildJet, glowTexture } from './jetmodel.js';
@@ -31,7 +32,7 @@ const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, innerWidt
 const { sky, sun } = buildSky(renderer, scene, 9, 205); scene.add(sky);
 scene.fog = new THREE.Fog('#b9a993', 2500, 26000);
 const sunL = new THREE.DirectionalLight('#ffd9a8', 2.1); sunL.position.copy(sun).multiplyScalar(1000); sunL.castShadow = Q === 'high'; sunL.shadow.mapSize.set(2048, 2048); Object.assign(sunL.shadow.camera, { left: -180, right: 180, top: 180, bottom: -180, near: 10, far: 3000 }); sunL.shadow.bias = -.0005; sunL.shadow.normalBias = .5; scene.add(sunL, sunL.target);
-scene.add(new THREE.HemisphereLight('#bcd2ec', '#3a4650', .55));
+const hemi = new THREE.HemisphereLight('#bcd2ec', '#3a4650', .55); scene.add(hemi);
 const ocean = buildOcean(Q); scene.add(ocean); scene.add(buildIslands());
 let composer = null, bloom = null;
 if (Q !== 'low') { const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: Q === 'high' ? 4 : 0 }); rt.depthTexture = new THREE.DepthTexture(1, 1); rt.depthTexture.type = THREE.FloatType;
@@ -62,7 +63,7 @@ const WHITE = [.93, .95, .97], MIST = [.8, .85, .88], BLACK = [.1, .1, .11], GRA
 
 /* ------------------------------------------------------------------ ballistics */
 const BAL = {}, EMAX = 18 * Math.PI / 180; // arcade ballistics: heavier gravity + faster shells keep real-looking arcs but sane flight times
-const TOFMAX = { dd: 9, ca: 12, bb: 15 };
+const TOFMAX = { dd: 9, ca: 12, bb: 15, bc: 14, ld: 16, mv: 9 };
 for (const C of Object.values(CLASSES).filter(c => !c.modern)) { const y0 = C.F + 4, T = TOFMAX[C.id], k = 1.5e-5;
   const sim = (elev, g, v0) => { let x = 0, y = y0, vx = v0 * Math.cos(elev), vy = v0 * Math.sin(elev), t = 0; while (y > 0 && t < 60) { const v = Math.hypot(vx, vy); vx += -k * v * vx * .01; vy += (-k * v * vy - g) * .01; x += vx * .01; y += vy * .01; t += .01; } return [x, t]; };
   let g = C.range / (1.539 * T * T), v0 = g * T / .618; for (let it = 0; it < 25; it++) { const [r] = sim(EMAX, g, v0); g *= Math.sqrt(r / C.range) ** -1 * 1; v0 = g * T / .618; const [r2] = sim(EMAX, g, v0); if (Math.abs(r2 - C.range) < 5) break; }
@@ -76,7 +77,7 @@ const ships = []; let player = null;
 const TEL = [-.3, 0, .35, .7, 1], TELN = ['ASTERN', 'STOP', '⅓ AHEAD', '⅔ AHEAD', 'FULL AHEAD'];
 const NAMES = { ally: ['Resolute', 'Valiant', 'Audacious', 'Tempest', 'Defiant', 'Sentinel', 'Intrepid'], enemy: ['Kaiser', 'Drakon', 'Varyag', 'Hydra', 'Basilisk', 'Gorgon', 'Leviathan', 'Kraken', 'Manticore'] };
 function spawnShip(cls, team, x, z, h, hpMul = 1) {
-  const mesh = buildShip(cls, team === 'enemy' ? 'enemy' : 'ally'); scene.add(mesh); const C = CLASSES[cls];
+  const mesh = buildShip(cls, team === 'enemy' ? 'enemy' : 'ally'); scene.add(mesh); const C = team === 'player' ? FL.refit(CLASSES[cls]) : CLASSES[cls];
   const s = { cls, C, team, mesh, x, z, h, v: C.speed * .7, tel: 4, rudder: 0, rudderCmd: 0, yawRate: 0, hp: C.hp * hpMul, maxHp: C.hp * hpMul, alive: true, sinking: 0, fires: [], floods: [], dc: 0, torpCd: 0, roll: 0, pitch: 0, heave: 0,
     name: team === 'player' ? 'HMS Koppanalil' : (team === 'enemy' ? 'SMS ' : 'HMS ') + NAMES[team === 'enemy' ? 'enemy' : 'ally'][Math.floor(Math.random() * 7)], turrets: mesh.userData.turrets, ai: team === 'player' ? null : { ex: gauss(), ez: gauss(), zig: 0, side: Math.random() < .5 ? 1 : -1, err: 1, lastH: 0, tgt: null, fireCd: rnd(2, 6), dir: h },
     dealt: 0, kills: 0, wake: [], wakeT: 0, smokeT: 0, engine: 1, deto: false };
@@ -216,7 +217,7 @@ function collideShips() { for (let a = 0; a < ships.length; a++) for (let b = a 
 function enemiesOf(s) { return ships.filter(o => o.alive && (o.team === 'enemy') !== (s.team === 'enemy')); }
 function leadPoint(s, tg) { let px = tg.x, pz = tg.z, tof = 0; const tf = fwdOf(tg); for (let it = 0; it < 4; it++) { const d = Math.hypot(px - s.x, pz - s.z); tof = solve(s.C, d).tof; px = tg.x + tf[0] * tg.v * tof; pz = tg.z + tf[1] * tg.v * tof; } return [px, pz, tof]; }
 function aiStep(s, dt) {
-  const ai = s.ai, C = s.C; if (!s.alive) return;
+  const ai = s.ai, C = s.C; if (!s.alive) return; if (C.id === 'mv') { s.tel = 4; s.rudderCmd = clamp(-angD(-Math.PI / 2, s.h) * 2, -1, 1); return; }
   const foes = enemiesOf(s); if (!foes.length) { s.rudderCmd = 0; return; }
   if (!ai.tgt || !ai.tgt.alive || Math.random() < dt * .02) { let bd = 1e9; for (const o of foes) { const d = Math.hypot(o.x - s.x, o.z - s.z) * (o === player ? 1.05 : 1) * rnd(.85, 1.15); if (d < bd) { bd = d; ai.tgt = o; } } ai.err = 1; }
   const tg = ai.tgt, dx = tg.x - s.x, dz = tg.z - s.z, D = Math.hypot(dx, dz), brg = Math.atan2(dx, dz), want = C.range * (C.id === 'dd' ? .45 : .62);
@@ -228,7 +229,7 @@ function aiStep(s, dt) {
   s.rudderCmd = clamp(-angD(dir, s.h) * 2.2, -1, 1); s.tel = 4;
   // guns
   const [lx, lz] = leadPoint(s, tg); const h = Math.abs(angD(tg.h, ai.lastH)); if (h > .3) ai.err = Math.min(1, ai.err + .4);
-  const e = ai.err * D * .05, aim = [lx + ai.ex * e, lz + ai.ez * e];
+  const e = ai.err * D * .05 * (tg === player ? FL.blind() : 1), aim = [lx + ai.ex * e, lz + ai.ez * e];
   aimTurrets(s, aim, dt);
   ai.fireCd -= dt; if (D < C.range * .98 && ai.fireCd <= 0) { let fired = false; for (const t of s.turrets) if (t.ready) { fireTurret(s, t, aim, false); fired = true; } if (fired) { ai.fireCd = rnd(.5, 2.5); ai.err = Math.max(.35, ai.err * .72); ai.lastH = tg.h; ai.ex = gauss(); ai.ez = gauss(); } }
   if (ai.ex === undefined) { ai.ex = gauss(); ai.ez = gauss(); }
@@ -250,20 +251,21 @@ const WAVES = n => n === 1 ? ['dd', 'dd', 'ca'] : n === 2 ? ['ca', 'ca', 'dd', '
 function startBattle(n) {
   Audio.init(); save(); for (const s of ships.slice()) removeShip(s); shells.forEach(s => scene.remove(s.mesh)); shells.length = 0; torps.forEach(t => scene.remove(t.mesh)); torps.length = 0;
   Object.assign(R, { phase: 'battle', battle: n, t: 0, shellCam: null, camImpact: null, slow: 1, torpWarn: 0, camMode: 'orbit', target: null, paused: false, shake: 0 });
-  player = spawnShip(S.ship, 'player', 0, -5200, 0); player.v = player.C.speed * .8;
-  const allies = n >= 3 ? ['bb', 'ca'] : ['ca', 'dd']; allies.forEach((c, k) => spawnShip(c, 'ally', (k ? 1 : -1) * 900, -5600 - k * 300, 0));
-  const hpMul = 1 + Math.max(0, n - 4) * .15; WAVES(n).forEach((c, k) => spawnShip(c, 'enemy', (k - (WAVES(n).length - 1) / 2) * 1100 + rnd(-200, 200), 5200 + rnd(-400, 400), Math.PI + rnd(-.2, .2), hpMul));
-  R.camYaw = 0; R.camPitch = .12; document.body.className = 'playing' + (isTouch ? ' touch' : ''); $('menu').classList.remove('on'); $('over').classList.remove('on'); $('hud').classList.add('on'); buildTags();
-  big('BATTLE ' + n, `${WAVES(n).length} enemy ships · ${CLASSES[S.ship].name}`, ''); feedClear(); last = performance.now();
+  const Z = R.zone; if (!FL.owned(S.ship)) S.ship = 'ca'; FL.onStart(); const pz = Z ? -Z.d : -5200;
+  player = spawnShip(S.ship, 'player', Z ? -300 : 0, pz, 0); player.v = player.C.speed * .8;
+  const allies = Z ? Z.al : n >= 3 ? ['bb', 'ca'] : ['ca', 'dd']; allies.forEach((c, k) => spawnShip(c, 'ally', (k ? 1 : -1) * 900, pz - 400 - k * 300, 0));
+  const hpMul = 1 + Math.max(0, n - 4) * .15; const wv = Z ? Z.w : WAVES(n); wv.forEach((c, k) => c === 'mv' ? spawnShip(c, 'enemy', 3400 + k * 320, -260 + (k % 2) * 420, -Math.PI / 2) : spawnShip(c, 'enemy', Z && Z.convoy ? 2600 - k * 700 : (k - (wv.length - 1) / 2) * 1100 + rnd(-200, 200), Z && Z.convoy ? -700 + k * 1500 : -pz + rnd(-400, 400), Z && Z.convoy ? -Math.PI / 2 : Math.PI + rnd(-.2, .2), c === 'ld' ? 1.15 : hpMul));
+  for (const s of ships) { if (s.cls === 'ld' && s.team === 'enemy') s.name = 'The Leviathan'; if (s.cls === 'mv') s.name = 'SS ' + ['Marrow', 'Pelham', 'Ostrich', 'Dunmore'][ships.filter(o => o.cls === 'mv').indexOf(s) % 4]; } R.camYaw = 0; R.camPitch = .12; document.body.className = 'playing' + (isTouch ? ' touch' : ''); $('menu').classList.remove('on'); $('over').classList.remove('on'); $('hud').classList.add('on'); buildTags();
+  big(Z ? Z.n : 'PATROL ' + n, `${wv.length} enemy ship${wv.length > 1 ? 's' : ''} · ${CLASSES[S.ship].name}`, ''); feedClear(); last = performance.now();
 }
 function endBattle(won) {
   if (R.phase !== 'battle') return; R.phase = 'over'; const sc = Math.round(R.dealt + R.kills * 1500 + (won ? 3000 * R.battle : 0)); R.score += sc;
-  if (won) { R.wins++; Audio.win(); } else Audio.lose(); const isBest = R.score > best; if (isBest) { best = R.score; try { localStorage.setItem('jkn-best', best); } catch (e) {} }
-  $('ovT').textContent = won ? 'Victory' : 'Ship lost'; $('ovT').className = won ? 'good' : 'bad'; $('ovS').textContent = won ? `Battle ${R.battle} won — the enemy fleet is at the bottom of the sea.` : `Battle ${R.battle} — ${player.name} has been sunk.`;
+  FL.onEnd(won); if (won) { R.wins++; Audio.win(); } else Audio.lose(); const isBest = R.score > best; if (isBest) { best = R.score; try { localStorage.setItem('jkn-best', best); } catch (e) {} }
+  $('ovT').textContent = won ? 'Victory' : R.slip >= 2 ? 'They got away' : 'Ship lost'; $('ovT').className = won ? 'good' : 'bad'; $('ovS').textContent = won ? (R.zone ? R.zone.n + ' is yours.' : `Patrol ${R.battle} won. The enemy fleet is at the bottom of the sea.`) : R.zone && R.zone.convoy && R.slip >= 2 ? 'The convoy got through.' : `${player.name} has been sunk.`;
   $('ovStats').innerHTML = [['Ships sunk', R.kills], ['Damage dealt', Math.round(R.dealt).toLocaleString()], ['Battles won', R.wins], ['Total score', R.score.toLocaleString()]].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('') + (isBest ? '<p class="nb">New best!</p>' : `<p>Best ${best.toLocaleString()}</p>`);
-  $('ovNext').style.display = won ? '' : 'none'; $('ovRetry').textContent = won ? 'Change ship' : 'Try again'; $('over').classList.add('on'); Audio.stopLoops(); if (document.pointerLockElement) document.exitPointerLock();
+  $('ovNext').style.display = won ? '' : 'none'; $('ovNext').textContent = R.zone ? 'Back to the chart' : 'Keep sailing'; $('ovRetry').textContent = won && !R.zone ? 'Change ship' : 'Try again'; $('over').classList.add('on'); Audio.stopLoops(); if (document.pointerLockElement) document.exitPointerLock();
 }
-$('ovNext').onclick = () => { Audio.click(); startBattle(R.battle + 1); }; $('ovRetry').onclick = () => { Audio.click(); if ($('ovRetry').textContent === 'Try again') { R.score = 0; R.kills = 0; R.dealt = 0; R.wins = 0; startBattle(1); } else toMenu(); }; $('ovMenu').onclick = () => toMenu();
+$('ovNext').onclick = () => { Audio.click(); if (R.zone) { toMenu(); FL.show('chart'); } else startBattle(R.battle + 1); }; $('ovRetry').onclick = () => { Audio.click(); if ($('ovRetry').textContent === 'Try again') { R.score = 0; R.kills = 0; R.dealt = 0; R.wins = 0; startBattle(1); lockPointer(); } else toMenu(); }; $('ovMenu').onclick = () => toMenu();
 
 /* ------------------------------------------------------------------ input */
 const keys = {}, touchK = {}; let mouseDown = false;
@@ -276,14 +278,14 @@ addEventListener('wheel', e => { if (R.phase === 'battle') R.camDist = clamp(R.c
 document.addEventListener('pointerlockchange', () => { $('clickfly').classList.toggle('on', R.phase === 'battle' && !document.pointerLockElement && !isTouch && !R.paused); });
 addEventListener('keydown', e => { keys[e.code] = true; Audio.init(); if (R.phase === 'cine') { if (e.code === 'Escape') toMenu(); if (e.code === 'Space' || e.code === 'ArrowRight') { e.preventDefault(); nextShot(); } if (e.code === 'KeyM') $('snd').textContent = Audio.toggle() ? '🔊' : '🔇'; return; } if (R.phase !== 'battle') return; const p = player;
   if (p && p.alive) { if (e.code === 'KeyW' || e.code === 'ArrowUp') { p.tel = Math.min(4, p.tel + 1); toast(TELN[p.tel]); } if (e.code === 'KeyS' || e.code === 'ArrowDown') { p.tel = Math.max(0, p.tel - 1); toast(TELN[p.tel]); }
-    if (e.code === 'KeyT') playerTorps(); if (e.code === 'KeyR') damageControl(); }
+    if (e.code === 'KeyT') playerTorps(); if (e.code === 'KeyR') damageControl(); if (e.code === 'KeyE' && !e.repeat) FL.air(); if (e.code === 'KeyQ' && !e.repeat) FL.smokeOn(); }
   if (e.code === 'KeyF' || e.code === 'KeyV') { if (R.shellCam || R.camImpact) { R.shellCam = null; R.camImpact = null; } else { S.shellCam = !S.shellCam; save(); toast(S.shellCam ? 'SHELL CAM ON' : 'SHELL CAM OFF'); } }
   if (e.code === 'Space') { e.preventDefault(); if (R.shellCam || R.camImpact) { R.shellCam = null; R.camImpact = null; } else lockTarget(); }
   if (e.code === 'ShiftLeft') R.zoom = !R.zoom; if (e.code === 'KeyM') $('snd').textContent = Audio.toggle() ? '🔊' : '🔇'; if (e.code === 'Escape' || e.code === 'KeyP') togglePause(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 document.querySelectorAll('[data-k]').forEach(b => { const k = b.dataset.k;
   b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); Audio.init(); touchK[k] = true; b.classList.add('on'); const p = player;
-    if (k === 'fire') playerFire(); if (k === 'zoom') R.zoom = !R.zoom; if (k === 'torp') playerTorps(); if (k === 'dc') damageControl(); if (k === 'up' && p) { p.tel = Math.min(4, p.tel + 1); toast(TELN[p.tel]); } if (k === 'down' && p) { p.tel = Math.max(0, p.tel - 1); toast(TELN[p.tel]); }
+    if (k === 'fire') playerFire(); if (k === 'zoom') R.zoom = !R.zoom; if (k === 'torp') playerTorps(); if (k === 'dc') damageControl(); if (k === 'air') FL.air(); if (k === 'smk') FL.smokeOn(); if (k === 'up' && p) { p.tel = Math.min(4, p.tel + 1); toast(TELN[p.tel]); } if (k === 'down' && p) { p.tel = Math.max(0, p.tel - 1); toast(TELN[p.tel]); }
     if (k === 'cam') { if (R.shellCam || R.camImpact) { R.shellCam = null; R.camImpact = null; } else { S.shellCam = !S.shellCam; save(); toast(S.shellCam ? 'SHELL CAM ON' : 'SHELL CAM OFF'); } } if (k === 'pause') togglePause(); });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => b.addEventListener(ev, () => { touchK[k] = false; b.classList.remove('on'); })); });
 // touch: drag anywhere to look around
@@ -299,7 +301,7 @@ function playerFire() { const p = player; if (!p || !p.alive || R.phase !== 'bat
   if (!shot.length) { const rl = Math.min(...p.turrets.filter(t => !(t.broken > 0)).map(t => Math.max(0, t.reload))); toast(p.turrets.every(t => !t.canBear) ? 'GUNS CAN\'T BEAR' : rl > 0 ? 'RELOADING ' + rl.toFixed(1) + 's' : 'TURRETS TRAVERSING'); return; }
   if (S.shellCam && !R.shellCam) { const sl = shot[Math.floor(shot.length / 2)]; sl.cam = true; R.shellCam = sl; R.camImpact = null; R.straddle = 0; } }
 function playerTorps() { const p = player; if (!p || !p.alive || !p.C.torp) return; if (p.torpCd > 0) { toast('TORPEDOES RELOADING ' + Math.ceil(p.torpCd) + 's'); return; } const h = Math.atan2(R.aim[0] - p.x, R.aim[1] - p.z); if (Math.abs(Math.abs(angD(h, p.h)) - Math.PI / 2) > 1.1) { toast('TURN BROADSIDE TO FIRE TORPEDOES'); return; } launchTorps(p, h); }
-function damageControl() { const p = player; if (!p || !p.alive) return; if (p.dc > 0) { toast('DAMAGE CONTROL READY IN ' + Math.ceil(p.dc) + 's'); return; } if (!p.fires.length && !p.floods.length) { toast('NO FIRES OR FLOODING'); return; } p.fires = []; p.floods = []; p.dc = 50; toast('DAMAGE CONTROL — FIRES OUT'); Audio.ding(); }
+function damageControl() { const p = player; if (!p || !p.alive) return; if (p.dc > 0) { toast('DAMAGE CONTROL READY IN ' + Math.ceil(p.dc) + 's'); return; } if (!p.fires.length && !p.floods.length) { toast('NO FIRES OR FLOODING'); return; } p.fires = []; p.floods = []; p.dc = FL.dcCd(); toast('DAMAGE CONTROL — FIRES OUT'); Audio.ding(); }
 function lockTarget() { let bestS = null, bd = 1e9; for (const s of ships) { if (s.team !== 'enemy' || !s.alive) continue; v3.set(s.x, 15, s.z).project(cam); if (v3.z > 1) continue; const d = Math.hypot(v3.x, v3.y); if (d < bd) { bd = d; bestS = s; } } if (bestS) { R.target = bestS; R.manual = true; toast('TARGET: ' + bestS.name.toUpperCase()); } }
 
 /* ------------------------------------------------------------------ step + camera */
@@ -310,7 +312,7 @@ function step(dt) {
   for (const s of ships) { if (s.ai) aiStep(s, dt); }
   if (player && R.aim) aimTurrets(player, R.aim, dt);
   for (const s of ships.slice()) { shipStep(s, dt, t); if (!s.alive && s.sinking > 32 && s !== player) removeShip(s); }
-  collideShips(); updateShells(dt, t); updateTorps(dt, t);
+  collideShips(); updateShells(dt, t); updateTorps(dt, t); FL.step(dt, t);
 }
 function computeAim() {
   cam.updateMatrixWorld(); ray.origin.copy(cam.position); ray.direction.set(0, 0, -1).applyQuaternion(cam.quaternion);
@@ -346,7 +348,7 @@ function updateCamera(dt) {
 
 /* ------------------------------------------------------------------ visuals + HUD */
 function updateVisuals(dt, t) {
-  ocean.userData.uni.uT.value = t;
+  ocean.userData.uni.uT.value = t; FL.weatherStep(dt, t);
   for (const s of ships) { const m = s.mesh, u = m.userData; m.position.set(s.x, s.heave, s.z); m.rotation.set(0, s.h, 0); if (!s.broken) u.body.rotation.set(-s.pitch, 0, s.roll); updateWake(s, dt, t);
     const f = fwdOf(s), C = s.C;
     // bow spray, funnel smoke, fires
@@ -379,11 +381,11 @@ function updateHUD(dt) {
   // ship status
   $('hpBar').style.width = (p.hp / p.maxHp * 100) + '%'; setTxt('hpT', Math.max(0, Math.round(p.hp)).toLocaleString() + ' / ' + Math.round(p.maxHp).toLocaleString());
   setTxt('spd', Math.round(Math.abs(p.v) * KN) + ' kn'); setTxt('tel', TELN[p.tel]); $('rud').style.left = (50 + p.rudder * 45) + '%';
-  setTxt('fires', p.fires.length ? '🔥 ' + p.fires.length : ''); setTxt('flood', p.floods.length ? '💧 ' + p.floods.length : ''); $('dcB').style.setProperty('--p', p.dc > 0 ? 1 - p.dc / 50 : 1); $('dcB').classList.toggle('ready', p.dc <= 0 && (p.fires.length + p.floods.length) > 0);
+  setTxt('fires', p.fires.length ? '🔥 ' + p.fires.length : ''); setTxt('flood', p.floods.length ? '💧 ' + p.floods.length : ''); $('dcB').style.setProperty('--p', p.dc > 0 ? 1 - p.dc / FL.dcCd() : 1); FL.hud(); $('dcB').classList.toggle('ready', p.dc <= 0 && (p.fires.length + p.floods.length) > 0);
   const tu = $('turrets'); if (tu.children.length !== p.turrets.length) tu.innerHTML = p.turrets.map(() => '<i></i>').join('');
   p.turrets.forEach((t, k) => { const e = tu.children[k]; e.className = t.broken > 0 ? 'x' : !t.canBear ? 'n' : t.ready ? 'r' : 'l'; e.style.setProperty('--p', t.reload > 0 ? 1 - t.reload / C.reload : 1); });
   $('torpB').style.display = C.torp ? '' : 'none'; $('torpB').style.setProperty('--p', p.torpCd > 0 ? 1 - p.torpCd / (C.id === 'dd' ? 28 : 40) : 1); $('torpB').classList.toggle('ready', p.torpCd <= 0);
-  const en = ships.filter(s => s.team === 'enemy'), al = ships.filter(s => s.team !== 'enemy'); setTxt('bInfoT', `BATTLE ${R.battle} · ENEMIES ${en.filter(s => s.alive).length} · ALLIES ${al.filter(s => s.alive).length}`); setTxt('score', (R.score + Math.round(R.dealt + R.kills * 1500)).toLocaleString());
+  const en = ships.filter(s => s.team === 'enemy'), al = ships.filter(s => s.team !== 'enemy'); setTxt('bInfoT', `${R.zone ? R.zone.n.toUpperCase() : 'PATROL ' + R.battle} · ENEMIES ${en.filter(s => s.alive).length} · ALLIES ${al.filter(s => s.alive).length}`); setTxt('score', (R.score + Math.round(R.dealt + R.kills * 1500)).toLocaleString());
   if (R.torpWarn > 0) { R.torpWarn -= dt; } $('torpW').classList.toggle('on', R.torpWarn > 0);
   // tags
   for (const [s, o] of tags) { if (!ships.includes(s) || !s.alive || R.shellCam) { o.d.style.display = 'none'; continue; } v3.set(s.x, s.C.F * 3 + 30, s.z).project(cam); if (v3.z > 1) { o.d.style.display = 'none'; continue; } const d = Math.hypot(s.x - p.x, s.z - p.z);
@@ -409,7 +411,7 @@ function mergeG(arr) { const out = arr.map(x => { const y = x.index ? x.toNonInd
 const missileMat = new THREE.MeshStandardMaterial({ color: '#e8e8e4', roughness: .45, metalness: .3 });
 const flash = new THREE.PointLight('#ffb070', 0, 3000, 1.2); scene.add(flash);
 function cineClear() { for (const s of ships.slice()) removeShip(s); for (const j of CINE.jets) scene.remove(j.mesh); for (const m of CINE.missiles) { scene.remove(m.mesh); } for (const p of CINE.parked) scene.remove(p.mesh); CINE.jets = []; CINE.missiles = []; CINE.parked = []; flash.intensity = 0; }
-function cineStart() { Audio.init(); R.phase = 'cine'; R.paused = false; renderer.localClippingEnabled = true; document.body.className = 'cine' + (isTouch ? ' touch' : ''); $('menu').classList.remove('on'); $('hud').classList.remove('on'); cineReset(); }
+function cineStart() { Audio.init(); FL.weather('clear'); R.phase = 'cine'; R.paused = false; renderer.localClippingEnabled = true; document.body.className = 'cine' + (isTouch ? ' touch' : ''); $('menu').classList.remove('on'); $('hud').classList.remove('on'); cineReset(); }
 function cineReset() {
   cineClear(); player = null; R.t = 0;
   const S1 = (cls, team, x, z, h, name, tel = 3) => { const s = spawnShip(cls, team, x, z, h); s.ai = null; s.tel = tel; s.name = name; s.v = s.C.speed * TEL[tel]; return s; };
@@ -516,17 +518,17 @@ function cineCamera(dt) { const sh = CINE.shots[CINE.shotI]; if (sh) sh.cam(dt);
 
 /* ------------------------------------------------------------------ menu + loop */
 function paintMenu() {
-  $('mShips').innerHTML = Object.values(CLASSES).filter(c => !c.modern).map(c => `<button class="scard${S.ship === c.id ? ' on' : ''}" data-id="${c.id}"><b>${c.name}</b><p>${c.desc}</p><div class="st"><span>SPEED <i style="--v:${c.speed / 20}"></i></span><span>GUNS <i style="--v:${c.cal / 406}"></i></span><span>HULL <i style="--v:${c.hp / 12500}"></i></span><span>RANGE <i style="--v:${c.range / 17500}"></i></span></div></button>`).join('');
-  document.querySelectorAll('.scard').forEach(b => b.onclick = () => { Audio.init(); Audio.click(); S.ship = b.dataset.id; save(); paintMenu(); menuShip(); });
+  $('mShips').innerHTML = Object.values(CLASSES).filter(c => !c.modern && !c.npc).map(c => `<button class="scard${S.ship === c.id ? ' on' : ''}${FL.owned(c.id) ? '' : ' lock'}" data-id="${c.id}"><b>${c.name}</b><p>${FL.owned(c.id) ? c.desc : c.prize + ' to add it to your fleet.'}</p><div class="st"><span>SPEED <i style="--v:${c.speed / 20}"></i></span><span>GUNS <i style="--v:${c.cal / 406}"></i></span><span>HULL <i style="--v:${c.hp / 12500}"></i></span><span>RANGE <i style="--v:${c.range / 17500}"></i></span></div></button>`).join('');
+  document.querySelectorAll('.scard').forEach(b => b.onclick = () => { Audio.init(); if (!FL.owned(b.dataset.id)) { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); return; } Audio.click(); S.ship = b.dataset.id; save(); paintMenu(); menuShip(); });
   const ch = (id, opts, key, after) => { const el = $(id); el.innerHTML = ''; opts.forEach(([v, l]) => { const b = document.createElement('button'); b.className = 'chip' + (S[key] === v ? ' on' : ''); b.textContent = l; b.onclick = () => { Audio.click(); S[key] = v; save(); paintMenu(); after && after(); }; el.appendChild(b); }); };
   ch('mCam', [[true, 'Follow shells'], [false, 'Stay on ship']], 'shellCam'); ch('mSens', [[.6, 'Low'], [1, 'Medium'], [1.6, 'High']], 'sens'); ch('mQual', [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], 'quality', () => location.reload());
-  $('best').textContent = best.toLocaleString();
+  $('best').textContent = best.toLocaleString(); FL.paint();
 }
-function menuShip() { for (const s of ships.slice()) removeShip(s); player = spawnShip(S.ship, 'player', 0, 0, .6); player.tel = 3; spawnShip('dd', 'ally', -600, -900, .6).tel = 3; }
-function toMenu() { cineClear(); document.body.classList.remove('cine'); R.phase = 'menu'; R.paused = false; Audio.stopLoops(); shells.forEach(s => scene.remove(s.mesh)); shells.length = 0; torps.forEach(t => scene.remove(t.mesh)); torps.length = 0; R.score = 0; R.kills = 0; R.dealt = 0; R.wins = 0; R.shellCam = null; R.camImpact = null;
+function menuShip() { if (!FL.owned(S.ship)) S.ship = 'ca'; for (const s of ships.slice()) removeShip(s); player = spawnShip(S.ship, 'player', 0, 0, .6); player.tel = 3; spawnShip('dd', 'ally', -600, -900, .6).tel = 3; }
+function toMenu() { cineClear(); FL.clear(); FL.weather('clear'); R.zone = null; document.body.classList.remove('cine'); R.phase = 'menu'; R.paused = false; Audio.stopLoops(); shells.forEach(s => scene.remove(s.mesh)); shells.length = 0; torps.forEach(t => scene.remove(t.mesh)); torps.length = 0; R.score = 0; R.kills = 0; R.dealt = 0; R.wins = 0; R.shellCam = null; R.camImpact = null;
   document.body.className = isTouch ? 'touch' : ''; $('hud').classList.remove('on'); $('over').classList.remove('on'); $('pause').classList.remove('on'); $('menu').classList.add('on'); $('clickfly').classList.remove('on'); menuShip(); paintMenu(); if (document.pointerLockElement) document.exitPointerLock(); }
 $('cineGo').onclick = () => { Audio.click(); cineStart(); }; $('cineX').onclick = () => toMenu(); $('cineN').onclick = () => nextShot();
-$('go').onclick = () => { Audio.init(); Audio.click(); R.score = 0; R.kills = 0; R.dealt = 0; R.wins = 0; startBattle(1); lockPointer(); };
+$('go').onclick = () => { Audio.init(); Audio.click(); FL.show('chart'); };
 $('snd').onclick = () => { Audio.init(); $('snd').textContent = Audio.toggle() ? '🔊' : '🔇'; }; $('snd').textContent = Audio.on ? '🔊' : '🔇';
 
 let last = performance.now(), fpsT = 0, fpsN = 0;
@@ -540,5 +542,8 @@ function frame(now) {
   if (composer && !window.__direct) composer.render(); else renderer.render(scene, cam);
   fpsT += dt; fpsN++; if (fpsT > 2) { const fps = fpsN / fpsT; fpsT = 0; fpsN = 0; const ps = prScale; if (fps < 40 && prScale > .6) prScale = Math.max(.6, prScale - .1); else if (fps > 57 && prScale < 1) prScale = Math.min(1, prScale + .05); if (ps !== prScale) resize(); }
 }
+const FLX = { scene, sky, sun, sunL, hemi, cam, R, S, CLASSES, smoke, fire, water, Audio, SEA, fwdOf, toLocal, player: () => player, ships: () => ships, toast, ribbon, feed, big, impactFX, splashFX, damage, removeShip, spawnShip, buildTags, endBattle,
+  begin(z) { R.zone = z; R.score = 0; R.kills = 0; R.dealt = 0; R.wins = 0; startBattle(1); lockPointer(); } };
+const FL = makeFleet(FLX);
 menuShip(); paintMenu(); renderer.compile(scene, cam); $('menu').classList.add('on'); $('loading').classList.remove('on'); requestAnimationFrame(frame);
-window.__nv = { cineStep(h) { const sdt = h * R.slow; step(sdt); cineUpdate(sdt); updateVisuals(sdt, R.t); updateCamera(h); }, S, R, get ships() { return ships; }, get player() { return player; }, shells, torps, step, startBattle, toMenu, cam, renderer, playerFire, computeAim, solve, BAL };
+window.__nv = { FL, endBattle, ZONES, begin: z => FLX.begin(z), cineStep(h) { const sdt = h * R.slow; step(sdt); cineUpdate(sdt); updateVisuals(sdt, R.t); updateCamera(h); }, S, R, get ships() { return ships; }, get player() { return player; }, shells, torps, step, startBattle, toMenu, cam, renderer, playerFire, computeAim, solve, BAL };
