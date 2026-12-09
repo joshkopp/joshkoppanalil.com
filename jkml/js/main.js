@@ -1,6 +1,7 @@
 // JKML · Word Bomb — multiplayer word party game.
 // The host's browser is the referee: it owns turns, the hidden bomb timer, lives and the dictionary check.
 import { Mesh, newCode, MAX_PLAYERS } from './mesh.js';
+import { makeFun, skinSvg, SKINS, POW, TWIST, BOTS } from './fun.js?v=1';
 
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search), LOCAL = Q.has('local');
@@ -56,6 +57,7 @@ function needName() { P.name = $('name').value.trim().slice(0, 16); store.set('p
 $('bCreate').onclick = () => { A.init(); if (!needName()) enter('create'); };
 $('bJoin').onclick = () => { A.init(); if (!needName()) enter('join', $('code').value.trim().toUpperCase()); };
 $('code').oninput = () => { $('code').value = $('code').value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); };
+const paintCode = () => { const v = $('code').value; document.querySelectorAll('.codek i').forEach((e, i) => { const on = !!v[i]; if (on && e.textContent !== v[i]) { e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); } e.textContent = v[i] || ''; e.classList.toggle('e', !on); e.classList.toggle('nx', i === v.length); }); }; $('code').addEventListener('input', () => { A.init(); A.key(); paintCode(); }); $('code').onfocus = () => document.querySelector('.codek').classList.add('f'); $('code').onblur = () => document.querySelector('.codek').classList.remove('f'); setTimeout(paintCode, 0);
 $('code').onkeydown = e => { if (e.key === 'Enter') $('bJoin').click(); };
 $('name').onkeydown = e => { if (e.key === 'Enter') ($('code').value.length === 4 ? $('bJoin') : $('bCreate')).click(); };
 if (session && session.code) { $('bRejoin').classList.remove('hidden'); $('bRejoin').textContent = 'Rejoin room ' + session.code; }
@@ -86,12 +88,19 @@ $('bMic').onclick = async () => { A.init(); try { if (!mesh.micOn) await mesh.en
 $('bDeaf').onclick = () => { mesh.setDeaf(!mesh.deaf); renderVoice(); };
 function renderVoice() { if (!mesh) return; $('bMic').textContent = !mesh.micOn ? '🎙 Voice off' : mesh.micMuted ? '🎙 Muted' : '🎙 Voice on'; $('bMic').classList.toggle('on', mesh.micOn && !mesh.micMuted); $('bDeaf').textContent = mesh.deaf ? '🔇' : '🔊'; }
 
+// ================================================================== extras (book, tiles, throwing, solo)
+const F = makeFun({ A, store, toast, words: () => WORDS, prompts: () => PROMPTS, onSkin: k => { if (mesh && G.phase === 'room') mesh.sendTo(mesh.hostId(), { t: 'rq', k: 'skin', s: k }); }, paint: paintMenu });
+function paintMenu() { $('menuBomb').innerHTML = skinSvg(F.B.skin); $('bkInk').textContent = F.B.ink + ' ink'; $('soloB').textContent = F.B.best ? 'best ' + F.B.best : 'solo'; }
+$('bBook').onclick = () => { A.init(); F.book(); }; $('bSolo').onclick = async () => { A.init(); $('menuErr').textContent = 'Finding a dictionary…'; await dictReady; $('menuErr').textContent = ''; F.solo(); }; $('bBook2').onclick = () => F.book(); paintMenu();
+const seatEl = id => document.querySelector(`.seat[data-id="${id}"]`);
+$('seats').addEventListener('click', e => { const s = e.target.closest('.seat'); if (!s || s.dataset.id === myId) return; const it = F.canThrow(); if (!it) return; mesh.sendAll({ t: 'thr', to: s.dataset.id, it }); F.thrown(seatEl(myId), s, it); });
 // ================================================================== networking
 function bind() {
   mesh.on('presence', () => { if (G.H) hostPresence(); else if (isHost() && G.phase === 'room') hostTakeover(); render(); });
   mesh.on('st', (m, from) => { if (from === mesh.hostId() || from === myId) applyState(m.s); });
   mesh.on('ev', (m, from) => { if (from === mesh.hostId() || from === myId) onEvent(m); });
-  mesh.on('ty', (m, from) => { G.typing[from] = m.text; renderTyping(from); });
+  mesh.on('ty', (m, from) => { const id = m.bot && from === mesh.hostId() ? m.bot : from; G.typing[id] = m.text; renderTyping(id); });
+  mesh.on('thr', (m, from) => { if (!G.chatMuted.has(from) && typeof m.it === 'string' && m.it.length < 6) F.thrown(seatEl(from), seatEl(m.to), m.it); });
   mesh.on('chat', (m, from) => { if (!G.chatMuted.has(from)) chat(m.name, m.text, m.color); });
   mesh.on('rq', (m, from) => { if (G.H) hostReq(from, m); });
 }
@@ -101,19 +110,19 @@ $('chatIn').onkeydown = e => { if (e.key !== 'Enter') return; const t = $('chatI
 
 // ================================================================== host (referee)
 function hostInit(from) {
-  G.H = { st: from || { v: 0, ph: 'lobby', players: [], settings: { lives: 2, maxLives: 3, diff: 'normal', minTurn: 5 }, turn: null, prompt: '', used: [], round: 0, winner: null, recent: [] }, deadline: 0, timer: null };
+  G.H = { st: from || { v: 0, ph: 'lobby', players: [], settings: { lives: 2, maxLives: 3, diff: 'normal', minTurn: 5, mode: 'classic' }, turn: null, prompt: '', used: [], round: 0, winner: null, recent: [] }, deadline: 0, timer: null };
   hostTimer(); hostCommit();
 }
 function hostTakeover() { // previous host left
   if (G.H) return; hostInit(G.st ? JSON.parse(JSON.stringify(G.st)) : null); sys('You are now the host.');
-  if (G.H.st.ph === 'play') hostNewDeadline();
+  if (G.H.st.ph === 'play') { hostNewDeadline(); setTimeout(hostBot, 400); }
   hostPresence();
 }
 function hostCommit() { const H = G.H; H.st.v++; const m = { t: 'st', s: H.st }; mesh.sendAll(m); applyState(H.st); }
 function hostEv(m) { m.t = 'ev'; mesh.sendAll(m); onEvent(m); }
 function hostPresence() {
   const H = G.H, ids = new Set(mesh.players().map(p => p.id)); let ch = false;
-  for (const p of H.st.players) { const c = ids.has(p.id); if (p.conn !== c) { p.conn = c; p.goneAt = c ? 0 : Date.now(); ch = true; } }
+  for (const p of H.st.players) { const c = !!p.bot || ids.has(p.id); if (p.conn !== c) { p.conn = c; p.goneAt = c ? 0 : Date.now(); ch = true; } }
   if (H.st.ph !== 'play') { const n = H.st.players.length; H.st.players = H.st.players.filter(p => p.conn); if (H.st.players.length !== n) ch = true; }
   if (ch) hostCommit();
 }
@@ -124,23 +133,27 @@ function hostReq(from, m) {
     case 'join': {
       if (S.ph === 'play' || p || S.players.length >= MAX_PLAYERS) return;
       const used = new Set(S.players.map(q => q.color));
-      S.players.push({ id: from, name: (m.name || 'Player').slice(0, 16), emoji: m.emoji || '🙂', color: COLORS.find(c => !used.has(c)) || COLORS[0], lives: 0, alive: false, letters: '', words: 0, best: '', conn: true });
+      S.players.push({ id: from, name: (m.name || 'Player').slice(0, 16), emoji: m.emoji || '🙂', color: COLORS.find(c => !used.has(c)) || COLORS[0], lives: 0, alive: false, letters: '', words: 0, best: '', conn: true, skin: SKINS[m.skin] ? m.skin : 'classic', pow: [] });
       hostCommit(); break;
     }
+    case 'skin': if (p && SKINS[m.s]) { p.skin = m.s; hostCommit(); } break;
+    case 'bot': { if (from !== mesh.hostId() || S.ph === 'play' || S.players.length >= MAX_PLAYERS) return; const b = BOTS.find(q => !S.players.some(w => w.name === q.n)); if (!b) { S.players = S.players.filter(q => !q.bot); hostCommit(); return; } const uc = new Set(S.players.map(q => q.color)); S.players.push({ id: 'bot' + Math.random().toString(36).slice(2, 7), bot: b.s, name: b.n, emoji: b.e, color: COLORS.find(c => !uc.has(c)) || COLORS[0], lives: 0, alive: false, letters: '', words: 0, best: '', conn: true, skin: Object.keys(SKINS)[Math.floor(Math.random() * 8)], pow: [] }); hostCommit(); break; }
+    case 'pow': { if (S.ph !== 'play' || S.turn !== from || !p || !p.pow || !p.pow[m.i]) return; const w = p.pow.splice(m.i, 1)[0]; hostEv({ k: 'pow', id: from, p: w }); if (w === 'ice') { H.deadline = Math.max(H.deadline, now()) + 6000; hostCommit(); } else if (w === 'swap') { S.prompt = pickPrompt(); S.twist = ''; hostCommit(); } else if (w === 'pass') hostNextTurn(nextAlive(from)); else { S.dir = -(S.dir || 1); hostNextTurn(nextAlive(from)); } break; }
     case 'leaveSeat': if (S.ph !== 'play' && p) { S.players = S.players.filter(q => q !== p); hostCommit(); } break;
     case 'settings': if (from === mesh.hostId() && S.ph !== 'play') { Object.assign(S.settings, m.s); hostCommit(); } break;
     case 'start': {
       if (from !== mesh.hostId() || S.ph === 'play' || !S.players.length || !WORDS) return;
       for (let i = S.players.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [S.players[i], S.players[j]] = [S.players[j], S.players[i]]; }
-      S.players.forEach(q => Object.assign(q, { lives: S.settings.lives, alive: true, letters: '', words: 0, best: '' }));
-      Object.assign(S, { ph: 'play', used: [], round: S.round + 1, winner: null, recent: [], turnN: 0 });
+      S.players.forEach(q => Object.assign(q, { lives: S.settings.lives, alive: true, letters: '', words: 0, best: '', pow: [] }));
+      Object.assign(S, { ph: 'play', used: [], round: S.round + 1, winner: null, recent: [], turnN: 0, dir: 1, twist: '' });
       hostEv({ k: 'start' }); hostNextTurn(S.players[0].id); break;
     }
     case 'word': {
       if (S.ph !== 'play' || S.turn !== from || !p) return;
       const w = String(m.w || '').toLowerCase().replace(/[^a-z]/g, '');
       let why = null;
-      if (!w.includes(S.prompt)) why = 'Missing ' + S.prompt.toUpperCase();
+      const tw = S.twist; if (tw === 'start' && !w.startsWith(S.prompt)) why = 'Has to start with ' + S.prompt.toUpperCase(); else if (tw === 'end' && !w.endsWith(S.prompt)) why = 'Has to end with ' + S.prompt.toUpperCase(); else if (tw === 'long' && w.length < 7) why = 'Seven letters or more'; else if (tw === 'noe' && w.includes('e')) why = 'No letter E';
+      else if (!w.includes(S.prompt)) why = 'Missing ' + S.prompt.toUpperCase();
       else if (!WORDS.has(w)) why = 'Not in the dictionary';
       else if (S.used.includes(w)) why = 'Already used';
       if (why) { hostEv({ k: 'bad', id: from, w, why }); return; }
@@ -148,13 +161,14 @@ function hostReq(from, m) {
       let life = false;
       for (const ch of w) if (BONUS.includes(ch) && !p.letters.includes(ch)) p.letters += ch;
       if (p.letters.length >= BONUS.length) { p.letters = ''; if (p.lives < S.settings.maxLives) { p.lives++; life = true; } }
-      hostEv({ k: 'ok', id: from, w, life });
+      let got = ''; if (w.length >= 8) { p.pow = p.pow || []; if (p.pow.length < 3) { got = Object.keys(POW)[Math.floor(Math.random() * 4)]; p.pow.push(got); } }
+      hostEv({ k: 'ok', id: from, w, life, got });
       hostNextTurn(nextAlive(from));
       break;
     }
   }
 }
-function nextAlive(id) { const S = G.H.st, n = S.players.length, i = S.players.findIndex(p => p.id === id); for (let k = 1; k <= n; k++) { const q = S.players[(i + k) % n]; if (q.alive) return q.id; } return id; }
+function nextAlive(id) { const S = G.H.st, n = S.players.length, i = S.players.findIndex(p => p.id === id); for (let k = 1; k <= n; k++) { const q = S.players[(((i + k * (S.dir || 1)) % n) + n) % n]; if (q.alive) return q.id; } return id; }
 function pickPrompt() {
   const S = G.H.st, [lo, hi] = DIFF[S.settings.diff] || DIFF.normal;
   // difficulty creeps up as the game goes on
@@ -166,8 +180,12 @@ function pickPrompt() {
 }
 function hostNewDeadline() { const S = G.H.st; G.H.deadline = now() + (S.settings.minTurn + Math.random() * 9) * 1000; }
 function hostNextTurn(id) {
-  const S = G.H.st; S.turn = id; S.prompt = pickPrompt(); S.turnN = (S.turnN || 0) + 1; hostNewDeadline(); hostCommit();
+  const S = G.H.st; S.turn = id; S.prompt = pickPrompt(); S.turnN = (S.turnN || 0) + 1; hostNewDeadline(); S.twist = ''; if (S.settings.mode === 'chaos' && S.turnN > 1 && Math.random() < .62) { S.twist = ['start', 'end', 'long', 'noe', 'quick', 'flip', 'blind'][Math.floor(Math.random() * 7)]; if (S.twist === 'quick') G.H.deadline = now() + 4500; if (S.twist === 'noe' && S.prompt.includes('e')) S.twist = 'long'; if (S.twist === 'start' || S.twist === 'end') { const L = wordList(); for (let k = 0; k < 60; k++) { const w = L[Math.floor(Math.random() * L.length)]; if (w.length < 5) continue; const p = S.twist === 'start' ? w.slice(0, 2) : w.slice(-3), c = (PROMPTS.find(q => q[0] === p) || [0, 0])[1]; if (c > 1500) { S.prompt = p; break; } } } } hostCommit(); hostBot();
 }
+let _wl = null; const wordList = () => _wl || (_wl = [...WORDS]);
+// bots think, then type one letter at a time like everyone else
+function hostBot() { const S = G.H.st, b = S.players.find(p => p.id === S.turn); clearTimeout(hostBot.t); if (!b || !b.bot) return; const n = S.turnN, live = () => G.H && G.H.st.ph === 'play' && G.H.st.turnN === n && G.H.st.turn === b.id; const L = wordList(), tw = S.twist, ok = w => w.includes(S.prompt) && w.length > 3 && w.length < 5 + b.bot * 8 && !S.used.includes(w) && !EX_BLOCK.test(w) && !(tw === 'start' && !w.startsWith(S.prompt)) && !(tw === 'end' && !w.endsWith(S.prompt)) && !(tw === 'long' && w.length < 7) && !(tw === 'noe' && w.includes('e')); let word = ''; if (Math.random() < .45 + b.bot * .52) { const o = Math.floor(Math.random() * L.length); for (let k = 0; k < L.length; k++) { const w = L[(o + k) % L.length]; if (ok(w)) { word = w; break; } } } const giveUp = !word; if (giveUp) word = S.prompt + ['uh', 'umm', 'zzz', 'ing?'][Math.floor(Math.random() * 4)].replace(/[^a-z]/g, '');
+  let i = 0; const say = t => { const m = { t: 'ty', text: t, bot: b.id }; mesh.sendAll(m, false); G.typing[b.id] = t; renderTyping(b.id); }; const type = () => { if (!live()) return; i++; say(word.slice(0, i)); if (i < word.length) hostBot.t = setTimeout(type, 70 + Math.random() * 190 * (1.3 - b.bot)); else if (!giveUp) hostBot.t = setTimeout(() => live() && hostReq(b.id, { k: 'word', w: word }), 220); }; hostBot.t = setTimeout(type, 500 + Math.random() * 4200 * (1.15 - b.bot)); }
 function hostTimer() {
   clearInterval(G.H.timer);
   G.H.timer = setInterval(() => {
@@ -189,7 +207,7 @@ function applyState(s) {
   if (!s || s.v <= G.seenV && !(G.H && s === G.H.st)) return;
   const prevTurn = G.st && G.st.turn, prevPh = G.st && G.st.ph; G.seenV = s.v;
   G.st = JSON.parse(JSON.stringify(s));
-  if (G.st.turn !== prevTurn) { G.typing[G.st.turn] = ''; if (G.st.turn === myId) { A.turn(); setTimeout(() => $('word').focus(), 30); $('word').value = ''; } }
+  if (G.st.turn !== prevTurn) { G.typing[G.st.turn] = ''; G.turnAt = now(); if (G.st.turn === myId) { A.turn(); setTimeout(() => $('word').focus(), 30); $('word').value = ''; $('tiles').innerHTML = ''; } }
   if (prevPh !== 'play' && G.st.ph === 'play') { G.typing = {}; }
   render();
 }
@@ -197,29 +215,36 @@ function onEvent(m) {
   const el = m.id ? document.querySelector(`.seat[data-id="${m.id}"]`) : null;
   switch (m.k) {
     case 'start': sys('New game! Type a word containing the letters on the bomb.'); A.turn(); break;
-    case 'ok': A.ok(); if (m.life) { A.life(); toast(`${nameOf(m.id)} used every bonus letter: +1 ❤️`); } flashWord(m.id, m.w, 'good'); if (m.id === myId) $('word').value = ''; break;
-    case 'bad': if (m.id === myId) { A.bad(); $('wordBox').classList.add('shake'); setTimeout(() => $('wordBox').classList.remove('shake'), 400); $('hint').textContent = m.why; $('hint').className = 'bad'; } if (el) { el.classList.add('wrong'); setTimeout(() => el.classList.remove('wrong'), 450); } break;
-    case 'boom': A.boom(); $('bomb').classList.add('boom'); setTimeout(() => $('bomb').classList.remove('boom'), 700); if (el) { el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 900); } sys(`💥 ${nameOf(m.id)} ${m.dead ? 'is out!' : 'lost a life.'} (${m.prompt.toUpperCase()}${exampleFor(m.prompt)})`); break;
-    case 'over': if (m.winner === myId || !m.winner) A.win(); else A.ok(); sys(m.winner ? `🏆 ${nameOf(m.winner)} wins!` : 'Game over.'); break;
+    case 'ok': A.ok(); if (m.life) { A.life(); toast(`${nameOf(m.id)} used every bonus letter and won a heart`); } flashWord(m.id, m.w, 'good'); pop(m.id, m.w); if (m.id === myId) { F.logWord(m.w, (now() - (G.turnAt || 0)) / 1000); F.tiles($('tiles'), m.w, ''); F.fly($('tiles'), $('bomb')); $('word').value = ''; if (m.got) { A.life(); toast(`${POW[m.got][0]} ${POW[m.got][1]}`); } } break;
+    case 'pow': A.life(); pop(m.id, '', POW[m.p][0]); sys(`${nameOf(m.id)} used ${POW[m.p][0]} ${POW[m.p][1]}`); break;
+    case 'bad': if (m.id === myId) { A.bad(); F.drop($('tiles')); $('wordBox').classList.add('shake'); setTimeout(() => $('wordBox').classList.remove('shake'), 400); $('hint').textContent = m.why; $('hint').className = 'bad'; } if (el) { el.classList.add('wrong'); setTimeout(() => el.classList.remove('wrong'), 450); } break;
+    case 'boom': A.boom(); burst(); document.body.animate([{ transform: 'translate(0,0)' }, { transform: 'translate(-12px,8px)' }, { transform: 'translate(10px,-8px)' }, { transform: 'translate(-6px,4px)' }, { transform: 'none' }], { duration: 360 }); if (m.id === myId) { $('word').value = ''; $('tiles').innerHTML = ''; } $('bomb').classList.add('boom'); setTimeout(() => $('bomb').classList.remove('boom'), 700); if (el) { el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 900); } sys(`💥 ${nameOf(m.id)} ${m.dead ? 'is out!' : 'lost a life.'} (${m.prompt.toUpperCase()}${exampleFor(m.prompt)})`); break;
+    case 'over': if (seat(myId)) { F.B.games++; if (m.winner === myId && G.st.players.length > 1) { F.B.wins++; F.ink(25, $('bomb')); burst('win'); } F.save(); } if (m.winner === myId || !m.winner) A.win(); else A.ok(); sys(m.winner ? `🏆 ${nameOf(m.winner)} wins!` : 'Game over.'); break;
   }
 }
 // Never show crude or offensive words as an auto example in the room chat.
-const EX_BLOCK = /fuck|shit|bitch|cunt|whore|slut|puss|twat|wank|cock|dick|jizz|tits?$|^cum|piss|dyke|coon|retard|chink|spic|bastard|damn|hell|sex|porn|nazi|rape|kill|nig|fag|kike|gook|homo|queer|tranny|bugger|arse|boob|nipple|penis|vagin|anal|anus|orgasm|ejacul|erect|horny|naked|nude|fart|crap|turd|semen|sperm|negro|mammy|redskin|gypsy|gyp|jap|wop|kraut|honky|cracker|hooker|pimp|drug|crack|meth|weed|stoned|suicid|murder|lynch|slave|hitler/;
+const EX_BLOCK = /fuck|shit|bitch|cunt|whore|slut|puss|twat|wank|cock|dick|jizz|tits?$|^cum|piss|dyke|coon|retard|chink|spic|bastard|damn|hell|sex|porn|nazi|rape|kill|nig|fag|kike|gook|homo|queer|tranny|bugger|arse|boob|nipple|penis|vagin|anal|anus|orgasm|ejacul|erect|horny|naked|nude|fart|crap|turd|semen|sperm|negro|mammy|redskin|gypsy|gyp|jap|wop|kraut|honky|cracker|hooker|pimp|drug|crack|meth|weed|stoned|suicid|murder|lynch|slave|hitler|testic|orchid|scrot|clit|labia|vulv|rectum|rectal|fec(es|al)|pubic|pube|erotic|lust|lewd|incest|pedoph|sodom|harem|concubin|prostit|brothel|fetish|genit|masturb|poof|lesb|gay|spaz|squaw|darky|darkie|wetback|papist|heeb|hebe|yid|goy|shylock|mulatto|roon$|pickanin|sambo|injun|crippl|mongol|moron|idiot|douche|enema|urin|mens(es|tr)|opium|heroin|cocain|ganja|hash/;
 function exampleFor(p) { if (!WORDS) return ''; let best = null; for (const w of WORDS) { if (w.length > 5 && w.length < 10 && w.includes(p) && !EX_BLOCK.test(w)) { best = w; if (Math.random() < 0.02) break; } } return best ? ' — e.g. ' + best.toUpperCase() : ''; }
+// what the table thinks of that word
+function pop(id, w, t) { const el = seatEl(id); if (!el) return; const d = document.createElement('div'); d.className = 'pop'; const s = (now() - (G.turnAt || 0)) / 1000; d.textContent = t || (w.length >= 12 ? 'unbelievable' : w.length >= 9 ? 'huge!' : s < 1.6 ? 'lightning' : w.length >= 7 ? 'nice' : ''); if (!d.textContent) return; const r = el.getBoundingClientRect(); d.style.left = r.left + r.width / 2 + 'px'; d.style.top = r.top - 6 + 'px'; document.body.appendChild(d); setTimeout(() => d.remove(), 1300); }
+function burst(k) { const r = $('bombWrap').getBoundingClientRect(), L = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'; for (let i = 0; i < 26; i++) { const d = document.createElement('b'); d.className = 'tile'; d.textContent = k ? ['🎉', '⭐', '🏆'][i % 3] : L[i]; Object.assign(d.style, { position: 'fixed', zIndex: 60, left: r.left + r.width / 2 - 20 + 'px', top: r.top + r.height / 2 - 24 + 'px', background: k ? 'none' : '', boxShadow: k ? 'none' : '' }); document.body.appendChild(d); const a = i / 26 * 6.283, v = 160 + Math.random() * 320; d.animate([{ transform: 'scale(.3)' }, { transform: `translate(${Math.cos(a) * v}px,${Math.sin(a) * v - 60}px) rotate(${Math.random() * 700}deg)`, offset: .45 }, { transform: `translate(${Math.cos(a) * v * 1.2}px,${innerHeight * .8}px) rotate(${Math.random() * 1400}deg)`, opacity: 0 }], { duration: 1300 + Math.random() * 600, easing: 'cubic-bezier(.1,.7,.5,1)' }).onfinish = () => d.remove(); } }
 function flashWord(id, w, cls) { const el = document.querySelector(`.seat[data-id="${id}"] .typed`); if (el) { el.innerHTML = hl(w, G.st && G.st.prompt); el.className = 'typed ' + cls; setTimeout(() => { el.className = 'typed'; }, 900); } }
 function hl(word, prompt) { const w = esc(word.toUpperCase()); if (!prompt) return w; const P2 = prompt.toUpperCase(), i = w.indexOf(P2); return i < 0 ? w : w.slice(0, i) + '<em>' + P2 + '</em>' + w.slice(i + P2.length); }
 // typing: sent straight to everyone, cheap and unreliable
 let tySent = '', tyT = 0;
 $('word').oninput = () => {
   const v = $('word').value.toLowerCase().replace(/[^a-z]/g, '').slice(0, 30); if ($('word').value !== v) $('word').value = v;
-  A.key(); G.typing[myId] = v; renderTyping(myId); $('hint').textContent = ''; $('hint').className = '';
+  A.key(); G.typing[myId] = v; renderTyping(myId); F.tiles($('tiles'), v, G.st && G.st.prompt, G.st && G.st.twist === 'blind'); $('hint').textContent = ''; $('hint').className = '';
   const t = now(); if (v !== tySent && t - tyT > 60) { tySent = v; tyT = t; mesh.sendAll({ t: 'ty', text: v }, false); }
 };
-$('word').onkeydown = e => { if (e.key === 'Enter') { const w = $('word').value.trim(); if (w && G.st && G.st.turn === myId) mesh.sendTo(mesh.hostId(), { t: 'rq', k: 'word', w }); mesh.sendAll({ t: 'ty', text: w }, true); } };
-$('bJoinGame').onclick = () => { A.init(); mesh.sendTo(mesh.hostId(), { t: 'rq', k: 'join', name: P.name, emoji: P.emoji }); };
+$('word').onkeydown = e => { if (/^[123]$/.test(e.key)) { e.preventDefault(); usePow(+e.key - 1); return; } if (e.key === 'Enter') { const w = $('word').value.trim(); if (w && G.st && G.st.turn === myId) mesh.sendTo(mesh.hostId(), { t: 'rq', k: 'word', w }); mesh.sendAll({ t: 'ty', text: w }, true); } };
+const usePow = i => mesh.sendTo(mesh.hostId(), { t: 'rq', k: 'pow', i });
+$('pows').onclick = e => { const b = e.target.closest('button'); if (b) { usePow(+b.dataset.i); $('word').focus(); } };
+$('bBot').onclick = () => mesh.sendTo(mesh.hostId(), { t: 'rq', k: 'bot' });
+$('bJoinGame').onclick = () => { A.init(); mesh.sendTo(mesh.hostId(), { t: 'rq', k: 'join', name: P.name, emoji: P.emoji, skin: F.B.skin }); };
 $('bLeaveSeat').onclick = () => mesh.sendTo(mesh.hostId(), { t: 'rq', k: 'leaveSeat' });
 $('bStart').onclick = () => mesh.sendTo(mesh.hostId(), { t: 'rq', k: 'start' });
-for (const id of ['sLives', 'sDiff', 'sTurn']) $(id).onchange = () => mesh.sendTo(mesh.hostId(), { t: 'rq', k: 'settings', s: { lives: +$('sLives').value, maxLives: Math.max(3, +$('sLives').value), diff: $('sDiff').value, minTurn: +$('sTurn').value } });
+for (const id of ['sLives', 'sDiff', 'sTurn', 'sMode']) $(id).onchange = () => mesh.sendTo(mesh.hostId(), { t: 'rq', k: 'settings', s: { lives: +$('sLives').value, maxLives: Math.max(3, +$('sLives').value), diff: $('sDiff').value, minTurn: +$('sTurn').value, mode: $('sMode').value } });
 
 // ================================================================== render
 function render() {
@@ -236,7 +261,7 @@ function render() {
   $('bStart').disabled = !S.players.length;
   $('bStart').textContent = S.players.length === 1 ? 'Start (practice)' : S.ph === 'over' ? 'Play again' : 'Start game';
   $('hostSet').classList.toggle('hidden', !host || play);
-  $('sLives').value = S.settings.lives; $('sDiff').value = S.settings.diff; $('sTurn').value = S.settings.minTurn;
+  $('sLives').value = S.settings.lives; $('sDiff').value = S.settings.diff; $('sTurn').value = S.settings.minTurn; $('sMode').value = S.settings.mode || 'classic'; $('bBot').classList.toggle('hidden', !host || play); $('bBot').textContent = S.players.filter(p => p.bot).length >= BOTS.length ? 'Send the bots home' : 'Add a bot';
   $('status').innerHTML = play ? '' : S.ph === 'over' ? (S.winner ? `🏆 <b>${esc(nameOf(S.winner))}</b> wins!` : 'Game over') : S.players.length ? (host ? 'Press start when everyone has joined.' : 'Waiting for the host to start…') : 'Join the game to grab a seat!';
   // seats around the bomb
   const n = S.players.length, R = n <= 4 ? 38 : n <= 8 ? 41 : 43;
@@ -251,11 +276,14 @@ function render() {
   const ti = S.players.findIndex(p => p.id === S.turn);
   $('arrow').style.opacity = play && ti >= 0 ? 1 : 0;
   if (ti >= 0) $('arrow').style.transform = `rotate(${(ti / n) * 360}deg)`;
-  $('bomb').classList.toggle('lit', play);
+  $('bomb').classList.toggle('lit', play); const cp = S.players[ti] || S.players.find(p => p.id === S.winner), sk = (cp && cp.skin) || F.B.skin; if ($('bomb').dataset.s !== sk) { $('bomb').dataset.s = sk; $('bomb').innerHTML = skinSvg(sk); } $('prompt').classList.toggle('dk', !!(SKINS[sk] || {}).dark);
+  $('twist').textContent = play && S.twist ? TWIST[S.twist](S.prompt.toUpperCase()) : ''; $('twist').classList.toggle('on', play && !!S.twist); $('stage').classList.toggle('flip', play && S.twist === 'flip' && S.turn === myId);
+  $('pows').innerHTML = play && me && me.alive ? (me.pow || []).map((w, i) => `<button data-i="${i}" title="${POW[w][1]}"><b>${POW[w][0]}</b><i>${i + 1}</i></button>`).join('') : '';
   // my input + bonus letters
   const myTurn = play && S.turn === myId;
   $('wordBox').classList.toggle('mine', myTurn); $('word').disabled = !myTurn;
-  $('word').placeholder = !play ? '' : myTurn ? `Type a word containing ${S.prompt.toUpperCase()}…` : me && me.alive ? `${nameOf(S.turn)} is typing…` : 'Spectating';
+  $('word').placeholder = !play ? '' : myTurn ? `Your turn. Type something with ${S.prompt.toUpperCase()}` : me && me.alive ? `${nameOf(S.turn)} is typing…` : 'Spectating';
+  $('tiles').dataset.p = $('word').placeholder;
   if (myTurn && document.activeElement !== $('word') && document.activeElement !== $('chatIn')) $('word').focus();
   $('letters').innerHTML = me && (play || S.ph === 'over') ? BONUS.split('').map(c => `<span class="${me.letters.includes(c) ? 'got' : ''}">${c.toUpperCase()}</span>`).join('') : '';
   $('used').textContent = play ? `${S.used.length} words used` : '';
@@ -273,7 +301,7 @@ setInterval(() => {
   if (G.phase !== 'room' || !G.st) return;
   if (mesh && !G.H && isHost()) hostTakeover();
   if (mesh) { mesh.updateVoice({ x: 0, y: 0, z: 0 }, null); mesh.micLevel(); }
-  if (G.st.ph === 'play') { G.tickT++; if (G.tickT % (G.st.turn === myId ? 4 : 6) === 0) A.tick(G.st.turn === myId); }
+  if (G.st.ph === 'play') { const el = (now() - (G.turnAt || now())) / 1000, hot = Math.max(0, Math.min(1, (el - 2) / 9)); $('bomb').style.animationDuration = (1.4 - hot * 1.15) + 's'; $('bombWrap').style.setProperty('--hot', hot.toFixed(2)); G.tickT++; if (G.tickT % (G.st.turn === myId ? 4 : 6) === 0) A.tick(G.st.turn === myId); }
 }, 100);
 setInterval(() => { if (G.phase === 'room') render(); }, 1000);
 if (LOCAL || Q.has('debug')) window.__j = { G, mesh: () => mesh, myId };
