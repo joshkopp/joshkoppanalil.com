@@ -6,6 +6,7 @@ import { JETS, PAINTS, buildJet, buildBomber, missileMesh, warmUp } from './jetm
 import { buildBase, buildUnit } from './ground.js';
 import { Particles, Tracers, Sound } from './fx.js';
 import { Net, newCode } from './net.js';
+import { ADM, makeAdmin } from './admin.js';
 import { Career, RANKS, MEDALS, SKIES, PAINT_RANK, badge, ribbon, rankOf } from './career.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -281,9 +282,9 @@ function explode(pos, scale = 1, quiet) {
   const d = P ? pos.distanceTo(P.pos) : 1000; if (!quiet) Sound.boom(d); if (P && d < 600) P.shake = Math.max(P.shake, (1 - d / 600) * 1.2);
   const fl = flashes[flashI++ % flashes.length]; fl.l.position.copy(pos); fl.l.intensity = 4e5 * scale; fl.t = .6;
 }
-function damagePlayer(n, by) { if (!P.alive || G.mode !== 'play') return; if (pwOn('shield')) { P.shieldHit = .35; return; } P.hp -= n; G.touched = G.wave; P.lastHit = G.t; if (by) P.lastBy = by; P.hitFlash = Math.min(1, P.hitFlash + n / 30); P.shake = Math.max(P.shake, .5); Sound.damage(); if (P.hp <= 0) playerDie(); }
+function damagePlayer(n, by) { if (!P.alive || G.mode !== 'play' || (ADM.god && !MP.on)) return; if (pwOn('shield')) { P.shieldHit = .35; return; } P.hp -= n; G.touched = G.wave; P.lastHit = G.t; if (by) P.lastBy = by; P.hitFlash = Math.min(1, P.hitFlash + n / 30); P.shake = Math.max(P.shake, .5); Sound.damage(); if (P.hp <= 0) playerDie(); }
 function enemyHit(e, n, byMissile, by = myId) {
-  if (e.dead) return;
+  if (e.dead) return; if (ADM.oneshot && !MP.on && by === myId) n = 1e9;
   if (by === 'wing' && e.hp - n <= 0) { e.hp = 0; e.dead = true; e.spin = rand(-3, 3); explode(e.pos, e.kind === 'bomber' ? 1.4 : .9); G.score += Math.round(KIND[e.kind].pts / 2); kill(`GHOST: ${pick(['SPLASH ONE', 'GOT HIM', 'SCRATCH ONE BANDIT', 'THAT ONE’S MINE'])}`); missiles.forEach(m => { if (m.target === e) m.target = null; }); return; }
   if (e.net) { e.hitT = .15; if (!byMissile) { G.hits++; Sound.hit(); hitMarker = .15; } if (e.pilot) MP.net.sendTo(e.pid, { t: 'hit', n }); else MP.net.sendTo(MP.net.hostId(), { t: 'eh', id: e.eid, n, m: byMissile ? 1 : 0 }); return; }
   e.hp -= n; e.hitT = .15; if (!byMissile && by === myId) { G.hits++; Sound.hit(); hitMarker = .15; }
@@ -353,7 +354,7 @@ function flyPlayer(dt) {
   if (P.hp < P.maxHp * .4 && Math.random() < .7) smoke.emit(P.pos.x, P.pos.y, P.pos.z, { size: 4, life: 2, color: [.2, .2, .2], alpha: .5, spread: 2, grow: 1.6 });
 }
 function playerDie(crash) {
-  if (!P.alive) return; P.alive = false; P.hp = 0; explode(P.pos, 2); P.obj.visible = false; P.deadT = 0; Sound.silence(); kill(crash ? 'CRASHED' : 'SHOT DOWN', true); G.reason = crash ? 'crash' : 'shot';
+  if (!P.alive) return; if (ADM.god && !MP.on) { P.hp = P.maxHp; if (crash) { const f = fwdOf(P.q); f.y = 0; f.normalize(); P.pos.y += 60; P.q.setFromRotationMatrix(tm.lookAt(P.pos, P.pos.clone().add(f), UP)); syncAim(); P.speed = Math.max(P.speed, 220); kill('GOD MODE: BOUNCED'); } return; } P.alive = false; P.hp = 0; explode(P.pos, 2); P.obj.visible = false; P.deadT = 0; Sound.silence(); kill(crash ? 'CRASHED' : 'SHOT DOWN', true); G.reason = crash ? 'crash' : 'shot';
   if (MP.on) { const by = P.lastBy && G.t - P.lastHit < 12 ? P.lastBy : null; mpSend({ t: 'die', by, p: v3(P.pos) }); mpOnDie(myId, by); }
   if (G.view === 'first') setView('third', true);
 }
@@ -458,6 +459,7 @@ function paintPw() { const el = $('#pw'); if (!el || !P) return; const on = PW_K
     d.querySelector('i').style.width = Math.min(100, P.pw[k] / POWERS[k].dur * 100).toFixed(1) + '%'; d.querySelector('em').textContent = Math.ceil(P.pw[k]) + 's'; d.classList.toggle('low', P.pw[k] < 3); }); }
 
 function step(dt) {
+  if (ADM.ammo && !MP.on && P && P.alive) { const m = P.msl; P.msl = P.mslMax; P.flares = P.flareMax; P.heat = 0; P.over = false; if (m !== P.msl) paintMsl(); }
   G.t += dt;
   if (P.alive) { flyPlayer(dt); updateLock(dt); } else P.deadT += dt;
   if (wing) flyWing(dt);
@@ -597,7 +599,8 @@ function drawHUD(dt, time) {
     if (P.pullUp) { P.pullT -= dt; if (P.pullT <= 0) { P.pullT = .7; Sound.pullup(); } if (Math.floor(time * 3) % 2) { g.fillStyle = RED; g.font = '700 26px "Orbitron",sans-serif'; g.textAlign = 'center'; g.fillText(S.assist ? 'AUTO PULL-UP' : 'PULL UP', cx, HH * .68); } }
     if (P.out) { g.fillStyle = AMB; g.font = '700 18px "Orbitron",sans-serif'; g.textAlign = 'center'; g.fillText('LEAVING COMBAT AREA — TURN BACK', cx, HH * .2); }
     g.font = '600 12px "Share Tech Mono",monospace'; g.lineWidth = 1.5;
-    const to = Math.min(340, HW * .5 - 92); tape(g, cx - to, cy, Math.round(P.speed * 1.94), 'KTS', -1); tape(g, cx + to, cy, Math.round(P.pos.y * 3.28), 'ALT', 1, `R ${Math.round(P.alt * 3.28)}`);
+    // touch screens have buttons in the corners, so the tapes sit close in around the gunsight
+    const to = TOUCH ? Math.min(150, HW * .18) : Math.min(340, HW * .5 - 92), ty = TOUCH ? cy - 44 : cy; tape(g, cx - to, ty, Math.round(P.speed * 1.94), 'KTS', -1); tape(g, cx + to, ty, Math.round(P.pos.y * 3.28), 'ALT', 1, `R ${Math.round(P.alt * 3.28)}`);
     if (!TOUCH || HW > 700) heading(g, cx, 74);
   }
   g.textAlign = 'center'; kills.forEach((k, i) => { k.life -= dt || .016; if (k.life <= 0) return; g.globalAlpha = Math.min(1, k.life * 2); g.fillStyle = k.warn ? RED : '#fff'; g.font = `700 ${i ? 15 : 20}px "Orbitron",sans-serif`; g.fillText(k.t, cx, HH * .36 - i * 24); }); g.globalAlpha = 1; kills = kills.filter(k => k.life > 0);
@@ -607,7 +610,7 @@ function drawHUD(dt, time) {
   drawRadar(g); paintStatus();
 }
 function tape(g, x, y, v, label, side, sub) {
-  const h = 220, w = 66; g.save(); g.translate(x, y); g.strokeStyle = 'rgba(61,255,143,.55)'; g.fillStyle = 'rgba(61,255,143,.85)'; g.textAlign = side < 0 ? 'right' : 'left';
+  const h = TOUCH ? 84 : Math.min(220, HH * .42), w = 66; g.save(); g.translate(x, y); g.strokeStyle = 'rgba(61,255,143,.55)'; g.fillStyle = 'rgba(61,255,143,.85)'; g.textAlign = side < 0 ? 'right' : 'left';
   g.beginPath(); g.rect(side < 0 ? -w : 0, -h / 2, w, h); g.clip(); const st = label === 'ALT' ? 500 : 50, px = 44;
   for (let k = Math.floor(v / st) - 3; k <= Math.floor(v / st) + 3; k++) { const yy = (v - k * st) / st * px; if (k < 0) continue; g.beginPath(); g.moveTo(0, yy); g.lineTo(side * 12, yy); g.stroke(); g.fillText(k * st, side * 16, yy); }
   g.restore(); g.save(); g.translate(x, y); g.fillStyle = 'rgba(8,10,8,.75)'; g.strokeStyle = ACC; g.lineWidth = 1.5; const bx = side < 0 ? -w - 10 : 0; g.fillRect(bx, -14, w + 10, 28); g.strokeRect(bx, -14, w + 10, 28);
@@ -677,7 +680,7 @@ function startGame(mp) {
   rebuildCockpit(); mpClearEntities();
   Sound.init(); if (menuJet) { scene.remove(menuJet); menuJet = null; }
   enemies.forEach(e => scene.remove(e.obj)); missiles.forEach(m => scene.remove(m.mesh)); enemies = []; missiles = []; flares = []; tracers.list = []; smoke.clear(); fire.clear(); trails.clear(); kills = []; events = []; pickups.forEach(p => scene.remove(p.obj)); pickups = []; waves.forEach(w => scene.remove(w.ring, w.ball)); waves = []; laserBeam(false);
-  P = makePlayer(); P.q.setFromRotationMatrix(tm.lookAt(P.pos, new THREE.Vector3(0, 800, 0), UP)); P.camQ.copy(P.q); syncAim();
+  P = makePlayer(); if (ADM.turbo) P.m.speed *= 2; P.q.setFromRotationMatrix(tm.lookAt(P.pos, new THREE.Vector3(0, 800, 0), UP)); P.camQ.copy(P.q); syncAim();
   G = { mode: 'play', wave: 0, score: 0, kills: 0, shots: 0, hits: 0, combo: 0, comboT: 0, view: S.view, t: 0, baseHp: 100, cycle: 0, slow: 0, slowCd: 0, multi: 0, lastKill: -9, clearing: false, tips: !store.get('jkstrike-tut', 0) };
   setSky(S.sky); addWing(); setView(S.view, true); paintMsl(); $('#perks').innerHTML = ''; tipI = 0; tipT = 1.5;
   document.body.classList.toggle('mpduel', !!mp && MP.mode === 'duel'); document.body.classList.toggle('mpon', !!mp); MP.menu = false;
@@ -1018,4 +1021,5 @@ warmUp(); { const tmp = ['viper', 'raptor', 'striker'].map(t => buildJet(t, 'red
   try { renderer.compile(scene, cam); } catch (e) {} tmp.forEach(o => scene.remove(o)); scene.remove(m); }
 requestAnimationFrame(frame);
 setTimeout(() => { const l = $('#loading'); l.style.opacity = 0; l.style.pointerEvents = 'none'; setTimeout(() => l.remove(), 600); }, 200);
-window.__jet = { MP, myId, get missiles() { return missiles; }, renderer, scene, cam, get menuJet() { return menuJet; }, get G() { return G; }, get P() { return P; }, get enemies() { return enemies; }, step, startGame, fireMissile, dropFlares, toggleView, choosePerk, S, keys, mouse, aim, spawnPickup, get pickups() { return pickups; } };
+const ADMIN = makeAdmin({ get P() { return P; }, get G() { return G; }, MP, enemies: () => enemies, addEnemy, ringPos, spawnPickup, POWERS, kill, banner, paintMsl, enemyHit, Career, RANKS, MEDALS, renderMenu, sound: () => Sound.click && Sound.click(), hold: () => { document.body.classList.remove('playing'); Sound.silence(); }, resume: () => { document.body.classList.add('playing'); if (S.control === 'aim' && !TOUCH) lockPointer(); } });
+window.__jet = { ADMIN, ADM, MP, myId, get missiles() { return missiles; }, renderer, scene, cam, get menuJet() { return menuJet; }, get G() { return G; }, get P() { return P; }, get enemies() { return enemies; }, step, startGame, fireMissile, dropFlares, toggleView, choosePerk, S, keys, mouse, aim, spawnPickup, get pickups() { return pickups; } };

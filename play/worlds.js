@@ -15,6 +15,7 @@ export const WORLDS = [
   { id: 'cops', name: 'COPS', href: '/policedepartment/', c: '#2f6bff', line: 'City-wide car chase' },
   { id: 'navy', name: 'NAVY', href: '/seals/', c: '#1b6ca8', line: 'Long guns, big ships' },
   { id: 'fps', name: 'BREACH', href: '/fps/', c: '#6c7a89', line: 'Clear it room by room' },
+  { id: 'custom', name: 'YOUR GAME', href: '', c: '#ffc83d', line: 'Want a game made just for you? Josh builds them' },
   { id: 'horror', name: 'LAST SHIFT', href: '/lastshift/', c: '#8a0f17', line: 'Get out together' },
 ];
 
@@ -40,6 +41,23 @@ const R = (a, b) => a + Math.random() * (b - a);
 function canvas(w, h, f) { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 
 const BUILD = {
+  custom(k) { // a workshop where a new game is being put together, block by block
+    k.sky('#ffe7a8', '#fff4d6', '#ffd36b', '#ff9f43'); k.ground('#f3e5c0');
+    for (let i = -6; i <= 6; i++) { k.box(.04, .02, 30, k.B('#7fa8d8', .5), i * 1.2, .1, -15); k.box(16, .02, .04, k.B('#7fa8d8', .5), 0, .1, -2 - i * 1.6 - 9.6); }
+    const desk = k.group(2.1, 0, -6.2); k.box(2.4, .12, 1.2, '#8b5a2b', 0, 1.05, 0, desk); for (const [x, z] of [[-1.1, -.5], [1.1, -.5], [-1.1, .5], [1.1, .5]]) k.box(.1, 1, .1, '#5b3a1c', x, .5, z, desk);
+    const scr = k.box(1.1, .7, .06, '#17171a', 0, 1.6, -.3, desk), glow = k.put(new THREE.PlaneGeometry(.98, .58), k.B('#2f6bff'), 0, 1.6, -.26, desk); k.box(.08, .3, .08, '#17171a', 0, 1.25, -.3, desk);
+    const pens = canvas(256, 256, g => { g.fillStyle = '#fffdf6'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#2f6bff'; g.lineWidth = 6; g.strokeRect(10, 10, 236, 236); g.fillStyle = '#0b0b0c'; g.font = '700 150px Georgia,serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 128, 136); });
+    const easel = k.group(-2.2, 0, -5.6); for (const s of [-1, 1]) { const l = k.box(.08, 3, .08, '#8b5a2b', s * .55, 1.4, 0, easel); l.rotation.z = s * -.12; } const board = k.put(new THREE.PlaneGeometry(1.5, 1.5), k.st(new THREE.MeshBasicMaterial({ map: pens })), 0, 2.1, .06, easel); easel.rotation.y = .35;
+    const cols = ['#ff4d3d', '#ffd400', '#2f6bff', '#2ec27e', '#ff9f1c', '#8b5cf6', '#12b5cb', '#ff5fa8', '#0b0b0c'], tower = cols.map((c, i) => { const b = k.box(.62, .62, .62, c, 0, -9, -7.5); b.home = [(i % 3 - 1) * .64, .42 + Math.floor(i / 3) * .64]; return b; });
+    const env = k.group(0, 3, -6), paper = k.box(.9, .58, .04, '#fffdf6', 0, 0, 0, env); k.put(tri([[-.45, .29], [.45, .29], [0, -.04]]), k.L('#e9e2cf'), 0, 0, .03, env); k.sph(.07, '#d4143a', 0, 0, .05, env, 10);
+    const hearts = Array.from({ length: 14 }, () => { const h = k.sph(.07, k.B('#ff5fa8', .85), 0, -9, 0, k.g, 8); h.l = 0; return h; }); let hi = 0, ht = 0;
+    return (t, dt) => {
+      const c = t % 7.5; tower.forEach((b, i) => { const st = i * .45, k2 = Math.min(1, Math.max(0, (c - st) / .5)); if (c > 6.6) { b.position.y += dt * 6 * (1 + i * .2); b.rotation.x += dt * 4; } else { b.position.set(b.home[0], b.home[1] + (1 - k2) * 6, -7.5); b.rotation.set(0, (1 - k2) * 3, 0); } });
+      env.position.set(Math.sin(t * .9) * 2.6, 3.4 + Math.sin(t * 1.8) * .7, -6.5 + Math.cos(t * .9) * 1.2); env.rotation.set(Math.sin(t * 1.8) * .2, Math.cos(t * .9) * .6, Math.sin(t * .9) * -.35);
+      if ((ht += dt) > .12) { ht = 0; const h = hearts[hi++ % 14]; h.position.copy(env.position); h.l = 1; } hearts.forEach(h => { h.l = Math.max(0, h.l - dt * .8); h.scale.setScalar(h.l); h.position.y += dt * .3; });
+      glow.material = k.B(['#2f6bff', '#2ec27e', '#ff9f1c'][Math.floor(t / 1.3) % 3]); board.rotation.z = Math.sin(t * 2) * .03;
+    };
+  },
   jet(k) {
     k.sky('#e8a15c', '#f6c98a', '#f2956b', '#5a5fa8', '#2a2f6b'); k.ground('#c98e55'); const sun = k.sph(3.4, k.B('#fff1c9'), 7, 4.5, -38); sun.scale.z = .1;
     for (let i = 0; i < 9; i++) k.cyl(R(1, 3), R(2.6, 5), R(2, 6), 7, i % 2 ? '#a8633a' : '#8f5230', R(-22, 22), 1.4, R(-34, -18)); for (let i = 0; i < 7; i++) { const d = k.sph(R(3, 6), '#d49a5e', R(-14, 14), -2.4, R(-14, -5)); d.scale.y = .6; }

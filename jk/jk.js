@@ -104,7 +104,9 @@ window.JK = (() => {
       drop(); giveName();
       Promise.race([pull(), new Promise(r => setTimeout(() => r(true), 5000))]).catch(() => true).then(ok => { if (ok) raise(); });
       setInterval(() => { if (!document.hidden) push(); }, 8000);
-      addEventListener('pagehide', () => push(true)); document.addEventListener('visibilitychange', () => { if (document.hidden) push(true); });
+      // who is playing what, for the counters over the lobby doorways
+      const here = () => { if (!document.hidden) rpc('jk_here', { g: game }).catch(() => {}); }; setTimeout(here, 2500); setInterval(here, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) here(); });
+      addEventListener('pagehide', () => { push(true); if (S.at && S.exp > Date.now()) req('/rest/v1/rpc/jk_here', { method: 'POST', body: { g: '' }, tok: S.at, beacon: true }).catch(() => {}); }); document.addEventListener('visibilitychange', () => { if (document.hidden) push(true); });
     }
     addEventListener('DOMContentLoaded', () => {
       const home = [...document.querySelectorAll('a[href="/"]')]; home.forEach(a => { a.href = '/play/'; a.title = 'Back to the JK lobby'; if (/joshkoppanalil\.com/.test(a.textContent)) a.textContent = a.textContent.replace('joshkoppanalil.com', 'JK lobby'); });
@@ -113,5 +115,6 @@ window.JK = (() => {
       document.addEventListener('pointerlockchange', () => { b.style.display = document.pointerLockElement ? 'none' : ''; });
     });
   }
-  return { S, API, PK, TILE, token, rpc, req, auth, nameStatus, signOut, push, get name() { return S.name; }, get id() { return S.id; } };
+  let adm = null; const isAdmin = async () => { if (adm !== null) return adm; try { adm = !!(await rpc('jk_me')).admin; } catch (e) { adm = false; } return adm; };
+  return { S, API, PK, TILE, token, rpc, isAdmin, req, auth, nameStatus, signOut, push, get name() { return S.name; }, get id() { return S.id; } };
 })();

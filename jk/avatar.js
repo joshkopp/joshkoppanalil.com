@@ -41,22 +41,25 @@ function spriteCanvas(w, h) {
   sp.renderOrder = 30; return { cv, g: cv.getContext('2d'), tex, sp };
 }
 
+/** the admin always turns up in the gold suit, looking like himself */
+export const ROYAL = { outfit: 'regal', hat: 'goldtop', skin: '#a86b4a', hair: '#0d0d0d', hairStyle: 'wavy', suit: '#ffc83d' };
 export function makeAvatar(look, { name = '', npc = false, admin = false } = {}) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const parts = {};
-  let L = { ...look };
+  let L = { ...look }, royal = !!admin;
 
   function build() {
-    body.clear();
+    body.clear(); if (royal) L = { ...L, ...ROYAL };
     const O = L.outfit, full = { racer: L.suit, hazmat: '#f2c11a', bones: '#131316', knight: '#a9b3c2', astro: '#d3d7de', gold: '#ffc83d', puffer: null }[O];
     const jacketC = full || (O === 'dealer' ? '#e2ddd2' : O === 'tux' ? '#0c0c0e' : L.suit);
     const rough = O === 'hoodie' || O === 'tee' ? .9 : O === 'gold' || O === 'knight' ? .28 : .6, metal = O === 'gold' || O === 'knight' ? .45 : 0;
-    const jacket = O === 'holo' ? HOLO : O === 'gold' ? GOLD : mat(jacketC, rough, metal), pantsC = full || (O === 'dress' ? L.skin : O === 'hoodie' || O === 'puffer' ? '#22252e' : O === 'tee' ? '#33415f' : O === 'dealer' ? '#111' : O === 'tux' ? '#0c0c0e' : L.suit);
-    const pants = O === 'holo' ? HOLO : O === 'gold' ? GOLD : mat(pantsC, O === 'knight' ? .3 : .75, metal), skin = O === 'gold' ? GOLD : O === 'bones' ? mat('#f2f0e6', .7) : mat(L.skin, .6), hair = mat(L.hair || '#1a1a1a', .85), shoe = mat(O === 'hoodie' || O === 'tee' || O === 'puffer' ? '#f2f2f2' : O === 'hazmat' ? '#2a2a2a' : O === 'astro' ? '#ff7a2f' : '#0a0a0a', .5, .1), dark = mat('#0a0a0a', .3);
+    const jacket = O === 'holo' ? HOLO : O === 'gold' || O === 'regal' ? GOLD : mat(jacketC, rough, metal), pantsC = full || (O === 'dress' ? L.skin : O === 'hoodie' || O === 'puffer' ? '#22252e' : O === 'tee' ? '#33415f' : O === 'dealer' ? '#111' : O === 'tux' ? '#0c0c0e' : L.suit);
+    const pants = O === 'holo' ? HOLO : O === 'gold' || O === 'regal' ? GOLD : mat(pantsC, O === 'knight' ? .3 : .75, metal), skin = O === 'gold' ? GOLD : O === 'bones' ? mat('#f2f0e6', .7) : mat(L.skin, .6), hair = mat(L.hair || '#1a1a1a', .85), shoe = mat(O === 'hoodie' || O === 'tee' || O === 'puffer' ? '#f2f2f2' : O === 'hazmat' ? '#2a2a2a' : O === 'astro' ? '#ff7a2f' : '#0a0a0a', .5, .1), dark = mat('#0a0a0a', .3);
     const glove = O === 'hazmat' ? mat('#2a2a2a', .6) : O === 'astro' ? mat('#ff7a2f', .6) : O === 'knight' ? jacket : skin, bare = O === 'dress' || O === 'tee';
     const hips = new THREE.Group(); hips.position.y = .92; body.add(hips); parts.hips = hips;
     const pelvis = new THREE.Mesh(sphere(.19), L.outfit === 'dress' ? mat(L.suit, .5) : pants); pelvis.scale.set(1.05, .6, .78); pelvis.position.y = .04; hips.add(pelvis);
     const torso = new THREE.Mesh(new THREE.CapsuleGeometry(.205, .34, 6, 12), jacket); torso.position.y = .34; torso.scale.set(1.05, 1, .72); torso.castShadow = true; hips.add(torso);
+    if (O === 'regal') { const shirt = new THREE.Mesh(new THREE.BoxGeometry(.11, .2, .02), mat('#0b0b0d', .5)); shirt.position.set(0, .5, -.145); shirt.rotation.x = -.18; hips.add(shirt); const tie = new THREE.Mesh(new THREE.BoxGeometry(.045, .2, .02), mat('#ffc83d', .25, .5)); tie.position.set(0, .46, -.158); tie.rotation.x = -.18; hips.add(tie); for (const s of [-1, 1]) { const l = new THREE.Mesh(new THREE.BoxGeometry(.05, .26, .02), mat('#0b0b0d', .4)); l.position.set(s * .085, .5, -.15); l.rotation.set(-.18, 0, s * .35); hips.add(l); } const pk = new THREE.Mesh(new THREE.BoxGeometry(.07, .05, .02), mat('#fff', .6)); pk.position.set(.12, .5, -.15); hips.add(pk); }
     if (L.outfit === 'suit' || L.outfit === 'tux') {
       const shirt = new THREE.Mesh(new THREE.BoxGeometry(.11, .2, .02), mat('#e6e1d6', .6)); shirt.position.set(0, .5, -.145); shirt.rotation.x = -.18; hips.add(shirt);
       if (L.outfit === 'suit') { const tie = new THREE.Mesh(new THREE.BoxGeometry(.04, .2, .02), mat('#b01030', .5)); tie.position.set(0, .46, -.158); tie.rotation.x = -.18; hips.add(tie); }
@@ -79,7 +82,8 @@ export function makeAvatar(look, { name = '', npc = false, admin = false } = {})
     parts.eyes = [];
     if (tv) { const scr = add(softBox(.37, .31, .05, 6), new THREE.MeshBasicMaterial({ color: '#0f2f2a' }), 0, .01, -.2, 0, 0, 0, head); for (const s of [-1, 1]) { add(new THREE.CylinderGeometry(.008, .008, .26, 5), mat('#cfd4dc', .4), s * .07, .32, 0, 0, 0, -s * .5, head); const e = add(box(.06, .07, .02), new THREE.MeshBasicMaterial({ color: '#5dffd0' }), s * .08, .03, -.225, 0, 0, 0, head); parts.eyes.push(e); } scr.castShadow = false; }
     else {
-      if (O !== 'bones' && O !== 'astro') { const hr = add(softBox(.49, .22, .45, 5), hair, 0, .15, .02, 0, 0, 0, head); hr.castShadow = false; add(softBox(.49, .34, .14, 5), hair, 0, .05, .17, 0, 0, 0, head); }
+      if (O !== 'bones' && O !== 'astro') { const hr = add(softBox(.49, .22, .45, 5), hair, 0, .15, .02, 0, 0, 0, head); hr.castShadow = false; add(softBox(.49, .34, .14, 5), hair, 0, .05, .17, 0, 0, 0, head);
+        if (L.hairStyle === 'wavy') [[-.17, .25, -.12, .09], [-.07, .28, -.15, .1], [.05, .28, -.14, .095], [.16, .25, -.1, .085], [-.12, .29, 0, .1], [.02, .31, .02, .11], [.14, .28, .04, .095], [-.06, .29, .13, .1], [.09, .28, .14, .09], [-.2, .17, .02, .08], [.21, .17, .04, .08]].forEach(([x, y, z, r], i) => { const t = add(sphere(r, 10, 8), hair, x, y, z, 0, 0, 0, head); t.scale.set(1.15, .7, 1); t.rotation.z = (i % 3 - 1) * .5; t.castShadow = false; }); }
       for (const s of [-1, 1]) { const e = add(sphere(.036, 10, 8), O === 'bones' ? mat('#111', .6) : dark, s * .095, .015, -.205, 0, 0, 0, head); e.scale.set(O === 'bones' ? 1.5 : 1, 1.45, .5); parts.eyes.push(e); const g = add(sphere(.011, 6, 5), mat('#fff', .3), s * .095 + .012, .04, -.222, 0, 0, 0, head); g.castShadow = false; }
     }
     const mouth = new THREE.Mesh(new THREE.TorusGeometry(.04, .011, 6, 12, Math.PI), mat('#6a2020', .6)); mouth.rotation.z = Math.PI; mouth.position.set(0, -.07, -.21); mouth.visible = !tv; head.add(mouth); parts.mouth = mouth;
@@ -105,6 +109,7 @@ export function makeAvatar(look, { name = '', npc = false, admin = false } = {})
     if (h === 'pilot') { const e = H(softBox(.4, .34, .38, 4), mat('#4b5a44', .6), 0, -.1, .035); e.castShadow = true; H(softBox(.34, .1, .1, 4), mat('#111', .15), 0, -.02, -.16); H(new THREE.BoxGeometry(.06, .1, .2), mat('#fff', .6), 0, .07, 0); }
     if (h === 'wizard') { H(new THREE.CylinderGeometry(.28, .28, .02, 24), mat('#3a2a8a', .8), 0, 0, 0); H(new THREE.ConeGeometry(.16, .46, 18), mat('#3a2a8a', .8), 0, .22, 0, .12); for (let i = 0; i < 5; i++) { const a = i * 2.4; H(new THREE.OctahedronGeometry(.02), mat('#ffd400', .4), Math.sin(a) * (.14 - i * .02), .08 + i * .06, Math.cos(a) * (.14 - i * .02)); } }
     if (h === 'jester') { const c = ['#111111', '#f4f4f0', '#d4143a']; for (let i = 0; i < 3; i++) { const a = (i - 1) * 1.0; H(new THREE.ConeGeometry(.1, .36, 10), mat(c[i], .6), Math.sin(a) * .18, .08 + Math.cos(a) * .1, 0, 0, -a * 1.25); H(sphere(.035, 8, 6), mat('#e8c46a', .3, .3), Math.sin(a) * .18 + Math.sin(a * 1.25) * .2, .08 + Math.cos(a) * .1 + Math.cos(a * 1.25) * .2, 0); } H(new THREE.CylinderGeometry(.18, .18, .07, 18), mat('#d4143a', .6), 0, -.02, 0); }
+    if (h === 'goldtop') { const m = GOLD; const c = new THREE.Mesh(new THREE.CylinderGeometry(.14, .15, .3, 22), m); c.position.y = .15; g.add(c); const b = new THREE.Mesh(new THREE.CylinderGeometry(.27, .27, .025, 26), m); g.add(b); const band = new THREE.Mesh(new THREE.CylinderGeometry(.153, .153, .06, 22), mat('#0b0b0d', .4)); band.position.y = .045; g.add(band); const gem = new THREE.Mesh(new THREE.OctahedronGeometry(.035), new THREE.MeshStandardMaterial({ color: '#ff2b4a', roughness: .1, metalness: .3, emissive: '#5a0010' })); gem.position.set(0, .05, -.16); g.add(gem); }
     if (h === 'top') { const m = mat('#0b0b0d', .4); const c = new THREE.Mesh(new THREE.CylinderGeometry(.14, .15, .28, 18), m); c.position.y = .14; g.add(c); const b = new THREE.Mesh(new THREE.CylinderGeometry(.26, .26, .02, 22), m); g.add(b); const band = new THREE.Mesh(new THREE.CylinderGeometry(.152, .152, .05, 18), mat('#b01030', .5)); band.position.y = .04; g.add(band); }
     if (h === 'fedora') { const m = mat('#3a3a40', .7); const c = new THREE.Mesh(new THREE.CylinderGeometry(.13, .17, .17, 16), m); c.position.y = .08; g.add(c); const b = new THREE.Mesh(new THREE.CylinderGeometry(.28, .28, .02, 22), m); g.add(b); const band = new THREE.Mesh(new THREE.CylinderGeometry(.172, .172, .04, 16), mat('#111', .5)); band.position.y = .03; g.add(band); }
     if (h === 'cowboy') { const m = mat('#7a4a22', .8); const c = new THREE.Mesh(new THREE.CylinderGeometry(.12, .16, .2, 16), m); c.position.y = .1; c.scale.z = .8; g.add(c); const b = new THREE.Mesh(new THREE.TorusGeometry(.24, .05, 6, 22), m); b.rotation.x = Math.PI / 2; b.scale.z = .5; g.add(b); const d = new THREE.Mesh(new THREE.CircleGeometry(.24, 22), m); d.rotation.x = -Math.PI / 2; g.add(d); }
@@ -214,9 +219,9 @@ export function makeAvatar(look, { name = '', npc = false, admin = false } = {})
   }
   return {
     root, update, say,
-    setName(n, st, a, gst) { nm = n; status = st || ''; adm = !!a; guest = !!gst; drawTag(nm, status, adm, guest); },
+    setName(n, st, a, gst) { nm = n; status = st || ''; adm = !!a; guest = !!gst; drawTag(nm, status, adm, guest); if (adm !== royal) { royal = adm; parts.halo = parts.prop = parts.wings = null; build(); } },
     setStatus(st) { if (st !== status) { status = st || ''; drawTag(nm, status, adm, guest); } },
-    setLook(l) { if (JSON.stringify(l) === JSON.stringify(L)) return; L = { ...l }; parts.halo = parts.prop = parts.wings = null; build(); },
+    setLook(l) { if (JSON.stringify(royal ? { ...l, ...ROYAL } : l) === JSON.stringify(L)) return; L = { ...l }; parts.halo = parts.prop = parts.wings = null; build(); },
     get look() { return L; }, tag: T.sp, bubble: B.sp,
     setVisible(v) { body.visible = v; blob.visible = v; },
     dispose() { T.tex.dispose(); B.tex.dispose(); T.sp.material.dispose(); B.sp.material.dispose(); },

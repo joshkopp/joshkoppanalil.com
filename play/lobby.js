@@ -1,5 +1,6 @@
 // The JK lobby. A black gate where you type your name in letter blocks, then a white plaza with a doorway to every game.
 import * as THREE from 'three';
+import { makeTalk } from './talk.js?v=1';
 import { makeAvatar, randomLook, OUTFITS, HATS, FACES, BACKS, TRAILS, BRIGHT, SKINS, HAIRS, EMOTES } from '/jk/avatar.js';
 import { makePet, followPet as follow, SPECIES, RARITY, describe } from '/jk/pets.js';
 import { WORLDS, buildWorld } from './worlds.js';
@@ -139,14 +140,24 @@ const rrect = (w, h, r) => { const s = new THREE.Shape(), x = -w / 2; s.moveTo(x
 let letters = null, frameGeo, winGeo, rimGeo;
 function buildPortal(i) {
   if (!frameGeo) { const f = rrect(6.8, 7.2, 1.5), hole = rrect(5.6, 6.1, 1.1), h = new THREE.Path(hole.getPoints(6).map(p => new THREE.Vector2(p.x, p.y + .7)).reverse()); f.holes.push(h); frameGeo = new THREE.ExtrudeGeometry(f, { depth: .9, bevelEnabled: true, bevelSize: .12, bevelThickness: .12, bevelSegments: 3, curveSegments: 6 }); frameGeo.translate(0, -.25, -.45); winGeo = new THREE.ShapeGeometry(hole, 6); winGeo.translate(0, .45, 0); const rf = rrect(5.7, 6.2, 1.15), rh = rrect(5.4, 5.9, 1.02); rf.holes.push(new THREE.Path(rh.getPoints(6).map(p => new THREE.Vector2(p.x, p.y + .15)).reverse())); rimGeo = new THREE.ExtrudeGeometry(rf, { depth: 1.3, bevelEnabled: false, curveSegments: 6 }); rimGeo.translate(0, .4, -.6); }
-  const w = WORLDS[i], a = i / 12 * TAU, g = new THREE.Group(); g.position.set(Math.sin(a) * RING, 0, -Math.cos(a) * RING); g.rotation.y = -a; scene.add(g); g.updateMatrixWorld(true);
+  const w = WORLDS[i], a = i / WORLDS.length * TAU, g = new THREE.Group(); g.position.set(Math.sin(a) * RING, 0, -Math.cos(a) * RING); g.rotation.y = -a; scene.add(g); g.updateMatrixWorld(true);
   add(frameGeo, mat(i % 2 ? '#17171a' : '#ffffff', { roughness: .4 }), 0, 0, 0, g); const rim = add(rimGeo, new THREE.MeshBasicMaterial({ color: w.c }), 0, 0, 0, g, false);
   const win = new THREE.Mesh(winGeo, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); Object.assign(win.material, { stencilWrite: true, stencilRef: i + 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }); win.renderOrder = 1; g.add(win);
   const inner = new THREE.Group(); inner.position.y = .5; g.add(inner); g.updateMatrixWorld(true); const upd = buildWorld(w, i + 1, inner);
   const n = w.name.length, sc = Math.min(1, 8.6 / n), L = [...w.name].map((ch, k) => ({ ch, x: (k - (n - 1) / 2) * sc * 1.04, s: sc * .98, h: 0, v: 0 }));
-  portals.push({ w, i, a, g, rim, inner, upd, L, x: g.position.x, z: g.position.z, near: 0, t: i * 3.1 });
+  const p = { w, i, a, g, rim, inner, upd, L, x: g.position.x, z: g.position.z, near: 0, t: i * 3.1, n: -1, pop: 0 }; portals.push(p);
+  // how many people are in there right now
+  const cv = document.createElement('canvas'); cv.width = 320; cv.height = 80; const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, transparent: true, depthWrite: false, fog: false })); sp.scale.set(2.9, .72, 1); sp.position.set(0, 9.45, .3); sp.visible = w.id !== 'custom'; g.add(sp); p.cnt = { cv, tx, sp };
+  if (w.id === 'adam') { const pc = document.createElement('canvas'); pc.width = 640; pc.height = 80; const q = pc.getContext('2d'); const gr = q.createLinearGradient(0, 0, 0, 80); gr.addColorStop(0, '#3a3122'); gr.addColorStop(1, '#16120b'); q.fillStyle = gr; q.beginPath(); q.roundRect(4, 4, 632, 72, 18); q.fill(); q.strokeStyle = '#f2d98a'; q.lineWidth = 4; q.stroke(); q.fillStyle = '#f2d98a'; q.font = '400 46px Tanker, Impact, sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText('INSPIRED BY ADAM', 320, 44); for (const x of [26, 614]) { q.beginPath(); q.arc(x, 40, 6, 0, 7); q.fill(); }
+    const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace; const pl = new THREE.Mesh(new THREE.PlaneGeometry(3.4, .425), new THREE.MeshBasicMaterial({ map: pt, transparent: true })); pl.position.set(0, 6.75, .64); g.add(pl); }
+  if (w.id === 'custom') { const st = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, 1.4, 8), new THREE.MeshBasicMaterial({ color: '#ffc83d' })); st.position.set(0, 9.3, .2); g.add(st); const star = new THREE.Mesh(new THREE.OctahedronGeometry(.55), new THREE.MeshStandardMaterial({ color: '#ffc83d', emissive: '#7a4a00', emissiveIntensity: .6, metalness: .4, roughness: .3 })); star.position.set(0, 10.2, .2); g.add(star); ticks.push(t => { star.rotation.y = t * 1.6; star.position.y = 10.2 + Math.sin(t * 2.2) * .15; }); }
 }
-function buildLetters() {
+const GKEY = { horror: 'lastshift' };
+function drawCount(p, n) { const { cv, tx } = p.cnt, g = cv.getContext('2d'), txt = n ? `${n} PLAYING` : 'NOBODY IN YET'; g.clearRect(0, 0, 320, 80); g.font = '400 38px Tanker, Impact, sans-serif'; const w = Math.min(312, g.measureText(txt).width + (n ? 74 : 44)), x = 160 - w / 2;
+  g.fillStyle = n ? '#0b0b0c' : 'rgba(11,11,12,.28)'; g.beginPath(); g.roundRect(x, 10, w, 60, 30); g.fill(); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'left'; if (n) { g.fillStyle = '#2ec27e'; g.beginPath(); g.arc(x + 32, 40, 10, 0, 7); g.fill(); g.fillStyle = 'rgba(46,194,126,.35)'; g.beginPath(); g.arc(x + 32, 40, 17, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillText(txt, x + 54, 43); } else { g.textAlign = 'center'; g.fillText(txt, 160, 43); } tx.needsUpdate = true; }
+let COUNTS = {}; async function pollCounts() { try { const r = await fetch(JK.API + '/rest/v1/rpc/jk_online_counts', { method: 'POST', headers: { apikey: JK.PK, 'Content-Type': 'application/json' }, body: '{}' }); if (r.ok) COUNTS = await r.json() || {}; } catch (e) {} for (const p of portals) { if (p.w.id === 'custom') continue; const n = +COUNTS[GKEY[p.w.id] || p.w.id] || 0; if (n !== p.n) { if (p.n >= 0) p.pop = 1; p.n = n; drawCount(p, n); } } walk.pd = undefined; }
+ticks.push((t, dt) => { for (const p of portals) { if (!p.cnt) continue; p.pop = Math.max(0, p.pop - dt * 1.8); const s = 1 + Math.sin(p.pop * Math.PI) * .35; p.cnt.sp.scale.set(2.9 * s, .72 * s, 1); p.cnt.sp.position.y = 9.45 + Math.sin(t * 2 + p.i) * .08 + p.pop * .4; } });
+function buildLetters() { /* letter blocks for every portal name */
   const total = portals.reduce((n, p) => n + p.L.filter(l => l.ch !== ' ').length, 0), geo = new THREE.BoxGeometry(1, 1, .8), at = new Float32Array(total * 2), m = new THREE.MeshStandardMaterial({ map: ATLAS_W, roughness: .6 });
   m.onBeforeCompile = s => { s.vertexShader = 'attribute vec2 aCh;\n' + s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv=(uv+aCh)/${GRID}.;`); };
   letters = new THREE.InstancedMesh(geo, m, total); letters.castShadow = true; letters.frustumCulled = false; let k = 0; for (const p of portals) for (const l of p.L) { if (l.ch === ' ') continue; l.k = k; const [x, y] = cell(l.ch); at.set([x, y], k * 2); k++; } geo.setAttribute('aCh', new THREE.InstancedBufferAttribute(at, 2)); scene.add(letters);
@@ -169,7 +180,7 @@ function portalFrame(t, dt) {
 const spots = []; const at = (deg, r) => ({ x: Math.sin(deg * Math.PI / 180) * r, z: -Math.cos(deg * Math.PI / 180) * r, a: -deg * Math.PI / 180 });
 let statue, wheel, caps, stand, alertGeo;
 const alertOn = (g, y) => { const m = new THREE.Mesh(letterGeo('!'), new THREE.MeshBasicMaterial({ map: ATLAS_K })); m.position.set(0, y, 0); m.scale.setScalar(.8); g.add(m); ticks.push(t => { if (m.visible) { m.position.y = y + Math.abs(Math.sin(t * 3)) * .5; m.rotation.y = t * 2; } }); return m; };
-function buildStatue() { statue = G.tile.clone(); statue.scale.setScalar(.75); statue.position.set(0, 3.1, 0); statue.children.forEach((m, i, a) => { const e = i === 0 || i === a.length - 1; m.material = new THREE.MeshLambertMaterial({ map: m.material.map, alphaTest: .5, side: THREE.DoubleSide, color: e ? '#17171a' : '#4a4a4d' }); m.castShadow = i % 6 === 0; }); scene.add(statue); add(new THREE.CylinderGeometry(1.5, 1.8, .7, 32), mat('#17171a'), 0, .35, 0); add(new THREE.CylinderGeometry(1.1, 1.1, .12, 32), mat('#fff'), 0, .76, 0); ticks.push(t => { statue.rotation.y = t * .45; statue.position.y = 3.1 + Math.sin(t) * .12; }); }
+function buildStatue() { statue = G.tile.clone(); statue.scale.setScalar(.75); statue.position.set(0, 3.1, 0); statue.children.forEach((m, i, a) => { const e = i === 0 || i === a.length - 1; m.material = new THREE.MeshLambertMaterial({ map: m.material.map, alphaTest: .5, side: THREE.DoubleSide, color: e ? '#17171a' : '#4a4a4d' }); m.castShadow = i % 6 === 0; }); scene.add(statue); add(new THREE.CylinderGeometry(1.5, 1.8, .7, 32), mat('#17171a'), 0, .35, 0); add(new THREE.CylinderGeometry(1.1, 1.1, .12, 32), mat('#fff'), 0, .76, 0); statue.userData.k = 0; ticks.push((t, dt) => { const want = ['wheel', 'pick', 'caps', 'busy'].includes(mode) ? 1 : 0, k = statue.userData.k += (want - statue.userData.k) * Math.min(1, dt * 4); statue.rotation.y = t * .45 + k * 6; statue.position.y = 3.1 + Math.sin(t) * .12 - k * 4.4; statue.scale.setScalar(.75 * (1 - k * .7)); statue.visible = k < .97; }); }
 
 const ODDS = [['slime', 18], ['dragon', 3.5], ['cat', 14], ['robot', 7], ['duck', 16], ['cube', 1.5], ['fox', 12], ['octo', 5], ['bunny', 14], ['ghost', 9]];
 function buildWheel() {
@@ -219,16 +230,16 @@ const look = () => ({ ...randomLook(JK.name), ...(ME.look || {}) });
 function setPet(spec) { if (pet) { scene.remove(pet.root); pet.dispose(); pet = null; } if (spec) { pet = makePet(spec); pet.root.position.set(P.x + 1, 0, P.z + 1); scene.add(pet.root); } }
 
 /* ================================================= other players */
-const others = new Map(), MAXO = 14; let ch = null, netReady = false, lastSend = 0, lastPk = '';
+const others = new Map(), MAXO = 14; let SB = null, ch = null, netReady = false, lastSend = 0, lastPk = '';
 const nid = Math.random().toString(36).slice(2, 10);
 const safeLook = l => { const o = randomLook('x'); if (l && typeof l === 'object') for (const k of ['outfit', 'hat', 'face', 'back', 'trail', 'suit', 'skin', 'hair']) if (typeof l[k] === 'string' && /^[#a-z0-9]{1,12}$/i.test(l[k]) && (!/suit|skin|hair/.test(k) || /^#[0-9a-f]{6}$/i.test(l[k]))) o[k] = l[k]; return o; };
 const safePet = p => p && SPECIES[p.sp] && [p.h, p.p, p.e, p.x].every(Number.isInteger) && p.p >= 0 && p.p < 5 && p.e >= 0 && p.e < 5 && p.x >= 0 && p.x < 6 ? p : null;
 const meta = () => ({ i: nid, n: JK.name, l: look(), p: ME.pet && { sp: ME.pet.sp, h: ME.pet.h, p: ME.pet.p, e: ME.pet.e, x: ME.pet.x }, a: !!ME.admin });
 function connect(tries = 0) {
   if (!window.supabase) { if (tries < 20) setTimeout(() => connect(tries + 1), 800); return; }
-  const sb = window.supabase.createClient(JK.API, JK.PK, { auth: { persistSession: false, autoRefreshToken: false }, realtime: { params: { eventsPerSecond: 12 } } }); ch = sb.channel('jk-lobby', { config: { broadcast: { self: false, ack: false }, presence: { key: nid } } });
+  const sb = SB = window.supabase.createClient(JK.API, JK.PK, { auth: { persistSession: false, autoRefreshToken: false }, realtime: { params: { eventsPerSecond: 12 } } }); ch = sb.channel('jk-lobby', { config: { broadcast: { self: false, ack: false }, presence: { key: nid } } });
   ch.on('broadcast', { event: 'p' }, ({ payload: p }) => { const o = p && others.get(p.i); if (!o || ![p.x, p.z, p.y, p.r].every(Number.isFinite)) return; if (!o.placed) { o.x = p.x; o.z = p.z; o.placed = true; } o.tx = p.x; o.tz = p.z; o.ty = p.y; o.tr = p.r; o.em = p.e | 0; });
-  ch.on('presence', { event: 'sync' }, () => { const st = ch.presenceState(), seen = new Set(); for (const k in st) { const m = st[k][0]; if (!m || !m.i || m.i === nid) continue; seen.add(m.i); const key = JSON.stringify([m.n, m.l, m.p]); let o = others.get(m.i); if (o && o.key !== key) { gone(m.i); o = null; } if (!o && others.size < MAXO) { const a = makeAvatar(safeLook(m.l), { name: String(m.n || 'Player').slice(0, 16), admin: false }); a.root.position.set(0, 0, 6); scene.add(a.root); const pt = safePet(m.p); o = { key, av: a, l: safeLook(m.l), pet: pt && makePet(pt), x: 0, z: 6, y: 0, tx: 0, tz: 6, ty: 0, r: 0, tr: 0, em: 0, trail: 0 }; if (o.pet) scene.add(o.pet.root); others.set(m.i, o); } } for (const k of [...others.keys()]) if (!seen.has(k)) gone(k); });
+  ch.on('presence', { event: 'sync' }, () => { const st = ch.presenceState(), seen = new Set(); for (const k in st) { const m = st[k][0]; if (!m || !m.i || m.i === nid) continue; seen.add(m.i); const key = JSON.stringify([m.n, m.l, m.p, !!m.a]); let o = others.get(m.i); if (o && o.key !== key) { gone(m.i); o = null; } if (!o && others.size < MAXO) { const a = makeAvatar(safeLook(m.l), { name: String(m.n || 'Player').slice(0, 16), admin: !!m.a }); a.root.position.set(0, 0, 6); scene.add(a.root); const pt = safePet(m.p); o = { key, n: String(m.n || ''), av: a, l: safeLook(m.l), pet: pt && makePet(pt), x: 0, z: 6, y: 0, tx: 0, tz: 6, ty: 0, r: 0, tr: 0, em: 0, trail: 0 }; if (o.pet) scene.add(o.pet.root); others.set(m.i, o); } } for (const k of [...others.keys()]) if (!seen.has(k)) gone(k); });
   ch.subscribe(s => { netReady = s === 'SUBSCRIBED'; if (netReady) { ch.track(meta()).catch(() => {}); lastPk = ''; } });
   addEventListener('pagehide', () => { try { ch.untrack(); } catch (e) {} });
 }
@@ -256,14 +267,14 @@ function walk(dt, t) {
   const l = Math.hypot(ix, iz), want = Math.min(1, l) * (keys.ShiftLeft || joy.id !== null && l > .85 ? 7.4 : 5); P.speed += (want - P.speed) * Math.min(1, dt * 10);
   if (l > .08) { const s = Math.sin(C.yaw), c = Math.cos(C.yaw), dx = (ix * c + iz * s) / l, dz = (-ix * s + iz * c) / l, f = Math.atan2(-dx, -dz); let a = f - P.face; a = Math.atan2(Math.sin(a), Math.cos(a)); P.face += a * Math.min(1, dt * 11); P.x += dx * P.speed * dt; P.z += dz * P.speed * dt; P.emote = 0; C.drag -= dt; if (C.drag <= 0) { let q = f - C.yaw; q = Math.atan2(Math.sin(q), Math.cos(q)); if (Math.abs(q) < 2.4) C.yaw += q * dt * .9; } }
   for (const o of solids) { const dx = P.x - o.x, dz = P.z - o.z, d = Math.hypot(dx, dz), m = o.r + .4; if (d < m && d > 0) { P.x = o.x + dx / d * m; P.z = o.z + dz / d * m; } }
-  const r = Math.hypot(P.x, P.z); let door = null; for (const p of portals) { const lx = (P.x - p.x) * Math.cos(p.a) + (P.z - p.z) * Math.sin(p.a); if (Math.abs(lx) < 2.5 && Math.hypot(P.x - p.x, P.z - p.z) < 6) { door = p; break; } } const lim = door ? 20.9 : 19.6; if (r > lim && mode !== 'wear') { P.x *= lim / r; P.z *= lim / r; } if (door && r > 20.2 && mode === 'walk' && !entering) enterGame(door);
+  const r = Math.hypot(P.x, P.z); let door = null; for (const p of portals) { const lx = (P.x - p.x) * Math.cos(p.a) + (P.z - p.z) * Math.sin(p.a); if (Math.abs(lx) < 2.5 && Math.hypot(P.x - p.x, P.z - p.z) < 6) { door = p; break; } } const lim = door ? 20.9 : 19.6; if (r > lim && mode !== 'wear') { P.x *= lim / r; P.z *= lim / r; } if (door && r > 20.2 && mode === 'walk' && !entering) { if (door.w.id === 'custom') { P.x *= .9; P.z *= .9; showCustom(); } else enterGame(door); }
   if (P.y > 0 || P.vy > 0) { P.vy -= 18 * dt; P.y += P.vy * dt; if (P.y <= 0) { P.y = 0; P.vy = 0; step(1.4); } }
   const ti = Math.round(P.x / TILE) * 31 + Math.round(P.z / TILE); if (ti !== P.tile && P.y <= 0) { P.tile = ti; if (P.speed > .5) step(1); }
   if (P.et > 0 && (P.et -= dt) <= 0) P.emote = 0; P.trail -= dt * P.speed; const tk = ME.look && ME.look.trail; if (tk && tk !== 'none' && P.speed > 1 && P.trail <= 0) { P.trail = .55; dropTrail(tk, P.x, P.y, P.z); }
   av.root.position.set(P.x, mode === 'wear' ? .25 : 0, P.z); av.root.rotation.y = P.face; av.update(dt, { speed: P.speed > .2 ? P.speed : 0, emote: P.emote ? EMOTES[P.emote - 1][0] : null, air: P.y > 0 ? P.y : 0 }); if (pet) { if (mode !== 'pick') follow(pet, P.x, P.z, P.face, dt, P.y); else pet.update(dt, 0); }
   // signs + prompts
   let spot = null; if (mode === 'walk' && !entering) for (const s of spots) if (Math.hypot(P.x - s.x, P.z - s.z) < s.r) spot = s; if (spot !== nearSpot) { nearSpot = spot; if (mode === 'walk') setAct(spot && spot.text); }
-  const pd = mode === 'walk' && portals.reduce((b, p) => { const d = Math.hypot(P.x - p.x, P.z - p.z); return d < 8 && d < b.d ? { d, p } : b; }, { d: 99 }).p; const sg = $('#sign'); if (pd !== walk.pd) { walk.pd = pd; sg.classList.toggle('show', !!pd); if (pd) { sg.querySelector('b').textContent = pd.w.name.length > 4 ? pd.w.name[0] + pd.w.name.slice(1).toLowerCase().replace(/^k |(?<= )./g, x => x.toUpperCase()) : pd.w.name; sg.querySelector('span').textContent = pd.w.line + '. Walk in to play.'; } }
+  const pd = mode === 'walk' && portals.reduce((b, p) => { const d = Math.hypot(P.x - p.x, P.z - p.z); return d < 8 && d < b.d ? { d, p } : b; }, { d: 99 }).p; const sg = $('#sign'); if (pd !== walk.pd) { walk.pd = pd; sg.classList.toggle('show', !!pd); if (pd) { sg.querySelector('b').textContent = pd.w.name.length > 4 ? pd.w.name[0] + pd.w.name.slice(1).toLowerCase().replace(/^k |(?<= )./g, x => x.toUpperCase()) : pd.w.name; sg.querySelector('span').textContent = pd.w.id === 'custom' ? pd.w.line + '. Walk in to ask.' : pd.w.line + (pd.w.id === 'adam' ? '. Inspired by Adam' : '') + '. ' + (pd.n > 0 ? `${pd.n} playing right now. ` : '') + 'Walk in to play.'; } }
 }
 let stepI = 0; function step(v) { const k = 8 + stepI++ % 7; uF.value[k].set(P.x, P.z, v * .9); uC.value[k].set(look().suit); Snd.step(Math.round(P.x / TILE) + Math.round(P.z / TILE) * 3 + 40, v); }
 function feet(dt) { uF.value[0].set(P.x, P.z, P.y > .05 ? 0 : 1); uC.value[0].set(look().suit); let i = 1; for (const o of others.values()) { if (i > 7) break; uF.value[i].set(o.x, o.z, 1); uC.value[i].set(o.l.suit); i++; } for (; i < 8; i++) uF.value[i].z = 0; for (let k = 8; k < FEET; k++) uF.value[k].z = Math.max(0, uF.value[k].z - dt * .8); }
@@ -350,6 +361,19 @@ async function enterGame(p) {
 }
 addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 
+/* ================================================= the custom-game doorway */
+function showCustom() {
+  if ($('#ask2')) return; Snd.whoosh(); const el = document.createElement('section'); el.id = 'ask2'; const MAIL = 'josh.koppanalil@gmail.com';
+  el.innerHTML = `<div class="sheet"><div class="ttl">${blocks('YOUR GAME')}</div><p>Want a game made just for you? A racer with your friends in it, a quiz for your class, a horror game set in your house. Tell Josh what it should be and he might build it.</p>
+    <a class="mail" href="mailto:${MAIL}?subject=${encodeURIComponent('Make me a game')}&body=${encodeURIComponent('Hi Josh,\n\nMy JK name is ' + JK.name + '. Here is the game I want:\n\n')}"><span class="env"><i></i><b></b></span><span><small>email</small>${MAIL}</span></a>
+    <div class="row"><button class="cap sm" id="cmCopy">Copy address</button><button class="cap sm ink" id="cmX">Walk away</button></div></div>`;
+  document.body.append(el); requestAnimationFrame(() => el.classList.add('on'));
+  const close = () => { el.classList.remove('on'); setTimeout(() => el.remove(), 450); };
+  el.querySelector('#cmX').onclick = close; el.onclick = e => { if (e.target === el) close(); };
+  el.querySelector('#cmCopy').onclick = e => { const b = e.currentTarget; (navigator.clipboard ? navigator.clipboard.writeText(MAIL) : Promise.reject()).then(() => { b.textContent = 'Copied'; Snd.tick(1.4); }).catch(() => { b.textContent = MAIL; }); };
+  el.querySelector('.mail').onclick = () => { el.querySelector('.env').classList.add('fly'); };
+}
+
 /* ================================================= menu + emotes */
 $('#tile').innerHTML = JK.TILE.replace('fill="#fff" mask', 'fill="#0b0b0c" mask'); $('#tile').onclick = () => { const f = $('#fan'); f.hidden = !f.hidden; $('#tile').setAttribute('aria-expanded', !f.hidden); };
 const paintSnd = () => { $('#snd').textContent = Snd.on ? 'Sound on' : 'Sound off'; }; paintSnd(); $('#snd').onclick = () => { Snd.toggle(); paintSnd(); }; $('#out').onclick = () => JK.signOut();
@@ -362,8 +386,10 @@ async function enterLobby() {
   C.pos.set(P.x + Math.sin(C.yaw) * 26, 24, P.z + Math.cos(C.yaw) * 26); C.look.set(0, 2, 0); tween(900, k => { $('#wash').style.opacity = 1 - k; }); $('#hud').hidden = false; $('#jump').hidden = !TOUCH; $('#tips').innerHTML = TOUCH ? '' : '<b>W</b><b>A</b><b>S</b><b>D</b> walk, drag to look<br><b>Shift</b> run <b>Space</b> jump <b>1</b>–<b>8</b> moves'; setTimeout(() => $('#tips').style.opacity = 0, 14000);
   connect(); fetch(JK.API + '/rest/v1/jk_items?select=id,price', { headers: { apikey: JK.PK } }).then(r => r.json()).then(a => { PRICE = Object.fromEntries(a.map(x => [x.id, x.price])); }).catch(() => {});
   setTimeout(() => say(ME.daily ? `Hey ${JK.name}` : `Welcome back ${JK.name}`, 1700), 700);
+  JK.rpc('jk_here', { g: '' }).catch(() => {}); pollCounts(); setInterval(() => { if (!document.hidden) pollCounts(); }, 15000);
+  makeTalk({ JK, client: () => SB, admin: () => !!ME.admin, snd: () => Snd.tick(1.2), onSay(name, text) { if (name === JK.name) { av.say(text); return; } for (const o of others.values()) if (o.n === name) { o.av.say(text); break; } } });
 }
-async function buildLobby() { buildFloor(); await sleep(0); for (let i = 0; i < 12; i++) { buildPortal(i); await sleep(0); } buildLetters(); buildStatue(); buildWheel(); await sleep(0); buildCaps(); buildStand(); buildCoins(); bits.forEach(b => scene.add(b)); }
+async function buildLobby() { buildFloor(); await sleep(0); for (let i = 0; i < WORLDS.length; i++) { buildPortal(i); await sleep(0); } buildLetters(); buildStatue(); buildWheel(); await sleep(0); buildCaps(); buildStand(); buildCoins(); bits.forEach(b => scene.add(b)); }
 let lastT = performance.now(), fAvg = 16, fT = 4;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.05, (now - lastT) / 1000), t = now / 1000; fAvg = lerp(fAvg, now - lastT, .04); lastT = now;
