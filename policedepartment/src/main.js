@@ -11,6 +11,7 @@ import { Audio } from './audio.js';
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
 const angD = (a, b) => { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
+import { L, RIDES, ride, street, openLot } from './street.js';
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 const MPH = 2.237;
 
@@ -27,8 +28,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 renderer.shadowMap.enabled = Q === 'high'; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, .2, 4000);
 scene.fog = new THREE.FogExp2('#0b1020', .0032); scene.background = new THREE.Color('#0b1020');
-const hemi = new THREE.HemisphereLight('#5a6c9a', '#1a1612', .55); scene.add(hemi);
-const moon = new THREE.DirectionalLight('#9fb4ff', .55); moon.castShadow = Q === 'high'; moon.shadow.mapSize.set(2048, 2048); Object.assign(moon.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 600 }); moon.shadow.bias = -.0005; moon.shadow.normalBias = .04; scene.add(moon, moon.target);
+const hemi = new THREE.HemisphereLight('#7083b5', '#241f1a', .95); scene.add(hemi);
+const moon = new THREE.DirectionalLight('#9fb4ff', .95); moon.castShadow = Q === 'high'; moon.shadow.mapSize.set(2048, 2048); Object.assign(moon.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 600 }); moon.shadow.bias = -.0005; moon.shadow.normalBias = .04; scene.add(moon, moon.target);
 const head = new THREE.SpotLight('#fff1d6', 90, 75, .55, .55, 1.6); scene.add(head, head.target);
 const flash = [0, 1, 2].map(() => { const l = new THREE.PointLight('#f00', 0, 22, 1.6); scene.add(l); return l; });
 let composer = null, bloom = null;
@@ -205,12 +206,12 @@ function manageTraffic() { const want = Math.round(TRAFFIC[S.traffic] * (isTouch
 
 function startGame() {
   Audio.init(); save(); for (const c of cars.slice()) removeCar(c); R.blocks.forEach(b => scene.remove(b.g)); R.blocks = [];
-  Object.assign(R, { phase: 'play', t: 0, paused: false, score: 0, busts: 0, escapes: 0, strikes: 0, tier: 0, shake: 0, slow: 1, slowT: 0, damageCost: 0, copsOut: 0, bustMeter: 0, escapeT: 0, heat: 1, heatT: 0, cool: 0, nitro: 1, empCd: 0, empLock: 0, blockCd: 0, lost: 0, result: null, camMode: S.cam, nextBackup: 25, endT: 0 });
+  Object.assign(R, { phase: 'play', t: 0, paused: false, score: 0, busts: 0, escapes: 0, strikes: 0, tier: 0, shake: 0, slow: 1, slowT: 0, damageCost: 0, copsOut: 0, banked: 0, bustMeter: 0, escapeT: 0, heat: 1, heatT: 0, cool: 0, nitro: 1, empCd: 0, empLock: 0, blockCd: 0, lost: 0, result: null, camMode: S.cam, nextBackup: 25, endT: 0 });
   const e = { i: 4, j: 2, d: [0, 1], t: 30 };
-  if (S.mode === 'pursuit') { player = spawnCar('sedan', 'player', 0, 0, 0, { top: 66, acc: 9.5, hp: 140, grip: 12, massMul: 1.25 }); placeOnEdge(player, e, 1.75); player.siren = true; newSuspect(true); }
-  else { player = spawnCar('sports', 'player', 0, 0, 0, { paint: '#c41e2a', top: 70, acc: 10.5, hp: 120, grip: 12.2 }); placeOnEdge(player, e, 1.75); suspect = null; spawnCop(true); spawnCop(true); }
+  if (S.mode === 'pursuit') { { const r = ride('cop'); player = spawnCar(r[2], 'player', 0, 0, 0, { ...r[3] }); } placeOnEdge(player, e, 1.75); player.siren = true; newSuspect(true); }
+  else { { const r = ride('rob'); player = spawnCar(r[2], 'player', 0, 0, 0, { ...r[3] }); } placeOnEdge(player, e, 1.75); suspect = null; spawnCop(true); spawnCop(true); }
   for (let k = 0; k < TRAFFIC[S.traffic] * (isTouch ? .65 : 1); k++) spawnTraffic(true);
-  document.body.className = 'playing ' + S.mode + (isTouch ? ' touch' : ''); $('menu').classList.remove('on'); $('over').classList.remove('on'); $('hud').classList.add('on'); camInit = false; last = performance.now();
+  life.start(); document.body.className = 'playing ' + S.mode + (S.heist && S.mode === 'getaway' ? ' heist' : '') + (isTouch ? ' touch' : ''); $('menu').classList.remove('on'); $('over').classList.remove('on'); $('hud').classList.add('on'); camInit = false; last = performance.now();
   radio(S.mode === 'pursuit' ? 'Dispatch: All units, suspect vehicle fleeing on ' + streetOf(suspect) + '. Pursuit authorised.' : 'Dispatch: 211 in progress. Red coupe last seen on ' + streetOf(player) + '. All units respond.');
 }
 function streetOf(c) { const f = fwd(c); return city.streetAt(c.x, c.z, f[0], f[1]); }
@@ -254,9 +255,9 @@ function onPlayerWrecked() { if (R.phase !== 'play') return; if (S.mode === 'get
 function suspectEscaped() { R.strikes++; Audio.fail(); big('SUSPECT ESCAPED', 'Strike ' + R.strikes + ' of 3', 'bad'); radio('Dispatch: We lost visual. Suspect is gone.'); const s = suspect; suspect = null; if (s) removeCar(s); if (R.strikes >= 3) return endGame('over', 'Three suspects got away'); setTimeout(() => R.phase === 'play' && newSuspect(false), 1800); }
 function endGame(kind, why) {
   R.phase = 'over'; R.result = kind; Audio.stopLoops(); const score = Math.round(R.score); const key = S.mode; const isBest = score > (best[key] || 0); if (isBest) { best[key] = score; try { localStorage.setItem('jkpd-best', JSON.stringify(best)); } catch (e) {} }
-  const t = Math.floor(R.t), mm = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+  const paid = life.pay(), t = Math.floor(R.t), mm = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
   $('ovT').textContent = kind === 'escaped' ? 'Escaped!' : kind === 'busted' ? 'Busted' : 'Shift over'; $('ovT').className = kind === 'escaped' ? 'good' : 'bad'; $('ovS').textContent = why;
-  $('ovStats').innerHTML = (S.mode === 'pursuit' ? [['Suspects caught', R.busts], ['Time on patrol', mm], ['Score', score.toLocaleString()]] : [['Time evading', mm], ['Max heat', '★'.repeat(R.heat)], ['Cops wrecked', R.copsOut], ['Score', score.toLocaleString()]]).map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('') + (isBest ? '<p class="nb">New best!</p>' : `<p>Best: ${(best[key] || 0).toLocaleString()}</p>`);
+  $('ovStats').innerHTML = (S.mode === 'pursuit' ? [['Suspects caught', R.busts], ['Time on patrol', mm], ['Paid', '$' + paid.toLocaleString()], ['Score', score.toLocaleString()]] : [['Time evading', mm], ['Max heat', '★'.repeat(R.heat)], ['Cops wrecked', R.copsOut], ['Paid', '$' + paid.toLocaleString()], ...(R.h ? [['Banked from jobs', '$' + (R.banked || 0).toLocaleString()], ['Lost with the bag', '$' + R.h.bag.toLocaleString()]] : []), ['Score', score.toLocaleString()]]).map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('') + (isBest ? '<p class="nb">New best!</p>' : `<p>Best: ${(best[key] || 0).toLocaleString()}</p>`);
   setTimeout(() => $('over').classList.add('on'), 1200);
 }
 
@@ -318,17 +319,18 @@ function mode(dt, inp) {
     // getaway: heat climbs, more cops, roadblocks, helicopter
     R.heatT += dt; if (R.heatT > 32 && R.heat < 5) { R.heat++; R.heatT = 0; toast('HEAT LEVEL ' + R.heat); radio(['', '', 'Dispatch: Suspect is armed. Add more units.', 'Dispatch: Spike strips and roadblocks authorised.', 'Dispatch: Air support inbound.', 'Dispatch: All units, all units. Stop that car.'][R.heat]); }
     const cops = cars.filter(c => c.kind === 'cop' && !c.parked && !c.wreck);
-    let seen = false; for (const c of cops) { const d = Math.hypot(c.x - player.x, c.z - player.z); const sees = d < 50 || (d < 160 && lineOfSight(c.x, c.z, player.x, player.z)); if (sees) { seen = true; c.ai.goal = [player.x + player.vx * 2, player.z + player.vz * 2]; c.ai.target = player; } else { c.ai.target = null; if (R.lost < 3) c.ai.goal = [player.x, player.z]; } }
-    if (R.helo && R.heat >= 4) { const hd = Math.hypot(R.helo.x - player.x, R.helo.z - player.z); if (hd < 40) seen = true; }
-    if (seen) { R.lost = 0; R.cool = 0; } else { R.lost += dt; R.cool += dt; if (R.cool > 9) { R.escapes++; const bonus = Math.round(1000 * R.heat); R.score += bonus; Audio.bust(); big('ESCAPED', `+${bonus} · cops lost you`, 'good'); radio('Dispatch: We lost him. All units, resume patrol.'); R.cool = 0; R.heat = Math.max(1, R.heat - 1); R.heatT = 0; cops.forEach(c => { c.siren = false; c.ai.style = 'traffic'; c.ai.vmax = 14; c.kind = 'traffic'; c.police = true; }); R.calm = 12; } }
+    let seen = false; for (const c of cops) { const d = Math.hypot(c.x - player.x, c.z - player.z); const sees = R.ghost > 0 ? false : d < 50 || (d < 160 && lineOfSight(c.x, c.z, player.x, player.z)); if (sees) { seen = true; c.ai.goal = [player.x + player.vx * 2, player.z + player.vz * 2]; c.ai.target = player; } else { c.ai.target = null; if (R.lost < 3) c.ai.goal = [player.x, player.z]; } }
+    if (R.helo && R.heat >= 4) { const hd = Math.hypot(R.helo.x - player.x, R.helo.z - player.z); if (hd < 40 && !(R.ghost > 0)) seen = true; }
+    if (seen) { R.lost = 0; R.cool = 0; } else { R.lost += dt; R.cool += dt; if (R.cool > (L.rob === 'taxi' ? 5 : 9)) { R.escapes++; const bonus = Math.round(1000 * R.heat); R.score += bonus; Audio.bust(); big('ESCAPED', `+${bonus} · cops lost you`, 'good'); radio('Dispatch: We lost him. All units, resume patrol.'); R.cool = 0; R.heat = Math.max(1, R.heat - 1); R.heatT = 0; cops.forEach(c => { c.siren = false; c.ai.style = 'traffic'; c.ai.vmax = 14; c.kind = 'traffic'; c.police = true; }); R.calm = 12; } }
     if (R.calm > 0) R.calm -= dt; else if (cops.length < 1 + R.heat) spawnCop(false, player);
     if (R.heat >= 3 && (!R.nextBlock || R.t > R.nextBlock) && speedOf(player) > 12) { if (roadblock(player)) radio('Dispatch: Roadblock set up ahead on ' + streetOf(player) + '.'); R.nextBlock = R.t + 28; }
     const near = cops.filter(c => Math.hypot(c.x - player.x, c.z - player.z) < 10).length;
     if (speedOf(player) < 4 && near > 0) { R.bustMeter += dt / (near > 1 ? 1.8 : 3); if (R.bustMeter >= 1) endGame('busted', 'Boxed in by ' + near + ' unit' + (near > 1 ? 's' : '')); } else R.bustMeter = Math.max(0, R.bustMeter - dt * .5);
     R.score += dt * (10 + R.heat * 6) * (seen ? 1 : .3);
   }
-  manageTraffic();
+  life.tick(dt); manageTraffic();
 }
+const life = street({ scene, S, R, toast, big, radio, Audio, player: () => player, cars, speedOf, randomEdgeNear, rightOf, node, sparks, streetOf, endGame });
 
 /* ------------------------------------------------------------------ visuals */
 const heloG = (() => { const g = new THREE.Group(); const cone = new THREE.Mesh(new THREE.ConeGeometry(9, 70, 24, 1, true).translate(0, -35, 0), new THREE.MeshBasicMaterial({ color: '#cfe2ff', transparent: true, opacity: .07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
@@ -399,11 +401,13 @@ function updateHUD() {
     $('blkBtn').style.setProperty('--p', R.blockCd > 0 ? 1 - R.blockCd / 35 : 1); $('blkBtn').classList.toggle('ready', R.blockCd <= 0);
   } else {
     setTxt('lvl', 'HEAT ' + '★'.repeat(R.heat) + '☆'.repeat(5 - R.heat)); arrow.style.display = 'none';
+    if (R.h && R.h.name) { const h = R.h, dd = Math.hypot(h.x - p.x, h.z - p.z); v3.set(h.x, 3, h.z).project(cam); const off = v3.z > 1 || Math.abs(v3.x) > .9 || Math.abs(v3.y) > .9; arrow.style.display = off ? 'block' : 'none'; if (off) { let ax = v3.x, ay = v3.y; if (v3.z > 1) { ax = -ax; ay = -ay; } const a = Math.atan2(-ay, ax), r = Math.min(innerWidth, innerHeight) * .38; arrow.style.transform = `translate(${innerWidth / 2 + Math.cos(a) * r}px,${innerHeight / 2 + Math.sin(a) * r}px) rotate(${a}rad)`; } setTxt('jobT', h.n >= 3 ? 'Take it home' : `Stop ${h.n + 1} of 3: ${h.name}`); setTxt('jobD', h.hold > .01 ? 'Loading ' + Math.round(h.hold * 100) + '%' : Math.round(dd * 1.094) + ' yd'); setTxt('jobB', '$' + h.bag.toLocaleString()); }
     $('coolBar').style.width = (Math.min(1, R.cool / 9) * 100) + '%'; setTxt('coolS', R.lost > 0 ? 'OUT OF SIGHT — COOLING DOWN' : 'COPS HAVE EYES ON YOU'); $('coolS').className = R.lost > 0 ? 'good' : 'warn';
   }
   $('bustRing').style.setProperty('--p', R.bustMeter); $('bustRing').classList.toggle('on', R.bustMeter > .02);
   // minimap
   const g = mmDots; g.clearRect(0, 0, 220, 220);
+  for (const o of life.list) { const [x, y] = toMM(o.x, o.z); g.fillStyle = '#8dffb0'; g.fillRect(x - 2, y - 2, 4, 4); } if (R.h && R.h.name) { const [x, y] = toMM(R.h.x, R.h.z); g.strokeStyle = '#f5c542'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 6 + Math.sin(performance.now() / 150) * 2, 0, 7); g.stroke(); }
   for (const b of R.blocks) { const [x, y] = toMM(b.x, b.z); g.fillStyle = '#ffcc33'; g.fillRect(x - 4, y - 4, 8, 8); }
   for (const c of cars) { if (c === p) continue; const [x, y] = toMM(c.x, c.z); if (c === suspect) { g.fillStyle = (performance.now() / 250 | 0) % 2 ? '#ff3344' : '#fff'; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); } else if (c.police && c.siren) { g.fillStyle = '#3d7bff'; g.beginPath(); g.arc(x, y, 3.6, 0, 7); g.fill(); } else if (Math.hypot(c.x - p.x, c.z - p.z) < 150) { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x - 1.5, y - 1.5, 3, 3); } }
   const [px, py] = toMM(p.x, p.z); g.save(); g.translate(px, py); g.rotate(-p.h + Math.PI); g.fillStyle = '#f5c542'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 5); g.lineTo(-5, 5); g.closePath(); g.fill(); g.stroke(); g.restore();
@@ -412,12 +416,15 @@ function updateHUD() {
 /* ------------------------------------------------------------------ menu + loop */
 function chips(id, opts, key, after) { const el = $(id); el.innerHTML = ''; opts.forEach(([v, label]) => { const b = document.createElement('button'); b.className = 'chip' + (S[key] === v ? ' on' : ''); b.textContent = label; b.onclick = () => { Audio.init(); Audio.click(); S[key] = v; save(); [...el.children].forEach(x => x.classList.remove('on')); b.classList.add('on'); after && after(v); }; el.appendChild(b); }); }
 function paintMenu() {
-  document.querySelectorAll('.mcard').forEach(b => { b.classList.toggle('on', b.dataset.mode === S.mode); b.onclick = () => { Audio.init(); Audio.click(); S.mode = b.dataset.mode; save(); paintMenu(); menuCar(); }; });
-  $('bestP').textContent = (best.pursuit || 0).toLocaleString(); $('bestG').textContent = (best.getaway || 0).toLocaleString();
+  document.querySelectorAll('.mcard').forEach(b => { const hs = b.dataset.mode === 'heist', md = hs ? 'getaway' : b.dataset.mode; b.classList.toggle('on', md === S.mode && (md === 'pursuit' || !!S.heist === hs)); b.onclick = () => { Audio.init(); Audio.click(); S.mode = md; S.heist = hs; save(); paintMenu(); menuCar(); }; });
+  $('mLot').innerHTML = `<b>The lot</b><span>$${L.cash.toLocaleString()} to spend</span>`; $('mLot').onclick = () => { Audio.init(); Audio.click(); openLot($('lot'), S.mode === 'pursuit' ? 'cop' : 'rob', photo, () => { menuCar(); paintMenu(); }, () => Audio.click(), () => Audio.bust()); };
+  $('bestH').textContent = L.heists; $('bestP').textContent = (best.pursuit || 0).toLocaleString(); $('bestG').textContent = (best.getaway || 0).toLocaleString();
   chips('mTraffic', [['light', 'Light'], ['normal', 'Normal'], ['heavy', 'Heavy']], 'traffic'); chips('mCam', [['chase', 'Chase'], ['far', 'Far'], ['hood', 'Hood']], 'cam'); chips('mQual', [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], 'quality', () => location.reload());
 }
-function menuCar() { for (const c of cars.slice()) removeCar(c); const e = { i: 4, j: 4, d: [1, 0], t: 70 }; player = spawnCar(S.mode === 'pursuit' ? 'sedan' : 'sports', 'player', 0, 0, 0, { paint: '#c41e2a' }); placeOnEdge(player, e, 1.75); player.siren = S.mode === 'pursuit'; suspect = null; R.camMode = 'orbit'; }
-function toMenu() { R.phase = 'menu'; R.paused = false; Audio.stopLoops(); R.blocks.forEach(b => { scene.remove(b.g); b.cars.forEach(removeCar); }); R.blocks = []; document.body.className = isTouch ? 'touch' : ''; $('hud').classList.remove('on'); $('over').classList.remove('on'); $('pause').classList.remove('on'); $('menu').classList.add('on'); menuCar(); paintMenu(); }
+function menuCar() { for (const c of cars.slice()) removeCar(c); const e = { i: 4, j: 4, d: [1, 0], t: 70 }; { const r = ride(S.mode === 'pursuit' ? 'cop' : 'rob'); player = spawnCar(r[2], 'player', 0, 0, 0, { ...r[3] }); } placeOnEdge(player, e, 1.75); player.siren = S.mode === 'pursuit'; suspect = null; R.camMode = 'orbit'; }
+/** mugshots of the cars for the board */
+const shots = {}; function photo(k, side) { if (shots[k]) return shots[k]; const [, , ty, o] = RIDES[side][k], W = 320, Hh = 220, rt = new THREE.WebGLRenderTarget(W, Hh, { samples: 4 }), sc = new THREE.Scene(), cm = new THREE.PerspectiveCamera(34, W / Hh, .1, 60), m = buildCar(ty, o.paint || '#888', side === 'cop' ? 'police' : o.taxi ? 'taxi' : 'traffic'); rt.texture.colorSpace = THREE.SRGBColorSpace; sc.background = new THREE.Color('#8e97a6'); sc.environment = scene.environment; sc.add(m, new THREE.HemisphereLight('#fff', '#667', 2.2)); const dl = new THREE.DirectionalLight('#fff', 2.5); dl.position.set(4, 8, 5); sc.add(dl); const f = new THREE.Mesh(new THREE.CircleGeometry(20, 30).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#5e6672' })); sc.add(f); if (m.userData.beam) m.userData.beam.visible = false; cm.position.set(5.4, 2.6, 6.4); cm.lookAt(0, .6, 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(sc, cm); const px = new Uint8Array(W * Hh * 4); renderer.readRenderTargetPixels(rt, 0, 0, W, Hh, px); renderer.setRenderTarget(null); const c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d'), im = g.createImageData(W, Hh), cv = v => Math.min(255, 255 * Math.pow(v / 255, 1 / 1.6) * 1.05); for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) { const a = (y * W + x) * 4, b = ((Hh - 1 - y) * W + x) * 4; im.data[b] = cv(px[a]); im.data[b + 1] = cv(px[a + 1]); im.data[b + 2] = cv(px[a + 2]); im.data[b + 3] = 255; } g.putImageData(im, 0, 0); rt.dispose(); return shots[k] = c.toDataURL('image/jpeg', .85); }
+function toMenu() { life.stop(); R.phase = 'menu'; R.paused = false; Audio.stopLoops(); R.blocks.forEach(b => { scene.remove(b.g); b.cars.forEach(removeCar); }); R.blocks = []; document.body.className = isTouch ? 'touch' : ''; $('hud').classList.remove('on'); $('over').classList.remove('on'); $('pause').classList.remove('on'); $('menu').classList.add('on'); menuCar(); paintMenu(); }
 $('go').onclick = () => { Audio.init(); Audio.click(); startGame(); }; $('ovAgain').onclick = () => startGame(); $('ovMenu').onclick = () => toMenu();
 $('pResume').onclick = () => togglePause(false); $('pRestart').onclick = () => startGame(); $('pMenu').onclick = () => toMenu();
 $('snd').onclick = () => { Audio.init(); $('snd').textContent = Audio.toggle() ? '🔊' : '🔇'; }; $('snd').textContent = Audio.on ? '🔊' : '🔇';
@@ -430,7 +437,7 @@ function frame(now) {
   const sdt = dt * R.slow;
   if ((R.phase === 'play' || R.phase === 'over') && !R.paused) { acc += sdt; let n = 0; while (acc >= H && n < 10) { step(H); acc -= H; n++; } if (n >= 10) acc = 0; updateProps(sdt); }
   if (R.crashT > 0) { R.crashT -= dt; if (R.crashT <= 0 && R.camMode === 'crash') R.camMode = S.cam; }
-  if (!R.paused) { updateVisuals(sdt); smoke.update(sdt); sparks.update(sdt); }
+  life.frame(now / 1000); if (!R.paused) { updateVisuals(sdt); smoke.update(sdt); sparks.update(sdt); }
   updateCamera(dt); if (R.phase === 'play') updateHUD();
   if (player && !R.paused) { const sp = speedOf(player), play = R.phase === 'play' || R.phase === 'menu'; Audio.engine(900 + Math.min(1, sp / player.top) * 5200 + player.thr * 600, R.phase === 'menu' ? .1 : player.thr, play && R.phase !== 'menu');
     let sd = 1e9; for (const c of cars) if (c.siren && !c.wreck) sd = Math.min(sd, Math.hypot(c.x - player.x, c.z - player.z)); Audio.sirenTick(now / 1000, R.phase === 'play' && sd < 250, player.siren ? 0 : sd); Audio.surface(R.phase === 'play' ? player.slip : 0, sp); }
@@ -438,4 +445,4 @@ function frame(now) {
   fpsT += dt; fpsN++; if (fpsT > 2) { const fps = fpsN / fpsT; fpsT = 0; fpsN = 0; const ps = prScale; if (fps < 40 && prScale > .6) prScale = Math.max(.6, prScale - .1); else if (fps > 57 && prScale < 1) prScale = Math.min(1, prScale + .05); if (ps !== prScale) resize(); }
 }
 menuCar(); paintMenu(); city.setSignals(0); renderer.compile(scene, cam); $('menu').classList.add('on'); $('loading').classList.remove('on'); requestAnimationFrame(frame);
-window.__pd = { S, R, get cars() { return cars; }, get player() { return player; }, get suspect() { return suspect; }, city, step, startGame, toMenu, cam, renderer, keys, endGame };
+window.__pd = { S, R, get cars() { return cars; }, get player() { return player; }, get suspect() { return suspect; }, city, life, L, step, startGame, toMenu, cam, renderer, keys, endGame };
