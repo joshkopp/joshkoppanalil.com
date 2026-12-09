@@ -7,17 +7,18 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildCasino, HALL, yawTo } from './scene.js?v=2';
+import { buildCasino, HALL, yawTo } from './scene.js?v=3';
 import { makeAvatar, randomLook, OUTFITS, HATS, COLORS, SKINS, HAIRS, EMOTES, nameColor } from './avatar.js';
 import { setGlowScale, carpetTex, canvasTex, rr, FONT, SERIF } from './tex.js';
 import { createNet } from './net.js';
+import { makePet, followPet, SPECIES } from '/jk/pets.js';
 
 const Q = s => document.querySelector(s), QA = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 const TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const ICON = { bj: '🃏', bacc: '🎴', vpoker: '🂡', roul: '🎡', slots: '🎰', wheel: '☸', keno: '🔢', scratch: '🎟', crash: '🚀', dice: '🎲', coin: '🪙', plinko: '🔻', mines: '💎', tower: '🗼', derby: '🏇', __cashier: '💵', __vip: '👑' };
+const ICON = { bj: '🃏', bacc: '🎴', vpoker: '🂡', roul: '🎡', slots: '🎰', wheel: '☸', keno: '🔢', scratch: '🎟', crash: '🚀', dice: '🎲', coin: '🪙', plinko: '🔻', mines: '💎', tower: '🗼', derby: '🏇', __cashier: '💵', __vip: '👑', __press: '🃏', __lobby: '🚪' };
 
 /* ================================================= settings */
 const KEYDEF = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft', jump: 'Space', use: 'KeyE', cam: 'KeyV', map: 'KeyM', emote: 'KeyG', chat: 'KeyT', players: 'Tab', help: 'KeyH', full: 'KeyF' };
@@ -46,7 +47,7 @@ const DEF = {
   names: true, others: true, minimap: true, labels: true, hudScale: 1, look: null, lobby2d: false, seenHelp: false,
 };
 const S = (() => { let s = {}; try { s = JSON.parse(localStorage.getItem('br3d') || '{}'); } catch (e) {} return { ...DEF, ...s, keys: { ...KEYDEF, ...(s.keys || {}) } }; })();
-if (!S.look) S.look = randomLook(Math.random());
+S.look = { ...randomLook(window.JK && JK.name || Math.random()), ...(window.JK && JK.S.look || {}) };
 const save = () => { try { localStorage.setItem('br3d', JSON.stringify(S)); } catch (e) {} };
 let autoTier = TOUCH ? 'low' : 'high';
 const tierName = () => S.quality === 'auto' ? autoTier : S.quality;
@@ -153,10 +154,11 @@ function addOther(m) {
   if (others.has(m.i)) return updOther(m);
   const av = makeAvatar(m.l || randomLook(m.i), { name: m.n || 'Player' }); av.setName(m.n || 'Player', m.g ? statusFor(m.g) : '', m.a, m.gu);
   const o = { av, meta: m, x: 0, z: 18, y: 0, r: 0, tx: 0, tz: 18, ty: 0, tr: 0, s: 0, e: 0, g: m.g || 0, st: -1, seen: performance.now(), fresh: true };
-  scene.add(av.root); av.root.visible = S.others; others.set(m.i, o); refreshPlayers();
+  scene.add(av.root); av.root.visible = S.others; others.set(m.i, o); petFor(o, m.p); refreshPlayers();
 }
-function updOther(m) { const o = others.get(m.i); if (!o) return addOther(m); o.meta = m; if (m.l) o.av.setLook(m.l); o.av.setName(m.n || 'Player', m.g ? statusFor(m.g) : '', m.a, m.gu); o.g = m.g || 0; refreshPlayers(); }
-function dropOther(id) { const o = others.get(id); if (!o) return; scene.remove(o.av.root); o.av.dispose(); others.delete(id); refreshPlayers(); }
+function petFor(o, p) { const k = p ? [p.sp, p.h, p.p, p.e, p.x].join() : ''; if (o.pk === k) return; o.pk = k; if (o.pet) { scene.remove(o.pet.root); o.pet.dispose(); o.pet = null; } if (p && SPECIES[p.sp] && [p.h, p.p, p.e, p.x].every(Number.isInteger)) { o.pet = makePet(p); o.pet.root.visible = S.others; o.pet.root.position.set(o.x ?? P.x, 0, o.z ?? P.z); scene.add(o.pet.root); } }
+function updOther(m) { const o = others.get(m.i); if (!o) return addOther(m); o.meta = m; petFor(o, m.p); if (m.l) o.av.setLook(m.l); o.av.setName(m.n || 'Player', m.g ? statusFor(m.g) : '', m.a, m.gu); o.g = m.g || 0; refreshPlayers(); }
+function dropOther(id) { const o = others.get(id); if (!o) return; petFor(o, null); scene.remove(o.av.root); o.av.dispose(); others.delete(id); refreshPlayers(); }
 const statusFor = g => { const s = W.stations.find(x => x.id === g); return s ? (ICON[g] || '🎲') + ' ' + s.name : ''; };
 const net = createNet({
   onJoin: m => { addOther(m); if (booted && m.n) toastW(`${m.n} walked in`); },
@@ -166,9 +168,12 @@ const net = createNet({
   onFx: p => { const o = others.get(p.i); if (!o) return; coinBurst(o.av.root.position, Math.min(80, 20 + (p.m || 2) * 3)); o.av.say(`🎉 ${p.m >= 100 ? Math.round(p.m) : (+p.m).toFixed(1)}× · ${bigMoney(p.amt)}`); },
   onStatus: (s, n) => { netStatus = s; Q('#wcount') && (Q('#wcount').textContent = s === 'live' ? n : '–'); Q('#wnet') && Q('#wnet').classList.toggle('off', s !== 'live'); },
 });
-function myMeta() { return { n: myName(), l: S.look, g: P.game || 0, a: !!(window.Acct && Acct.admin), gu: !(window.Acct && Acct.user) }; }
+const mine = { pet: null, pk: '' }; let myPet = null;
+function myMeta() { return { n: myName(), l: S.look, p: myPet || undefined, g: P.game || 0, a: !!(window.Acct && Acct.admin), gu: !(window.Acct && Acct.user) }; }
 function pushMeta() { net.setMeta(myMeta()); me.setName(myName(), P.game ? statusFor(P.game) : '', window.Acct && Acct.admin, !(window.Acct && Acct.user)); }
 addEventListener('acct', pushMeta);
+// clothes and pet come from the JK account
+if (window.JK && JK.id) JK.rpc('jk_me').then(m => { S.look = { ...randomLook(JK.name), ...(m.look || {}) }; JK.S.look = m.look; me.setLook(S.look); if (m.pet) { myPet = { sp: m.pet.sp, h: m.pet.h, p: m.pet.p, e: m.pet.e, x: m.pet.x }; petFor(mine, myPet); } pushMeta(); window.Jokers && Jokers.state(m); }).catch(() => {});
 const bigMoney = n => { n = Number(n) || 0; const U = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi']; let i = 0; while (n >= 1000 && i < U.length - 1) { n /= 1000; i++; } return '$' + (i ? (n >= 100 ? n.toFixed(0) : n.toFixed(1)) : Math.round(n).toLocaleString()) + U[i]; };
 
 /* ================================================= 3D coin bursts (wins) */
@@ -192,6 +197,7 @@ hud.innerHTML = `
     <button class="wbtn ic" id="wmapb" title="Game directory (M)">🗺<span>Games</span></button><button class="wbtn ic" id="wlbb" title="Leaderboard">🏆<span>Board</span></button><button class="wbtn ic" id="wemb" title="Emotes (G)">😀<span>Emote</span></button><button class="wbtn ic" id="wsetb" title="Settings">⚙<span>Settings</span></button></div>
   <canvas id="wmini" width="240" height="176" title="Click to walk there"></canvas>
   <div class="wprompt" id="wprompt" hidden><div class="wpk" id="wpkey">E</div><div><b id="wpname"></b><small id="wpsub"></small></div></div>
+  <div class="wrain" id="wrain"></div>
   <div class="wcross" id="wcross"></div>
   <div class="wfps" id="wfps" hidden></div>
   <div class="wlock" id="wlock" hidden><b>Click to look around</b><span id="wlocks"></span></div>
@@ -223,7 +229,7 @@ function openDirectory() {
   const html = `<h2>Game Directory</h2><p class="wpsub">Every game on the floor. <b>Walk</b> strolls you over, <b>Play</b> sits you straight down.</p>` + cats.map(([c, ids]) => `<h4>${c}</h4><div class="wdir">${ids.map(id => { const g = GAMES.find(x => x.id === id); if (!g) return ''; const n = cnt(id);
     return `<div class="wdc"><div class="wdi">${ICON[id]}</div><div class="wdt"><b>${esc(g.name)}</b><span>${esc(g.desc)}</span>${n ? `<em>${n} playing</em>` : ''}</div><div class="wdb"><button data-walk="${id}">Walk</button><button class="go" data-play="${id}">Play</button></div></div>`; }).join('')}</div>`).join('')
     + `<h4>High Roller Lounge</h4><div class="wdir"><div class="wdc"><div class="wdi">👑</div><div class="wdt"><b>High Roller Lounge</b><span>Mega Wheel, Hi-Lo Royale and Casino War. $10K tables, cashback on losses.</span></div><div class="wdb"><button data-walk="__vip">Walk</button><button class="go" data-vip="1">Enter</button></div></div></div>`
-    + `<div class="wdc wcash"><div class="wdi">💵</div><div class="wdt"><b>Cashier</b><span>Your account, and a free $1,000 when you're broke.</span></div><div class="wdb"><button data-walk="__cashier">Walk</button></div></div>`;
+    + `<div class="wdc wcash"><div class="wdi">🃏</div><div class="wdt"><b>Joker Press</b><span>The only place that prints Jokers, for skins and pet spins.</span></div><div class="wdb"><button data-walk="__press">Walk</button></div></div><div class="wdc wcash"><div class="wdi">💵</div><div class="wdt"><b>Cashier</b><span>Your account, and a free $1,000 when you're broke.</span></div><div class="wdb"><button data-walk="__cashier">Walk</button></div></div>`;
   openPanel('dir', html, 'wide');
   panel.querySelectorAll('[data-walk]').forEach(b => b.onclick = () => { closePanel(); walkTo(nearestStation(b.dataset.walk)); });
   panel.querySelectorAll('[data-play]').forEach(b => b.onclick = () => { closePanel(); const st = nearestStation(b.dataset.play); teleport(st.x, st.z, () => play(st)); });
@@ -296,15 +302,7 @@ function openSettings(tab) {
     <h4>Bindings <small>click one, then press a key</small></h4><div class="wkeys">${Object.keys(KEYDEF).map(k => `<button data-bind="${k}" class="${rebinding === k ? 'wait' : ''}"><span>${KEYNAMES[k]}</span><kbd>${rebinding === k ? 'press a key…' : esc(keyLabel(S.keys[k]))}</kbd></button>`).join('')}</div>
     <p class="wnote">Emotes are always <kbd>1</kbd>–<kbd>8</kbd>. <kbd>Esc</kbd> closes menus. <kbd>R</kbd> grabs a free refill when you're broke.</p>
     <button class="wbig" id="wkreset">Reset keys</button>`;
-  if (setTab === 'avatar') { const L = S.look; body = `
-    <p class="wnote">Everyone on the floor sees this. The camera spins round so you can check yourself out.</p>
-    <h4>Outfit</h4>${seg('outfit', OUTFITS, L.outfit)}
-    <h4>Color</h4><div class="wsw" data-l="suit">${COLORS.map(c => `<button style="background:${c}" data-v="${c}" class="${L.suit === c ? 'on' : ''}"></button>`).join('')}</div>
-    <h4>Skin</h4><div class="wsw" data-l="skin">${SKINS.map(c => `<button style="background:${c}" data-v="${c}" class="${L.skin === c ? 'on' : ''}"></button>`).join('')}</div>
-    <h4>Hair</h4><div class="wsw" data-l="hair">${HAIRS.map(c => `<button style="background:${c}" data-v="${c}" class="${L.hair === c ? 'on' : ''}"></button>`).join('')}</div>
-    <h4>Hat</h4>${seg('hat', HATS, L.hat)}
-    ${row('Sunglasses', tog('glasses', L.glasses))}
-    <button class="wbig" id="wrandom">🎲 Randomize</button>`; previewCam = true; } else previewCam = false;
+  if (setTab === 'avatar') { body = `<p class="wnote">You look the way you dressed in the JK lobby. Clothes and pets cost Jokers, and the Joker Press by the front doors prints them.</p><a class="wbig" href="/play/">Go to the wardrobe</a>`; previewCam = true; } else previewCam = false;
   if (setTab === 'display') body = `
     ${row('Name tags', tog('names', S.names))}
     ${row('Show other players', tog('others', S.others))}
@@ -483,13 +481,26 @@ let near = null;
 function interact() {
   if (!near || inGame()) return;
   if (near.id === '__cashier') { cashier(); return; }
+  if (near.id === '__press') { if (document.pointerLockElement) document.exitPointerLock(); window.Jokers && Jokers.open(); return; }
+  if (near.id === '__lobby') { location.href = '/play/'; return; }
   if (near.id === '__vip') { vipDoor(); return; }
   play(near);
 }
 function vipDoor() { if (document.pointerLockElement) document.exitPointerLock(); if (window.Lounge) Lounge.open(); }
+/* --- chip rain: every ten minutes, for everybody at once, chips fall on the floor for 45 seconds. Walk over them. */
+const RAIN = { every: 600e3, len: 45e3, n: 26, id: 0, got: 0, list: [] };
+const rainMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(.42, .42, .12, 24), new THREE.MeshStandardMaterial({ color: 0xffd36b, metalness: .7, roughness: .25, emissive: 0x8a5a00, emissiveIntensity: .9 }), RAIN.n); rainMesh.frustumCulled = false; rainMesh.visible = false; scene.add(rainMesh);
+function chipRain(dt, t) {
+  const now = Date.now(), id = Math.floor(now / RAIN.every), into = now % RAIN.every, on = into < RAIN.len, left = Math.ceil((RAIN.every - into) / 1000), el = Q('#wrain');
+  if (el) { const txt = on ? `Chip rain! ${RAIN.got}/${RAIN.n}` : `Chip rain in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; if (el.textContent !== txt) el.textContent = txt; el.classList.toggle('on', on); }
+  if (on && RAIN.id !== id) { RAIN.id = id; RAIN.got = 0; let s = id % 2147483647 || 1; const r = () => (s = s * 16807 % 2147483647) / 2147483647; RAIN.list = Array.from({ length: RAIN.n }, () => ({ x: (HALL.x0 + 4) + r() * (HALL.x1 - HALL.x0 - 8), z: (HALL.z0 + 4) + r() * (HALL.z1 - HALL.z0 - 8), d: r() * 12, y: 7, got: false })); if (into < 4000) { toastW('Chip rain! Get on the floor and grab them.'); if (typeof SFX !== 'undefined') SFX.bell(); } }
+  rainMesh.visible = on; if (!on) return;
+  RAIN.list.forEach((c, i) => { const age = into / 1000 - c.d, y = age < 0 ? -20 : Math.max(.75, 7 - age * 5) + Math.sin(t * 3 + i) * .1; if (!c.got && age > .8 && !P.game && Math.hypot(P.x - c.x, P.z - c.z) < 1.7) { c.got = true; RAIN.got++; const a = Math.round(clampN(Bank.bal * .004, 250, 5e6) / 50) * 50; Bank.give(a, null, true); coinBurst({ x: c.x, y: 0, z: c.z }, 12); toastW('+' + bigMoney(a)); SFX.coin(); if (RAIN.got === RAIN.n) { Bank.give(a * 20, null, true); toastW('Every single chip! Bonus ' + bigMoney(a * 20)); SFX.big(); } }
+    _o.position.set(c.x, c.got ? -20 : y, c.z); _o.rotation.set(Math.PI / 2, 0, t * 3 + i); _o.scale.setScalar(1); _o.updateMatrix(); rainMesh.setMatrixAt(i, _o.matrix); }); rainMesh.instanceMatrix.needsUpdate = true;
+}
 function cashier() {
   if (typeof Bank !== 'undefined' && Bank.bal < 1) { Bank.refill(); coinBurst(me.root.position, 40); return; }
-  openPanel('cash', `<h2>💵 Cashier</h2><p class="wpsub">You've got <b>${esc(Q('#bal').textContent)}</b> in chips.</p><div class="wbtns"><button class="wbig go" id="wcacct">${window.Acct && Acct.user ? 'My account' : 'Sign in / create account'}</button><button class="wbig" id="wclb">🏆 Leaderboard</button></div><p class="wnote">Free $1,000 refills are handed out here (or press R) once you're completely broke and not mid-round.</p>`);
+  openPanel('cash', `<h2>💵 Cashier</h2><p class="wpsub">You've got <b>${esc(Q('#bal').textContent)}</b> in chips.</p><div class="wbtns"><button class="wbig go" id="wcacct">${window.Acct && Acct.user ? 'My account' : 'JK account'}</button><button class="wbig" id="wclb">🏆 Leaderboard</button></div><p class="wnote">Free $1,000 refills are handed out here (or press R) once you're completely broke and not mid-round.</p>`);
   Q('#wcacct').onclick = () => { closePanel(); window.Acct && Acct.open(); }; Q('#wclb').onclick = () => { closePanel(); openBoard(); };
 }
 function freeSeat(st) { const taken = new Set([...others.values()].filter(o => o.g === st.id && Math.hypot(o.tx - st.x, o.tz - st.z) < 6).map(o => o.st)); let i = st.seats.findIndex((_, k) => !taken.has(k)); return i < 0 ? 0 : i; }
@@ -545,7 +556,7 @@ function step(dt) {
   let mx = rx * ix - fx * iy, mz = rz * ix - fz * iy; let mag = Math.hypot(mx, mz);
   if (mag > 0.01) P.auto = null;
   if (P.auto) { const a = P.auto, dx = a.x - P.x, dz = a.z - P.z, d = Math.hypot(dx, dz); a.t += dt;
-    if (d < (a.st ? .5 : .25) || (a.st && d < a.st.r * .55)) { const st = a.st; P.auto = null; mark.visible = false; if (st && a.play) { if (st.id === '__cashier') cashier(); else if (st.id === '__vip') vipDoor(); else play(st); } }
+    if (d < (a.st ? .5 : .25) || (a.st && d < a.st.r * .55)) { const st = a.st; P.auto = null; mark.visible = false; if (st && a.play) { if (st.id === '__cashier') cashier(); else if (st.id === '__vip') vipDoor(); else if (st.id.startsWith('__')) { near = st; interact(); } else play(st); } }
     else { mx = dx / d; mz = dz / d; mag = 1; run = d > 6 || run; if (d < a.best - .05) { a.best = d; a.t = 0; } if (a.t > 1.2) { P.auto = null; mark.visible = false; } } }
   if (mag > 1) { mx /= mag; mz /= mag; mag = 1; }
   const vmax = run ? 6.2 : 3.2, acc = Math.min(1, dt * (mag > .01 ? 10 : 14));
@@ -630,7 +641,7 @@ function watchChat() {
 
 /* ================================================= minimap */
 const mini = Q('#wmini'), mg = mini.getContext('2d');
-const STC = { bj: '#5cff9d', bacc: '#ff6f7f', roul: '#ff4d6d', vpoker: '#57c7ff', slots: '#ffd36b', wheel: '#ffd36b', keno: '#57c7ff', scratch: '#ff6fb5', crash: '#57c7ff', dice: '#ff8aa0', coin: '#ffd36b', plinko: '#ff6fb5', mines: '#5cff9d', tower: '#b47cff', derby: '#ffe2b0', __cashier: '#5cff9d', __vip: '#ffd36b' };
+const STC = { bj: '#5cff9d', bacc: '#ff6f7f', roul: '#ff4d6d', vpoker: '#57c7ff', slots: '#ffd36b', wheel: '#ffd36b', keno: '#57c7ff', scratch: '#ff6fb5', crash: '#57c7ff', dice: '#ff8aa0', coin: '#ffd36b', plinko: '#ff6fb5', mines: '#5cff9d', tower: '#b47cff', derby: '#ffe2b0', __cashier: '#5cff9d', __vip: '#ffd36b', __press: '#ff4d6d', __lobby: '#ffffff' };
 function drawMini() {
   const w = mini.width, h = mini.height, sx = w / (HALL.x1 - HALL.x0), sz = h / (HALL.z1 - HALL.z0), X = x => (x - HALL.x0) * sx, Z = z => (z - HALL.z0) * sz;
   mg.clearRect(0, 0, w, h); mg.fillStyle = 'rgba(10,7,4,.78)'; rr(mg, 0, 0, w, h, 14); mg.fill(); mg.strokeStyle = 'rgba(232,196,106,.5)'; mg.lineWidth = 2; rr(mg, 1, 1, w - 2, h - 2, 13); mg.stroke();
@@ -661,12 +672,14 @@ function frame(now) {
   // me
   me.root.position.set(P.x, 0, P.z); let fd = P.face - me.root.rotation.y; fd = Math.atan2(Math.sin(fd), Math.cos(fd)); me.root.rotation.y += fd * Math.min(1, dt * 14);
   me.update(dt, { speed: P.speed, sit: P.sit, busy: !!P.game, emote: P.emote ? EMOTES[P.emote - 1][0] : null, air: P.y });
+  if (mine.pet) { followPet(mine.pet, P.x, P.z, P.face, dt, P.y); mine.pet.root.visible = camMode !== 'first' || P.speed < 5; } chipRain(dt, t);
   // others
   for (const [id, o] of others) {
     const k = Math.min(1, dt * 10); if (Math.hypot(o.tx - o.x, o.tz - o.z) > 8) { o.x = o.tx; o.z = o.tz; } o.x += (o.tx - o.x) * k; o.z += (o.tz - o.z) * k; o.y += (o.ty - o.y) * Math.min(1, dt * 16);
     let d = o.tr - o.r; d = Math.atan2(Math.sin(d), Math.cos(d)); o.r += d * k;
     let sit = false; if (o.g && o.st >= 0) { const st = W.stations.filter(s => s.id === o.g).sort((a, b) => Math.hypot(a.x - o.x, a.z - o.z) - Math.hypot(b.x - o.x, b.z - o.z))[0]; const seat = st && st.seats[o.st]; if (seat && Math.hypot(seat.x - o.x, seat.z - o.z) < 1) sit = seat.sit; }
     o.av.root.position.set(o.x, 0, o.z); o.av.root.rotation.y = o.r;
+    if (o.pet) followPet(o.pet, o.x, o.z, o.r, dt, o.y);
     o.av.update(dt, { speed: o.s, sit, busy: !!o.g, emote: o.e ? (EMOTES[o.e - 1] || [])[0] : null, air: o.y });
     const dist = Math.hypot(o.x - camera.position.x, o.z - camera.position.z); o.av.tag.visible = S.names && dist < 28;
   }
@@ -674,7 +687,7 @@ function frame(now) {
   let nb = null, nd = 1e9;
   if (!ig && !P.game) for (const s of W.stations) { const d = Math.hypot(s.x - P.x, s.z - P.z); if (d < s.r && d < nd) { nd = d; nb = s; } }
   if (nb !== near) { near = nb; const pr = Q('#wprompt'); pr.hidden = !near; Q('#wtplay').hidden = !near;
-    if (near) { const n = [...others.values()].filter(o => o.g === near.id).length; Q('#wpkey').textContent = TOUCH && S.touch !== 'off' ? 'TAP' : keyLabel(S.keys.use); Q('#wpname').textContent = (near.id.startsWith('__') ? 'Visit the ' : 'Play ') + near.name; Q('#wpsub').textContent = near.id === '__vip' ? 'Members only · $10K tables · cashback' : near.id === '__cashier' ? 'Account · leaderboard · refills' : (n ? `${n} playing now · ` : '') + (GAMES.find(g => g.id === near.id)?.desc || ''); Q('#wtplay').textContent = near.id === '__vip' ? 'ENTER' : near.id === '__cashier' ? 'CASHIER' : 'PLAY'; if (typeof SFX !== 'undefined' && booted) SFX.tick(1.4); } }
+    if (near) { const n = [...others.values()].filter(o => o.g === near.id).length; Q('#wpkey').textContent = TOUCH && S.touch !== 'off' ? 'TAP' : keyLabel(S.keys.use); Q('#wpname').textContent = (near.id.startsWith('__') ? 'Visit the ' : 'Play ') + near.name; Q('#wpsub').textContent = near.id === '__press' ? 'Print Jokers for skins and pets' : near.id === '__lobby' ? 'Back to all the games' : near.id === '__vip' ? 'Members only · $10K tables · cashback' : near.id === '__cashier' ? 'Account · leaderboard · refills' : (n ? `${n} playing now · ` : '') + (GAMES.find(g => g.id === near.id)?.desc || ''); Q('#wtplay').textContent = near.id === '__vip' ? 'ENTER' : near.id === '__cashier' ? 'CASHIER' : 'PLAY'; if (typeof SFX !== 'undefined' && booted) SFX.tick(1.4); } }
   for (const s of W.stations) if (s.label && s.label.visible) { const hi = near && s.label === near.label; const sc = hi ? 1.12 : 1; s.label.scale.lerp(_v.set(2.6 * sc, .86 * sc, 1), Math.min(1, dt * 8)); s.label.position.y = s.baseY + (hi ? Math.sin(t * 3) * .06 + .1 : 0); const cd = s.label.position.distanceTo(camera.position); s.label.material.opacity = clampN((cd - 2.2) / 2, 0, 1); }
   if (mark.visible) { mark.userData.t -= dt * .5; mark.material.opacity = Math.max(0, mark.userData.t); mark.scale.setScalar(1 + (1 - mark.userData.t) * .6); if (mark.userData.t <= 0 && !P.auto) mark.visible = false; }
   me.tag.visible = S.names && camMode !== 'first' && !previewCam;

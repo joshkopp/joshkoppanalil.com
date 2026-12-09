@@ -177,3 +177,8 @@ body.world:not(.ingame) #gtitle { display: none; }
   body.wtouchon .wprompt small { display: none; }
   .wpk { min-width: 40px; height: 40px; font-size: 13px; }
 }
+
+/* chip rain countdown */
+.wrain{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);font:700 14px/1 "DM Sans",sans-serif;color:#f4e5bd;opacity:.75;text-shadow:0 1px 6px #000;pointer-events:none;transition:.4s cubic-bezier(.3,1.6,.5,1)}
+.wrain.on{bottom:auto;top:132px;font-size:34px;opacity:1;color:#ffd36b;animation:wrain .7s infinite alternate}@keyframes wrain{to{transform:translateX(-50%) scale(1.07) rotate(-1deg)}}
+body.ingame .wrain{display:none}

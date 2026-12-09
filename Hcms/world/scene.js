@@ -401,6 +401,23 @@ export function buildCasino(scene, opts = {}) {
     station('__cashier', 'Cashier', g, { hot: [0, 1.4], r: 2.2, lbl: [0, 4, .2], look: [0, 0], sub: 'ACCOUNT · REFILLS' });
   }
 
+  /* ================================================= the Joker Press: prints the JK currency, nowhere else does */
+  {
+    const g = new THREE.Group(); place(g, 5.1, 18.9, Math.PI);
+    add(g, box(2.3, 1.5, 1.3, M.black), 0, .75, 0, true); add(g, box(2.4, .12, 1.4, M.gold), 0, 1.54, 0); add(g, box(2.4, .12, 1.4, M.gold), 0, .08, 0);
+    for (const sd of [-1, 1]) { add(g, box(.24, 1.5, .9, M.black), sd * 1.02, 2.3, -.1, true); add(g, box(.28, .1, 1, M.gold), sd * 1.02, 3.08, -.1); }
+    const rolls = [0, 1, 2].map(i => { const c = cyl(.24, .24, 1.8, i === 1 ? M.red : M.gold, 20); c.rotation.z = Math.PI / 2; c.position.set(0, 1.9 + i * .46, -.1); g.add(c); return c; });
+    const cardT = canvasTex(200, 280, (x, w, h) => { x.fillStyle = '#fff'; rr(x, 0, 0, w, h, 16); x.fill(); x.fillStyle = '#d4143a'; x.font = `900 150px ${SERIF}`; x.textAlign = 'center'; x.fillText('J', w / 2, 190); x.fillStyle = '#111'; x.font = `800 26px ${FONT}`; x.fillText('JOKER', w / 2, 250); });
+    const cards = [0, 1, 2].map(i => { const c = new THREE.Mesh(new THREE.PlaneGeometry(.55, .77), glowMap(cardT, .95, { transparent: true })); g.add(c); return c; });
+    const lever = new THREE.Group(); lever.position.set(1.3, 1.4, .2); g.add(lever); add(lever, cyl(.04, .04, 1, M.gold, 8), 0, .5, 0); add(lever, new THREE.Mesh(new THREE.SphereGeometry(.12, 14, 10), M.red), 0, 1.05, 0);
+    add(g, new THREE.Mesh(new THREE.PlaneGeometry(3, .62), glowMap(neonText('JOKER PRESS', { color: '#ff4d6d', size: 128 }), 1.4, { transparent: true })), 0, 3.6, .1);
+    updaters.push((dt, t) => { rolls.forEach((r, i) => { r.rotation.x = t * (i % 2 ? -2 : 2); }); cards.forEach((c, i) => { const q = (t * .35 + i / 3) % 1; c.position.set(Math.sin(q * 9 + i) * .25 * q, 1.75 + Math.sin(q * 3.14) * 1.2, .75 + q * .9); c.rotation.set(-.4 + q, q * 5, q * 2); c.material.opacity = 1 - Math.max(0, q - .75) * 4; }); lever.rotation.x = Math.max(0, Math.sin(t * .8)) * .5; });
+    colliders.push({ t: 'b', x: 5.1, z: 18.9, hw: 1.3, hd: .85, a: 0 });
+    station('__press', 'Joker Press', g, { hot: [0, 1.5], r: 1.9, lbl: [0, 4.4, .2], look: [0, 0], sub: 'TURN CHIPS INTO JOKERS' });
+  }
+  /* ================================================= front doors: back to the JK lobby */
+  { const g = new THREE.Group(); place(g, 0, HALL.z1 - .4, Math.PI); station('__lobby', 'JK Lobby', g, { hot: [0, .9], r: 1.5, lbl: [0, 3.4, .2], look: [0, 0], sub: 'WALK OUT' }); }
+
   /* ================================================= High Roller Lounge door (north wall): velvet curtains, brass rope, a host */
   {
     const g = new THREE.Group(); place(g, -12, HALL.z0 + .06, 0);

@@ -1,30 +1,11 @@
-/* The Back Room: player accounts + global leaderboard.
-   Talks to Supabase over plain REST (no library). The publishable key is meant to be public;
-   row-level security only lets a signed-in player update their own row. */
+/* The Back Room: bankroll sync + global leaderboard, on top of the player's JK account (/jk/jk.js). */
 window.Acct = (() => {
-  const API = 'https://nvfxdzxdlizznrknmunl.supabase.co', PK = 'sb_publishable_exrSq3la18u98vwYxoddFQ_YDQoYBnC';
-  const SKEY = 'br-acct', DOM = '@players.joshkoppanalil.com';
-    const q = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  let S = null; try { S = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) {}
-  const save = () => { try { S ? localStorage.setItem(SKEY, JSON.stringify(S)) : localStorage.removeItem(SKEY); } catch (e) {} };
-
-  async function req(path, { method = 'GET', body, tok, extra, keep } = {}) {
-    const h = { apikey: PK, 'Content-Type': 'application/json', ...extra }; if (tok) h.Authorization = 'Bearer ' + tok;
-    const r = await fetch(API + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined, keepalive: !!keep });
-    let j = null; try { j = await r.json(); } catch (e) {}
-    if (!r.ok) { const e = new Error((j && (j.msg || j.message || j.error_description || j.error)) || 'HTTP ' + r.status); e.status = r.status; e.code = j && (j.error_code || j.code); throw e; }
-    return j;
-  }
-  function setSession(j, name) {
-    const best = S && S.best || 0;
-    S = { at: j.access_token, rt: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, id: j.user.id,
-      name: name || (j.user.user_metadata && j.user.user_metadata.username) || 'player', best }; save();
-  }
-  async function tok() {
-    if (!S) return null; if (S.exp - Date.now() > 60000) return S.at;
-    try { const j = await req('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: S.rt } }); setSession(j, S.name); return S.at; }
-    catch (e) { if (e.status >= 400 && e.status < 500) { signOut(true); } return null; }
-  }
+  const q = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // the JK account (/jk/jk.js) owns the session; S is its live session object
+  const S = window.JK && JK.id ? JK.S : null; if (S && !S.best) S.best = 0;
+  const save = () => { try { if (S && S.id) localStorage.setItem('jk-acct', JSON.stringify(S)); } catch (e) {} };
+  const req = window.JK ? (p, { keep, ...o } = {}) => JK.req(p, { ...o, beacon: keep }) : async () => { throw new Error('offline'); };
+  const tok = () => S ? JK.token() : Promise.resolve(null);
 
   /* ------------------------------------------------ syncing the bankroll */
   let last = null, timer = 0, applying = false;
@@ -56,32 +37,7 @@ window.Acct = (() => {
     } catch (e) {}
   }
 
-  /* ------------------------------------------------ sign up / in / out */
-  const nameOk = u => /^[A-Za-z0-9_]{3,16}$/.test(u);
-  async function auth(mode, user, pass) {
-    user = user.trim();
-    if (!nameOk(user)) throw new Error('Username must be 3–16 letters, numbers or _.');
-    if (pass.length < 6) throw new Error('Password must be at least 6 characters.');
-    const email = user.toLowerCase() + DOM;
-    try {
-      if (mode === 'up') {
-        const j = await req('/auth/v1/signup', { method: 'POST', body: { email, password: pass, data: { username: user } } });
-        if (!j || !j.access_token) throw new Error('Account made, but sign-in is blocked: "Confirm email" is still on in Supabase.');
-        setSession(j, user);
-      } else {
-        const j = await req('/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password: pass } }); setSession(j);
-      }
-    } catch (e) {
-      const m = (e.message || '').toLowerCase();
-      if (/already|exists|registered/.test(m) || e.code === 'user_already_exists') throw new Error('That username is taken.');
-      if (/invalid login|invalid_credentials|invalid grant/.test(m) || e.code === 'invalid_credentials') throw new Error('Wrong username or password.');
-      if (e.status === 429) throw new Error('Too many tries. Wait a minute and try again.');
-      if (e instanceof TypeError) throw new Error('Could not reach the server. Check your connection.');
-      throw e;
-    }
-    await pull(); paint(); board();
-  }
-  function signOut(quiet) { flush(true); S = null; last = null; save(); paint(); board(); if (!quiet && typeof toast === 'function') toast('Signed out. Your chips stay on this device.'); }
+  async function signOut() { await flush(true); JK.signOut(); }
 
   /* ------------------------------------------------ UI */
   const btn = document.createElement('button'); btn.className = 'acctb'; btn.id = 'acct';
@@ -94,30 +50,14 @@ window.Acct = (() => {
   m.innerHTML = `<div class="abox" role="dialog" aria-modal="true" aria-labelledby="amt">
     <button class="ax" id="amx" aria-label="Close">×</button>
     <div class="acoin">JK</div>
-    <div id="amin"><h3 id="amt">Sign in</h3><p class="asub" id="ams">Your chips and best bankroll follow you to any device.</p>
-      <div class="atabs"><button type="button" data-m="in" class="on">Sign in</button><button type="button" data-m="up">Create account</button></div>
-      <form id="amf" autocomplete="on"><label>Username<input id="amu" name="username" autocomplete="username" maxlength="16" spellcheck="false" autocapitalize="off"></label>
-        <label>Password<input id="amp" name="password" type="password" autocomplete="current-password"></label>
-        <div class="aerr" id="ame"></div><button class="btn" id="amg" type="submit">Sign in</button>
-        <p class="afine">Don't reuse a real password. Names are public on the board.</p></form></div>
-    <div id="amout" hidden><h3>Signed in</h3><p class="asub">Playing as <b id="amn"></b></p>
+    <div id="amout"><h3>Your JK account</h3><p class="asub">Playing as <b id="amn"></b></p>
       <div class="astats"><div><b id="amb"></b><span>Best bankroll</span></div><div><b id="amr">—</b><span>Rank</span></div></div>
-      <button class="btn red sm" id="amso" type="button">Sign out</button></div></div>`;
+      <p><a class="btn sm" href="/play/">Back to the JK lobby</a> <button class="btn red sm" id="amso" type="button">Switch player</button></p></div></div>`;
   document.body.appendChild(m);
-  let mode = 'in';
-  function setMode(v) { mode = v; m.querySelectorAll('.atabs button').forEach(b => b.classList.toggle('on', b.dataset.m === v));
-    q('#amt').textContent = v === 'up' ? 'Create account' : 'Sign in'; q('#amg').textContent = v === 'up' ? 'Create account' : 'Sign in';
-    q('#amp').autocomplete = v === 'up' ? 'new-password' : 'current-password'; q('#ame').textContent = ''; }
-  function open(v) { m.hidden = false; q('#amin').hidden = !!S; q('#amout').hidden = !S; if (!S) { setMode(v || 'in'); setTimeout(() => q('#amu').focus(), 50); } else paint(); }
+  function open() { if (!S) { location.href = '/play/?next=' + encodeURIComponent(location.pathname); return; } m.hidden = false; paint(); }
   const close = () => { m.hidden = true; };
   m.addEventListener('click', e => { if (e.target === m) close(); }); q('#amx').onclick = close;
   addEventListener('keydown', e => { if (e.key === 'Escape' && !m.hidden) close(); });
-  m.querySelectorAll('.atabs button').forEach(b => b.onclick = () => setMode(b.dataset.m));
-  q('#amf').onsubmit = async e => {
-    e.preventDefault(); const g = q('#amg'); g.disabled = true; q('#ame').textContent = '';
-    try { await auth(mode, q('#amu').value, q('#amp').value); q('#amp').value = ''; close(); if (typeof toast === 'function') toast(`Welcome${mode === 'up' ? '' : ' back'}, ${S.name}!`); }
-    catch (err) { q('#ame').textContent = err.message; } finally { g.disabled = false; }
-  };
   q('#amso').onclick = () => { signOut(); close(); };
   btn.onclick = () => open(); q('#lbr').onclick = () => board();
 
@@ -145,5 +85,5 @@ window.Acct = (() => {
   paint(); board(); if (S) pull();
   setInterval(() => { if (!document.hidden && !q('#lobby').hidden) board(); }, 30000);
   q('#back').addEventListener('click', () => board());
-  return { sync, board, token: tok, open, get user() { return S && S.name; }, get id() { return S && S.id; }, get admin() { return !!(S && S.admin); } };
+  return { sync, board, flush, token: tok, open, get user() { return S && S.name; }, get id() { return S && S.id; }, get admin() { return !!(S && S.admin); } };
 })();
