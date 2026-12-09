@@ -1,7 +1,7 @@
 // The JK lobby. A black gate where you type your name in letter blocks, then a white plaza with a doorway to every game.
 import * as THREE from 'three';
-import { makeTalk } from './talk.js?v=2';
-import { makeAdmin } from './admin.js?v=3';
+import { makeTalk } from './talk.js?v=3';
+import { makeAdmin } from './admin.js?v=4';
 import { makeAvatar, randomLook, OUTFITS, HATS, FACES, BACKS, TRAILS, BRIGHT, SKINS, HAIRS, EMOTES } from '/jk/avatar.js';
 import { makePet, followPet as follow, SPECIES, RARITY, describe } from '/jk/pets.js';
 import { WORLDS, buildWorld } from './worlds.js';
@@ -388,10 +388,10 @@ async function enterLobby() {
   connect(); fetch(JK.API + '/rest/v1/jk_items?select=id,price', { headers: { apikey: JK.PK } }).then(r => r.json()).then(a => { PRICE = Object.fromEntries(a.map(x => [x.id, x.price])); }).catch(() => {});
   setTimeout(() => say(ME.daily ? `Hey ${JK.name}` : `Welcome back ${JK.name}`, 1700), 700);
   // the lobby counts as a place too, so the admin desk can see who is standing around in here
-  const here = () => { if (!document.hidden) JK.rpc('jk_here', { g: 'lobby' }).catch(() => {}); }; here(); setInterval(here, 30000); document.addEventListener('visibilitychange', here);
+  const here = () => { if (!document.hidden) JK.rpc('jk_here', { g: 'lobby' }).catch(() => {}); }; here(); setInterval(here, 50000); document.addEventListener('visibilitychange', here);
   addEventListener('pagehide', () => { if (JK.S.at && JK.S.exp > Date.now()) JK.req('/rest/v1/rpc/jk_here', { method: 'POST', body: { g: '' }, tok: JK.S.at, beacon: true }).catch(() => {}); });
   if (ME.admin) makeAdmin({ JK, WORLDS, GKEY, snd: () => Snd.tick(1.2), say });
-  pollCounts(); setInterval(() => { if (!document.hidden) pollCounts(); }, 15000);
+  pollCounts(); setInterval(() => { if (!document.hidden) pollCounts(); }, 30000);
   makeTalk({ JK, client: () => SB, admin: () => !!ME.admin, snd: () => Snd.tick(1.2), onSay(name, text) { if (name === JK.name) { av.say(text); return; } for (const o of others.values()) if (o.n === name) { o.av.say(text); break; } } });
 }
 async function buildLobby() { buildFloor(); await sleep(0); for (let i = 0; i < WORLDS.length; i++) { buildPortal(i); await sleep(0); } buildLetters(); buildStatue(); buildWheel(); await sleep(0); buildCaps(); buildStand(); buildCoins(); bits.forEach(b => scene.add(b)); }

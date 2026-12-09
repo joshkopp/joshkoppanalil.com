@@ -72,8 +72,13 @@
   function realtime() {
     const sb = window.supabase; if (!sb || !sb.createClient) { status('poll'); return; }
     const c = window.ChatSB = window.ChatSB || sb.createClient(API, PK, { auth: { persistSession: false, autoRefreshToken: false }, realtime: { params: { eventsPerSecond: 20 } } }); // one shared client: two cause the 'Multiple GoTrueClient' warning
-    c.channel('backroom-chat').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, p => add(p.new, true))
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, p => p.old && drop(p.old.id))
+    // pings only, no data: a ping just says "go look", and what shows up always comes from the database. Cheaper than
+    // database change feeds, which make Supabase read through every write in the project.
+    const ch = c.channel('jk-chat', { config: { broadcast: { self: false } } }); let pend = 0;
+    const nudge = full => { if (pend) return; pend = setTimeout(() => { pend = 0; full ? resync() : load(lastId); }, 200 + Math.random() * 600); };
+    window.ChatPing = ev => { try { ch.send({ type: 'broadcast', event: ev, payload: {} }); } catch (e) {} };
+    ch.on('broadcast', { event: 'new' }, () => nudge(false)).on('broadcast', { event: 'gone' }, () => nudge(true))
+      .on('broadcast', { event: 'frz' }, () => { window.Fun && Fun.check(); window.ChatPing && ChatPing('frz'); })
       .subscribe(st => { if (st === 'SUBSCRIBED') { status('live'); load(lastId); } else if (st !== 'JOINING') status('poll'); });
   }
   // safety net: catch up every few seconds if realtime isn't connected, slowly otherwise
@@ -86,7 +91,7 @@
   /* ---------------- admin tools */
   async function rest(path, opt = {}) { const t = await Acct.token(); const r = await fetch(API + path, { ...opt, headers: { ...H, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json', ...(opt.headers || {}) } });
     let j = null; try { j = await r.json(); } catch (e) {} if (!r.ok) throw new Error((j && j.message) || 'Failed'); return j; }
-  async function del(id) { try { await rest('/rest/v1/rpc/admin_action', { method: 'POST', body: JSON.stringify({ action: 'delmsg', target: String(id) }) }); drop(id); } catch (e) { toast(e.message); } }
+  async function del(id) { try { await rest('/rest/v1/rpc/admin_action', { method: 'POST', body: JSON.stringify({ action: 'delmsg', target: String(id) }) }); drop(id); window.ChatPing && ChatPing('gone'); } catch (e) { toast(e.message); } }
   window.ChatResync = () => resync();
   const HELP = '/freeze · /unfreeze · /mute · /unmute · /give name amt · /reset · /purge · /clear · luck: /luck name 80 30m · /bless name 5g · /curse name next · /unluck name · trolls: /fakewin /jumpscare /fakeban /fakebroke /flip /shake /spin /glitch /rain + name|random|all';
   async function command(v) {
@@ -99,14 +104,14 @@
       if (!isFinite(pct)) { toast('Luck is -100 to 100'); return; }
       const m = /^(\d+)\s*(m|min|h|g|games?)?$/i.exec(d); if (d === 'next' || !m) rounds = 1; else if (/^g/i.test(m[2] || '')) rounds = +m[1]; else mins = +m[1] * (/^h/i.test(m[2] || '') ? 60 : 1);
       toast(String(await rest('/rest/v1/rpc/admin_luck', { method: 'POST', body: JSON.stringify({ target: who, luck: pct, minutes: mins, rounds, visible: false }) }))); return; }
-    if (c === 'freeze' || c === 'unfreeze') { toast(String(await rest('/rest/v1/rpc/admin_freeze', { method: 'POST', body: JSON.stringify({ on_: c === 'freeze' }) }))); window.Fun && Fun.check(); return; }
+    if (c === 'freeze' || c === 'unfreeze') { toast(String(await rest('/rest/v1/rpc/admin_freeze', { method: 'POST', body: JSON.stringify({ on_: c === 'freeze' }) }))); window.Fun && Fun.check(); window.ChatPing && ChatPing('frz'); return; }
     if (window.Fun && Fun.KINDS[c]) { if (!target) { toast(`Use: /${c} name  (or random / all)`); return; }
       const amt = c === 'fakewin' ? (Number((a[1] || '').replace(/[$,]/g, '').replace(/k$/i, 'e3').replace(/m$/i, 'e6').replace(/b$/i, 'e9').replace(/t$/i, 'e12')) || null) : null;
       toast(String(await rest('/rest/v1/rpc/admin_troll', { method: 'POST', body: JSON.stringify({ kind: c, target: a[0], amount: amt }) }))); return; }
     if (!['mute', 'unmute', 'reset', 'purge', 'clear', 'setbal'].includes(c)) { toast('Unknown command. Try /help'); return; }
     if (c === 'clear' && !confirm('Delete every chat message?')) return;
     const r = await rest('/rest/v1/rpc/admin_action', { method: 'POST', body: JSON.stringify({ action: c, target: target || null, amount }) });
-    toast(String(r)); if (c === 'clear' || c === 'purge') resync(); if (c === 'reset' || c === 'setbal') Acct.board();
+    toast(String(r)); if (c === 'clear' || c === 'purge') { resync(); window.ChatPing && ChatPing('gone'); } if (c === 'reset' || c === 'setbal') Acct.board();
   }
 
   async function send(text) {
@@ -114,7 +119,7 @@
     const r = await fetch(API + '/rest/v1/messages?select=id,username,body,kind,admin,created_at', { method: 'POST', headers: { ...H, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify(text) });
     let j = null; try { j = await r.json(); } catch (e) {}
     if (!r.ok) { const m = (j && j.message) || ''; throw new Error(/slow down/.test(m) ? 'Slow down a little.' : /muted/.test(m) ? 'You are muted.' : /frozen/.test(m) ? 'Chat is frozen ❄' : 'Could not send. Try again.'); }
-    if (j && j[0]) add(j[0], false);
+    if (j && j[0]) { add(j[0], false); window.ChatPing && ChatPing('new'); }
   }
   q('#chf').onsubmit = async e => {
     e.preventDefault(); const i = q('#chi'), v = i.value.trim(); if (!v) return;

@@ -84,8 +84,6 @@ window.Fun = (() => {
 
   /* ================================================= live freeze updates */
   check(); setInterval(() => { if (!document.hidden) check(); }, 8000);
-  const hook = () => { const c = window.ChatSB; if (!c) return setTimeout(hook, 1500);
-    c.channel('backroom-state').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_state' }, p => p.new && setFrozen(p.new.frozen, p.new.frozen_by, true)).subscribe(); };
-  setTimeout(hook, 1200);
+  // freeze/unfreeze arrive as a ping on the chat channel (see chat.js), plus the 8 second check above
   return { KINDS, check, play, get frozen() { return frozen; } };
 })();

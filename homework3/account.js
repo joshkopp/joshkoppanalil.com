@@ -12,7 +12,7 @@ window.Acct = (() => {
   function sync(bal) {
     if (!S || applying) return;
     if (!isFinite(bal)) return; last = Math.max(0, Math.floor(bal)); if (last > S.best) { S.best = last; save(); }
-    clearTimeout(timer); timer = setTimeout(flush, 2000);
+    clearTimeout(timer); timer = setTimeout(flush, 5000);
   }
   async function flush(now) {
     clearTimeout(timer); if (!S || last == null) return;

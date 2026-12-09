@@ -86,7 +86,7 @@ export function makeAdmin({ JK, WORLDS, GKEY, snd, say }) {
       let msg;
       if (a[0] === 'j') { const n = a === 'j+' ? 10 : a === 'j++' ? 100 : -10; const left = await JK.rpc('jk_admin_jokers', { target: t, amount: n }); msg = `${t} has ${left} Jokers`; }
       else msg = await JK.rpc('admin_action', a === 'clear' ? { action: 'clear' } : { action: a, target: t });
-      toast(String(msg), true); snd && snd(); await load();
+      toast(String(msg), true); if (a === 'clear' || a === 'purge') window.TalkPing && TalkPing('gone'); snd && snd(); await load();
     } catch (err) { toast(err.message || 'That didn’t work', false); b.disabled = false; }
   });
   return { open: () => setOpen(true) };

@@ -43,6 +43,9 @@ export function makeTalk({ JK, client, admin, onSay, snd }) {
   }
   function drop(id) { const i = msgs.findIndex(m => m.id === id); if (i < 0) return; msgs.splice(i, 1); seen.delete(id); paint(); }
   const H = { apikey: JK.PK };
+  // full refresh, so deleted messages disappear too
+  async function resync() { try { const r = await fetch(JK.API + `/rest/v1/messages?select=${API_SEL}&kind=neq.win&order=id.desc&limit=${MAX}`, { headers: H }); if (!r.ok) return; const rows = (await r.json()).reverse(), ids = new Set(rows.map(m => m.id));
+    const before = msgs.length; for (let i = msgs.length - 1; i >= 0; i--) if (!ids.has(msgs[i].id)) { seen.delete(msgs[i].id); msgs.splice(i, 1); } if (msgs.length !== before) paint(); rows.forEach(m => add(m, true)); } catch (e) {} }
   async function load(since) {
     const u = since ? `/rest/v1/messages?select=${API_SEL}&kind=neq.win&id=gt.${since}&order=id.asc&limit=${MAX}` : `/rest/v1/messages?select=${API_SEL}&kind=neq.win&order=id.desc&limit=${MAX}`;
     try { const r = await fetch(JK.API + u, { headers: H }); if (!r.ok) throw 0; const rows = await r.json(); if (!since) rows.reverse(); rows.forEach(m => add(m, !!since)); if (!since && !rows.length) paint(); }
@@ -50,17 +53,20 @@ export function makeTalk({ JK, client, admin, onSay, snd }) {
   }
   function status(s) { live = s === 'live'; $('#tdot').className = 'dot ' + s; $('#tst').textContent = s === 'live' ? 'live' : s === 'poll' ? 'online' : 'connecting'; }
   let tries = 0; (function rt() { const sb = client(); if (!sb) { if (tries++ < 30) setTimeout(rt, 800); else status('poll'); return; }
-    sb.channel('lobby-talk').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, p => add(p.new, true))
-      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, p => p.old && drop(p.old.id))
+    // same ping channel as the casino chat: a ping means "go look", the messages themselves always come from the database
+    const ch = sb.channel('jk-chat', { config: { broadcast: { self: false } } }); let pend = 0;
+    const nudge = full => { if (pend) return; pend = setTimeout(() => { pend = 0; full ? resync() : load(last); }, 200 + Math.random() * 600); };
+    window.TalkPing = ev => { try { ch.send({ type: 'broadcast', event: ev, payload: {} }); } catch (e) {} };
+    ch.on('broadcast', { event: 'new' }, () => nudge(false)).on('broadcast', { event: 'gone' }, () => nudge(true))
       .subscribe(s => { if (s === 'SUBSCRIBED') { status('live'); load(last); } else if (s !== 'JOINING') status('poll'); }); })();
-  setInterval(() => { if (!document.hidden && !live) load(last); list.querySelectorAll('time').forEach(t => { t.textContent = ago(t.dateTime); }); }, 6000);
-  async function del(id) { try { const t = await JK.token(); const r = await fetch(JK.API + '/rest/v1/rpc/admin_action', { method: 'POST', headers: { ...H, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delmsg', target: String(id) }) }); if (r.ok) drop(id); } catch (e) {} }
+  let tk = 0; setInterval(() => { tk++; if (!document.hidden && (!live || tk % 15 === 0)) (tk % 15 === 0 ? resync() : load(last)); list.querySelectorAll('time').forEach(t => { t.textContent = ago(t.dateTime); }); }, 6000);
+  async function del(id) { try { const t = await JK.token(); const r = await fetch(JK.API + '/rest/v1/rpc/admin_action', { method: 'POST', headers: { ...H, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delmsg', target: String(id) }) }); if (r.ok) { drop(id); window.TalkPing && TalkPing('gone'); } } catch (e) {} }
   $('#tf').onsubmit = async e => {
     e.preventDefault(); const v = inp.value.trim().slice(0, 200); if (!v) return; $('#ts').disabled = true;
     try { const t = await JK.token(); const r = await fetch(JK.API + '/rest/v1/messages?select=' + API_SEL, { method: 'POST', headers: { ...H, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify({ body: v }) });
       let j = null; try { j = await r.json(); } catch (er) {}
       if (!r.ok) { const m = (j && j.message) || ''; throw new Error(/slow down/.test(m) ? 'Slow down a little' : /muted/.test(m) ? 'You are muted' : /frozen/.test(m) ? 'Chat is frozen' : 'Could not send'); }
-      inp.value = ''; if (j && j[0]) add(j[0], true);
+      inp.value = ''; if (j && j[0]) { add(j[0], true); window.TalkPing && TalkPing('new'); }
     } catch (err) { pn.classList.remove('no'); void pn.offsetWidth; pn.classList.add('no'); inp.placeholder = err.message; setTimeout(() => { inp.placeholder = 'Say something nice'; }, 2500); }
     finally { $('#ts').disabled = false; inp.focus(); }
   };
