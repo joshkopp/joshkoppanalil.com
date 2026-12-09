@@ -35,7 +35,7 @@ export function makeTalk({ JK, client, admin, onSay, snd }) {
   }
   const paint = () => { if (!msgs.length) { list.innerHTML = '<li class="sys">Nobody has said anything yet. Go first.</li>'; return; } list.replaceChildren(...msgs.map(row)); };
   function add(m, fresh) {
-    if (!m || seen.has(m.id)) return; seen.add(m.id); last = Math.max(last, m.id); const stick = atBottom();
+    if (!m || m.kind === 'win' || seen.has(m.id)) return; seen.add(m.id); last = Math.max(last, m.id); const stick = atBottom();
     msgs.push(m); msgs.sort((a, b) => a.id - b.id); if (msgs.length > MAX) msgs.splice(0, msgs.length - MAX);
     if (list.querySelector('.sys') || msgs[msgs.length - 1] !== m) paint(); else { const r = row(m); if (fresh) r.classList.add('pop'); list.append(r); while (list.children.length > MAX) list.firstChild.remove(); }
     if (stick || m.username === JK.name) toBottom(); else if (fresh && open) $('#tnew').hidden = false;
@@ -44,7 +44,7 @@ export function makeTalk({ JK, client, admin, onSay, snd }) {
   function drop(id) { const i = msgs.findIndex(m => m.id === id); if (i < 0) return; msgs.splice(i, 1); seen.delete(id); paint(); }
   const H = { apikey: JK.PK };
   async function load(since) {
-    const u = since ? `/rest/v1/messages?select=${API_SEL}&id=gt.${since}&order=id.asc&limit=${MAX}` : `/rest/v1/messages?select=${API_SEL}&order=id.desc&limit=${MAX}`;
+    const u = since ? `/rest/v1/messages?select=${API_SEL}&kind=neq.win&id=gt.${since}&order=id.asc&limit=${MAX}` : `/rest/v1/messages?select=${API_SEL}&kind=neq.win&order=id.desc&limit=${MAX}`;
     try { const r = await fetch(JK.API + u, { headers: H }); if (!r.ok) throw 0; const rows = await r.json(); if (!since) rows.reverse(); rows.forEach(m => add(m, !!since)); if (!since && !rows.length) paint(); }
     catch (e) { if (!since) list.innerHTML = '<li class="sys">Chat is offline right now.</li>'; }
   }

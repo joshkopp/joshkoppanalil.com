@@ -49,6 +49,7 @@
   function paintAll() { if (!msgs.length) { list.innerHTML = '<li class="chsys">No messages yet. Say hi 👋</li>'; return; } list.replaceChildren(...msgs.map(row)); }
   function drop(id) { const i = msgs.findIndex(m => m.id === id); if (i < 0) return; msgs.splice(i, 1); seen.delete(id); paintAll(); }
   function add(m, live) {
+    if (m && m.kind === 'win') return; // chat is just for talking now
     if (seen.has(m.id)) return; seen.add(m.id); lastId = Math.max(lastId, m.id);
     const stick = atBottom(); msgs.push(m); msgs.sort((a, b) => a.id - b.id);
     if (msgs.length > MAX) { msgs.splice(0, msgs.length - MAX); }
@@ -60,8 +61,8 @@
   /* ---------------- data */
   const H = { apikey: PK };
   async function load(since) {
-    const url = since ? `/rest/v1/messages?select=id,username,body,kind,admin,created_at&id=gt.${since}&order=id.asc&limit=${MAX}`
-      : `/rest/v1/messages?select=id,username,body,kind,admin,created_at&order=id.desc&limit=${MAX}`;
+    const url = since ? `/rest/v1/messages?select=id,username,body,kind,admin,created_at&kind=neq.win&id=gt.${since}&order=id.asc&limit=${MAX}`
+      : `/rest/v1/messages?select=id,username,body,kind,admin,created_at&kind=neq.win&order=id.desc&limit=${MAX}`;
     try { const r = await fetch(API + url, { headers: H }); if (!r.ok) throw 0; let rows = await r.json(); if (!since) rows.reverse();
       rows.forEach(m => add(m, !!since)); if (!since && !rows.length) paintAll(); return true; }
     catch (e) { if (!since) list.innerHTML = '<li class="chsys">Chat is offline right now.</li>'; return false; }
@@ -78,7 +79,7 @@
   // safety net: catch up every few seconds if realtime isn't connected, slowly otherwise
   let tick = 0; setInterval(() => { tick++; if (document.hidden) return; if (tick % 6 === 0) resync(); else if (!live) load(lastId); }, 5000);
   // full refresh picks up messages an admin deleted
-  async function resync() { try { const r = await fetch(API + `/rest/v1/messages?select=id,username,body,kind,admin,created_at&order=id.desc&limit=${MAX}`, { headers: H }); if (!r.ok) return;
+  async function resync() { try { const r = await fetch(API + `/rest/v1/messages?select=id,username,body,kind,admin,created_at&kind=neq.win&order=id.desc&limit=${MAX}`, { headers: H }); if (!r.ok) return;
     const rows = (await r.json()).reverse(), ids = new Set(rows.map(m => m.id)); let gone = false; msgs = msgs.filter(m => ids.has(m.id) || !(gone = true));
     if (gone) { seen = new Set(msgs.map(m => m.id)); paintAll(); } rows.forEach(m => add(m, true)); } catch (e) {} }
 
@@ -123,20 +124,6 @@
     finally { q('#chs').disabled = false; if (!pn.classList.contains('frozen') || Acct.admin) i.focus(); }
   };
 
-  /* ---------------- big-win shout-outs (only for signed-in players) */
-  if (typeof settle === 'function') {
-    const orig = settle; let lastShout = 0;
-    window.settle = function (bet, payout, ...rest) {
-      const net = orig.call(this, bet, payout, ...rest);
-      try { const m = bet ? payout / bet : 0;
-        if (Acct.user && net >= 5000 && m >= 20 && Date.now() - lastShout > 15000) { lastShout = Date.now();
-          const g = (typeof GAMES !== 'undefined' && GAMES.find(x => x.id === location.hash.slice(1))) || { name: 'the tables' };
-          const fm = n => n >= 1e6 ? '$' + (n >= 1e12 ? (n / 1e12).toFixed(2) + 'T' : n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : (n / 1e6).toFixed(2) + 'M') : fmt(n);
-          send({ kind: 'win', body: `hit ${m >= 100 ? Math.round(m) : m.toFixed(1)}× on ${g.name} for ${fm(payout)}` }).catch(() => {}); }
-      } catch (e) {}
-      return net;
-    };
-  }
 
   authUI(); load(0).then(realtime);
 })();
