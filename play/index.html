@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>JK Lobby</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://api.fontshare.com"><link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=tanker@400&f[]=switzer@500,600,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="lobby.css?v=1">
+<script src="/jk/jk.js?v=1"></script>
+<script type="importmap">{"imports":{"three":"/jk/vendor/three.module.min.js"}}</script>
+</head>
+<body class="gate">
+<canvas id="c"></canvas>
+
+<form id="gate" autocomplete="on" hidden>
+  <p id="ask" aria-live="polite"></p>
+  <div id="slot">
+    <input id="gu" name="username" aria-label="Username" autocomplete="username" maxlength="16" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="next">
+    <input id="gp" name="password" type="password" aria-label="Password" autocomplete="current-password" maxlength="60" enterkeyhint="go" hidden>
+  </div>
+  <div id="gbtn"><button type="button" id="gback" class="cap sm" hidden>Different name</button><button type="submit" id="gok" class="cap">That’s me</button></div>
+</form>
+
+<div id="hud" hidden>
+  <div id="home"><button id="tile" aria-label="Menu" aria-expanded="false"></button>
+    <nav id="fan" hidden><a class="cap sm" href="/">Leave to the site</a><button class="cap sm" id="snd">Sound off</button><button class="cap sm" id="out">Switch player</button></nav></div>
+  <div id="purse" title="Jokers: from the daily capsule, and printed in the casino"><span id="coin" aria-hidden="true"><i></i><i></i></span><b id="jok" aria-label="Jokers">0</b></div>
+  <div id="sign" aria-live="polite"><b></b><span></span></div>
+  <button id="act" hidden></button>
+  <div id="moves" hidden></div><button id="movesb" class="cap sm" aria-label="Emotes">Moves</button>
+  <div id="joy" hidden><i></i></div><button id="jump" class="cap" hidden aria-label="Jump">Jump</button>
+  <div id="tips"></div>
+
+  <section id="wear" hidden>
+    <div id="rail"><div id="tags"></div></div>
+    <div id="pull"></div>
+    <div id="kinds"></div>
+  </section>
+  <section id="pick" hidden></section>
+  <button id="done" class="cap sm" hidden>Walk away</button>
+</div>
+<div id="say" aria-live="assertive"></div>
+<div id="wash"></div>
+<noscript>The JK lobby needs JavaScript.</noscript>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
+<script type="module" src="lobby.js?v=1"></script>
+</body>
+</html>
