@@ -105,6 +105,7 @@ export class Mesh extends Emitter {
   // reliable: ordered data channel (falls back to Supabase relay if the peer link is down)
   // unreliable: unordered, no retransmits (positions); fallback is rate-limited
   sendTo(id, msg, reliable = true) {
+    if (String(id).startsWith('kid-')) return; // classmates run on the host
     if (id === this.myId) { this.emit(msg.t, msg, this.myId); return; }
     const p = this.peers.get(id), dc = p && (reliable ? p.r : p.u);
     if (dc && dc.readyState === 'open') { try { dc.send(JSON.stringify(msg)); return; } catch (e) {} }

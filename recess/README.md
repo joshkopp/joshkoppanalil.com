@@ -21,6 +21,10 @@ The seeker is locked in the principal's office for 20 s. Hiders win if anyone su
 - **Power-ups** in Tag/Infection (speed, super jump, shield, cloak) and glowing **jump pads**; toggle in the lobby.
 - **Emotes** on 1–4, room leaderboard in the lobby, ready state sticks between rounds.
 
+- **Hot Potato** (Funtopia): hold the potato when the fuse ends and you're out. Last one left wins.
+- **Classmates**: the host can add up to 8 bots, so one player is enough. They run in the host's browser (`js/fun.js`).
+- **Lost & found**: gold stars from rounds buy hats and trails, saved to the JK account as `recess-card`.
+
 ## School iPads
 
 - No pointer lock needed: arrow keys look, WASD move, Esc/P pause. Drag on the screen to look, tap to act.

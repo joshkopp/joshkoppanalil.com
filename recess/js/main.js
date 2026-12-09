@@ -12,6 +12,7 @@ import { World, loadTextures } from './world.js';
 import { Sfx } from './audio.js';
 import { Mesh, newCode, MAX_PLAYERS } from './mesh.js';
 import { makeAvatar, COLORS } from './avatar.js';
+import { KIDS, kidTick, ITEMS, wearHat, makeCard } from './fun.js?v=1';
 
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search), LOCAL = Q.has('local'), NORENDER = Q.has('norender');
@@ -25,8 +26,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const lerpAng = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283; return a + d * k; };
 const EYE = 1.6, CEYE = 0.95, RAD = 0.32;
-const MODES = { hide: { name: 'Hide & Seek', map: 'school' }, tag: { name: 'Tag', map: 'complex' }, infect: { name: 'Infection', map: 'complex' } };
-const TAGLIKE = m => m === 'tag' || m === 'infect';
+const MODES = { hide: { name: 'Hide & Seek', map: 'school' }, tag: { name: 'Tag', map: 'complex' }, infect: { name: 'Infection', map: 'complex' }, potato: { name: 'Hot Potato', map: 'complex' } };
+const TAGLIKE = m => m !== 'hide', ONEIT = m => m === 'tag' || m === 'potato';
 const PW = { speed: { icon: '⚡', name: 'Speed boost', dur: 6, col: 0xffd23f }, jump: { icon: '🦘', name: 'Super jump', dur: 8, col: 0x5cf08a }, shield: { icon: '🛡️', name: 'Shield', dur: 5, col: 0x4fd4ff }, cloak: { icon: '👻', name: 'Cloak', dur: 7, col: 0xc77dff } };
 const EMOTES = { 1: ['👋', 'wave'], 2: ['😂', 'laugh'], 3: ['🔥', 'hype'], 4: ['💃', 'dance'] };
 const sfx = new Sfx();
@@ -94,7 +95,8 @@ const G = {
 const nameOf = id => G.names[id] || (mesh && (mesh.players().find(p => p.id === id) || {}).name) || 'Player';
 const colorOf = id => G.colors[id] || '#bbb';
 const isHost = () => mesh && mesh.isHost();
-function assignColors() { if (!mesh) return; mesh.players().forEach((p, i) => { if (!G.colors[p.id]) G.colors[p.id] = COLORS[Object.keys(G.colors).length % COLORS.length]; G.names[p.id] = p.name; }); }
+const kids = () => G.lobby.kids || [];
+function assignColors() { if (!mesh) return; for (const k of kids()) { G.names[k.id] = k.name; if (!G.colors[k.id]) G.colors[k.id] = COLORS[Object.keys(G.colors).length % COLORS.length]; } mesh.players().forEach((p, i) => { if (!G.colors[p.id]) G.colors[p.id] = COLORS[Object.keys(G.colors).length % COLORS.length]; G.names[p.id] = p.name; }); }
 
 // ================================================================== settings + menu
 function bindSettings() {
@@ -132,7 +134,11 @@ document.querySelectorAll('.vPtt').forEach(b => b.onclick = pttToggle);
 function ensureAudio() { sfx.init(); sfx.setVolume(S.vol, S.voice, S.music); }
 function saveName() { S.name = ($('name').value || '').trim().slice(0, 16); store.set('settings', S); }
 const needName = () => { saveName(); if (!S.name) { $('name').focus(); $('name').classList.add('shake'); setTimeout(() => $('name').classList.remove('shake'), 500); return true; } return false; };
-$('bPlay').onclick = () => { ensureAudio(); if (needName()) return; show('play'); sfx.click(); };
+$('bPlay').onclick = async () => { ensureAudio(); if (needName()) return; sfx.click(); await enterRoom('create'); if (G.phase === 'lobby') { for (let i = 0; i < 5; i++) addKid(); } };
+$('bLost').onclick = () => { ensureAudio(); sfx.click(); CARD.box(); }; $('bLost2').onclick = () => CARD.box();
+function addKid() { const K = kids().slice(); if (K.length + mesh.players().length >= MAX_PLAYERS || K.length >= KIDS.length) return; const n = KIDS.filter(x => !K.some(k => k.name === x)), it = Object.keys(ITEMS), w = it[Math.floor(Math.random() * it.length)]; K.push({ id: 'kid-' + Math.random().toString(36).slice(2, 8), name: n[Math.floor(Math.random() * n.length)], s: .2 + Math.random() * .8, hat: ITEMS[w].t ? '' : w, tr: ITEMS[w].t ? w : '' }); G.lobby.kids = K; mesh.sendAll({ t: 'lobby', l: G.lobby }); assignColors(); renderLobby(); sfx.pickup(); }
+function dropKid(id) { G.lobby.kids = kids().filter(k => k.id !== id); mesh.sendAll({ t: 'lobby', l: G.lobby }); renderLobby(); }
+$('bKid').onclick = () => { if (isHost()) addKid(); };
 $('bCreate').onclick = $('bCreate2').onclick = () => { ensureAudio(); if (needName()) return; enterRoom('create'); };
 $('bJoin').onclick = () => { ensureAudio(); if (needName()) return; show('play'); $('code').focus(); };
 $('bJoin2').onclick = () => { ensureAudio(); if (needName()) return; enterRoom('join', $('code').value.trim()); };
@@ -162,6 +168,7 @@ async function enterRoom(mode, code) {
     $('playErr').textContent = '';
     session = { code, id: myId, name: S.name }; try { sessionStorage.setItem('recess-session', JSON.stringify(session)); } catch (e) {}
     history.replaceState(null, '', location.pathname + (LOCAL ? '?local' : '') + (LOCAL ? '&' : '?') + 'room=' + code);
+    mesh.setMeta(CARD.meta()); if (mode === 'create') G.lobby.kids = [];
     $('roomCode').textContent = code; $('chatLog').innerHTML = ''; $('gameChatLog').innerHTML = '';
     chatAdd(null, mode === 'create' ? 'Room created. Share the code with your friends.' : 'Joined room ' + code + '.', 'sys');
     G.phase = 'lobby'; G.ready = false; show('lobby'); assignColors(); renderLobby();
@@ -196,7 +203,8 @@ function renderLobby() {
       <span class="spk${mesh.speaking(p.id) ? ' on' : ''}" data-id="${p.id}">●</span>
       ${p.id === host ? '<span class="tagH">HOST</span>' : `<span class="rd ${p.ready ? 'ok' : ''}">${p.ready ? 'READY' : 'NOT READY'}</span>`}
       ${me ? '' : `<button class="mini" data-mute="${p.id}">${mu ? 'Unmute' : 'Mute'}</button><button class="mini" data-report="${p.id}">Report</button>`}</div>`;
-  }).join('') + `<div class="count">${ps.length}/${MAX_PLAYERS} players</div>`;
+  }).join('') + kids().map(k => `<div class="pl"><i style="background:${colorOf(k.id)}"></i><span class="nm">${esc(k.name)} <em>classmate</em></span>${host === myId ? `<button class="mini" data-kid="${k.id}">send home</button>` : ''}</div>`).join('') + `<div class="count">${ps.length + kids().length} of ${MAX_PLAYERS}</div>`;
+  $('plist').querySelectorAll('[data-kid]').forEach(b => b.onclick = () => dropKid(b.dataset.kid)); $('bKid').classList.toggle('hidden', host !== myId || kids().length >= KIDS.length || ps.length + kids().length >= MAX_PLAYERS);
   $('plist').querySelectorAll('[data-mute]').forEach(b => b.onclick = () => toggleMute(b.dataset.mute));
   $('plist').querySelectorAll('[data-report]').forEach(b => b.onclick = () => report(b.dataset.report));
   document.querySelectorAll('.mode').forEach(el => { el.classList.toggle('sel', el.dataset.mode === G.lobby.mode); el.classList.toggle('locked', host !== myId); });
@@ -208,7 +216,7 @@ function renderLobby() {
   const amHost = host === myId, others = ps.filter(p => p.id !== host), allReady = others.every(p => p.ready);
   $('bStart').classList.toggle('hidden', !amHost); $('bReady').classList.toggle('hidden', amHost);
   $('bReady').textContent = G.ready ? 'Ready ✓' : 'Ready up'; $('bReady').classList.toggle('on', G.ready);
-  const enough = ps.length >= 2 || LOCAL || Q.has('solo');
+  const enough = ps.length + kids().length >= 2 || LOCAL || Q.has('solo');
   $('bStart').disabled = !allReady || !enough;
   $('lobbyNote').textContent = !enough ? 'Need at least 2 players. Share the code!' : amHost ? (allReady ? 'Everyone is ready. Start when you like.' : 'Waiting for everyone to ready up…') : 'The host picks the mode and starts the game.';
 }
@@ -220,7 +228,7 @@ function sendChat(text) { mesh.sendTo(mesh.hostId(), { t: 'rq', k: 'chat', text:
 function bindNet() {
   mesh.on('presence', () => { assignColors(); renderLobby(); if (G.H) hostPresence(); if (G.phase === 'game' && isHost() && !G.H) becomeHost(); });
   mesh.on('left', id => { if (G.phase === 'game') { const o = G.others.get(id); if (o) { o.av.group.visible = false; } } });
-  mesh.on('lobby', (m, from) => { if (from !== mesh.hostId()) return; G.lobby = m.l; renderLobby(); });
+  mesh.on('lobby', (m, from) => { if (from !== mesh.hostId()) return; G.lobby = m.l; assignColors(); renderLobby(); });
   mesh.on('ev', (m, from) => { if (from === mesh.hostId() || from === myId) onEvent(m); });
   mesh.on('sn', (m, from) => { if (from === mesh.hostId() && !G.H) onSnap(m); });
   mesh.on('corr', (m, from) => { if (from === mesh.hostId()) { Object.assign(G.me, { x: m.x, y: m.y, z: m.z, f: m.f, vx: 0, vz: 0, vy: 0 }); } });
@@ -240,7 +248,7 @@ async function loadRound(m) { // m: {mode, roles, seed}
   M.scene.add(flash, flashT);
   G.round = { mode: m.mode, ph: 'wait', tl: 0, sk: null, roles: m.roles || {}, ep: 0, stats: {}, tells: [], frozenUntil: 0, power: m.power };
   G.others.clear();
-  G.selfAv = makeAvatar(myId, S.name || 'You', colorOf(myId)); G.selfAv.tag.visible = false; M.scene.add(G.selfAv.group);
+  assignColors(); G.selfAv = makeAvatar(myId, S.name || 'You', colorOf(myId)); wearHat(G.selfAv, CARD.C.hat); G.selfAv.trail = CARD.C.trail; G.selfAv.tag.visible = false; M.scene.add(G.selfAv.group);
   const sp = spawnFor(m.mode, m.roles && m.roles[myId], m.spawnIx || 0);
   Object.assign(G.me, { x: sp.x, z: sp.z, f: sp.f, y: M.map.base(sp.f), vy: 0, vx: 0, vz: 0, yaw: sp.yaw || 0, pitch: 0, crouch: false, sta: 100, spot: -1, air: false });
   renderPass.scene = M.scene; if (!NORENDER) renderer.compile(M.scene, camera);
@@ -280,16 +288,17 @@ function onEvent(m) {
       if (m.ph === 'count') { let n = 3; const tick = () => { if (!G.round || G.round.ph !== 'count') return; big(String(n), '', 900, 'count'); sfx.count(n); n--; if (n > 0) setTimeout(tick, 1000); }; tick(); }
       if (m.ph === 'hide') { sfx.count(0); sfx.whistle(); const role = R.roles[myId]; big(role === 's' ? 'YOU ARE THE SEEKER' : 'HIDE!', role === 's' ? 'You are locked in until the hiders are ready' : `${nameOf(R.sk)} is the seeker. You have ${m.tl}s`, 3200, role === 's' ? 'red' : ''); }
       if (m.ph === 'seek') { G.M.map.doors.forEach(d => d.open = true); sfx.whistle(); sfx.door({ x: 7 * 2 + 1, y: 1, z: 21 * 2 + 1 }, true); big(R.roles[myId] === 's' ? 'GO FIND THEM' : 'THE SEEKER IS OUT', '', 2500, 'red'); }
-      if (m.ph === 'play') { sfx.count(0); sfx.whistle(); const it = R.roles[myId] === 'i'; if (R.mode === 'infect') big(it ? 'YOU ARE INFECTED' : 'SURVIVE!', it ? 'Spread it: tag the survivors' : 'Don\'t get tagged — every tag adds a zombie', 2800, it ? 'green' : ''); else big(it ? 'YOU ARE IT' : 'RUN!', it ? 'Tag someone with E (or tap)' : `${nameOf(R.sk)} is IT`, 2600, it ? 'red' : ''); }
+      if (m.ph === 'play') { sfx.count(0); sfx.whistle(); const it = R.roles[myId] === 'i'; if (R.mode === 'potato') big(it ? 'HOT POTATO!' : 'RUN!', it ? 'Tag somebody, quick' : `${nameOf(R.sk)} has the potato`, 2600, it ? 'red' : ''); else if (R.mode === 'infect') big(it ? 'YOU ARE INFECTED' : 'SURVIVE!', it ? 'Spread it: tag the survivors' : 'Don\'t get tagged — every tag adds a zombie', 2800, it ? 'green' : ''); else big(it ? 'YOU ARE IT' : 'RUN!', it ? 'Tag someone with E (or tap)' : `${nameOf(R.sk)} is IT`, 2600, it ? 'red' : ''); }
       break;
     case 'tag': {
-      if (!R) return; const prev = R.sk; R.sk = m.b; R.ep = m.ep; R.roles[m.a] = 'r'; R.roles[m.b] = 'i';
+      if (!R) return; const prev = R.sk; R.sk = m.b; R.ep = m.ep; R.roles[m.a] = m.out ? 'x' : 'r'; R.roles[m.b] = 'i';
       const p = posOf(m.b); if (p) { spawnBurst(p.x, p.y + 1.1, p.z); sfx.zap(p); }
-      if (m.b === myId) { big('YOU\'RE IT!', 'Frozen for a moment… then get them', 1800, 'red'); G.round.frozenUntil = now() + m.freeze; $('flashFx').className = 'red'; setTimeout(() => $('flashFx').className = '', 50); }
-      else if (m.a === myId) { big('TAGGED!', `${nameOf(m.b)} is IT now`, 1400); }
+      if (m.b === myId) { if (R.mode === 'potato') big('HOT POTATO!', 'Get rid of it before it blows', 1800, 'red'); else big('YOU\'RE IT!', 'Frozen for a moment… then get them', 1800, 'red'); G.round.frozenUntil = now() + m.freeze; $('flashFx').className = 'red'; setTimeout(() => $('flashFx').className = '', 50); }
+      else if (m.a === myId && !m.out) { big('TAGGED!', `${nameOf(m.b)} is IT now`, 1400); }
       else toast(`${nameOf(m.a)} tagged ${nameOf(m.b)}`);
       break;
     }
+    case 'pop': { if (!R) return; R.roles[m.id] = 'x'; const p = posOf(m.id); if (p) { for (let i = 0; i < 3; i++) spawnBurst(p.x, p.y + .6 + i * .5, p.z, .06); sfx.zap(p); } sfx.whistle(); if (m.id === myId) big('BOOM', 'you are out', 2400, 'red'); else toast(`💥 ${nameOf(m.id)} got mashed`); break; }
     case 'found': {
       if (!R) return; R.roles[m.id] = m.role || 'x';
       if (m.id === myId) { G.me.spot = -1; $('hidingOv').classList.add('hidden'); sfx.found(); G.spec.i = 0;
@@ -340,7 +349,7 @@ function onSnap(m) {
     const [id, x, y, z, f, yw, pt, fl, role, spot] = e; R.roles[id] = role; seen.add(id);
     if (id === myId) { if (spot >= 0 && G.me.spot < 0) { /* host put us in a spot (reconnect) */ G.me.spot = spot; } continue; }
     let o = G.others.get(id);
-    if (!o) { o = { id, av: makeAvatar(id, nameOf(id), colorOf(id)), buf: [], x, y, z, f, yaw: yw, pitch: pt, speed: 0, step: 0 }; G.M.scene.add(o.av.group); G.others.set(id, o); }
+    if (!o) { o = { id, av: makeAvatar(id, nameOf(id), colorOf(id)), buf: [], x, y, z, f, yaw: yw, pitch: pt, speed: 0, step: 0 }; const w = wornBy(id); wearHat(o.av, w.hat); o.av.trail = w.tr; G.M.scene.add(o.av.group); G.others.set(id, o); }
     o.buf.push({ t: now(), x, y, z, f, yw, pt }); if (o.buf.length > 10) o.buf.shift();
     o.fl = fl; o.role = role; o.spot = spot; o.seen = now();
   }
@@ -356,7 +365,7 @@ function hostPlayer(id) {
 }
 function hostBegin() {
   const H = G.H, ps = mesh.players(), mode = G.lobby.mode; H.mode = mode; H.players.clear(); H.spots = {}; H.ep = 0;
-  const ids = ps.map(p => p.id);
+  const ids = ps.map(p => p.id).concat(kids().map(k => k.id));
   let sk = ids[Math.floor(Math.random() * ids.length)];
   if (ids.length > 2 && sk === H.lastSeeker) sk = ids[(ids.indexOf(sk) + 1) % ids.length];
   H.sk = sk; H.lastSeeker = sk;
@@ -364,8 +373,8 @@ function hostBegin() {
   const extra = ids.length >= (mode === 'hide' ? 8 : 7) && mode !== 'tag' ? ids.filter(id => id !== sk)[Math.floor(Math.random() * (ids.length - 1))] : null;
   H.orig = [sk, extra].filter(Boolean); H.convert = G.lobby.convert !== false; H.power = G.lobby.power !== false && TAGLIKE(mode);
   const roles = {};
-  ids.forEach((id, i) => { const p = hostPlayer(id); p.ix = i; const chosen = H.orig.includes(id); p.role = mode === 'hide' ? (chosen ? 's' : 'h') : (chosen ? 'i' : 'r'); roles[id] = p.role; const s = spawnFor(mode, p.role, i); Object.assign(p, { x: s.x, z: s.z, f: s.f, y: getMap(MODES[mode].map).map.base(s.f), lastT: now() }); });
-  H.ph = 'wait'; H.waitT = 0; H.loaded = new Set();
+  ids.forEach((id, i) => { const p = hostPlayer(id); p.ix = i; const kd = kids().find(k => k.id === id); p.bot = kd ? kd.s : 0; if (kd) { p.path = null; p.want = null; p.done = null; p.hint = null; p.th = Math.random(); } const chosen = H.orig.includes(id); p.role = mode === 'hide' ? (chosen ? 's' : 'h') : (chosen ? 'i' : 'r'); roles[id] = p.role; const s = spawnFor(mode, p.role, i); Object.assign(p, { x: s.x, z: s.z, f: s.f, y: getMap(MODES[mode].map).map.base(s.f), lastT: now() }); });
+  H.ph = 'wait'; H.waitT = 0; H.loaded = new Set(ids.filter(id => id.startsWith('kid-')));
   H.itFrozenUntil = 0; H.prevIt = null; H.prevImmune = 0;
   const msg = { t: 'ev', k: 'start', mode, roles, seed: 1, power: H.power };
   for (const id of ids) mesh.sendTo(id, { ...msg, spawnIx: H.players.get(id).ix });
@@ -381,7 +390,7 @@ function hostEv(m, to) { m.t = 'ev'; if (to) { mesh.sendTo(to, m); } else { mesh
 function hostPresence() {
   const H = G.H; if (!H) return; const ids = new Set(mesh.players().map(p => p.id));
   for (const p of H.players.values()) {
-    const was = p.conn; p.conn = ids.has(p.id);
+    const was = p.conn; p.conn = p.id.startsWith('kid-') || ids.has(p.id);
     if (was && !p.conn) { p.goneAt = now(); hostEv({ k: 'sys', text: `${nameOf(p.id)} disconnected (they can rejoin for 60s)` }); hostLeft(p); }
     if (!was && p.conn) hostEv({ k: 'sys', text: `${nameOf(p.id)} reconnected` });
   }
@@ -392,8 +401,8 @@ function hostLeft(p) {
   if (H.mode === 'infect' && H.ph === 'play' && ![...H.players.values()].some(q => q.conn && q.role === 'i')) {
     const cand = [...H.players.values()].filter(q => q.conn && q.role === 'r'); if (cand.length) { const n = cand[Math.floor(Math.random() * cand.length)]; n.role = 'i'; hostEv({ k: 'infect', a: p.id, b: n.id, freeze: 1500 }); }
   }
-  if (H.mode === 'tag' && H.sk === p.id && (H.ph === 'play')) {
-    const cand = [...H.players.values()].filter(q => q.conn && q.id !== p.id); if (cand.length) { const n = cand[Math.floor(Math.random() * cand.length)]; p.role = 'r'; n.role = 'i'; H.sk = n.id; H.ep++; hostEv({ k: 'tag', a: p.id, b: n.id, ep: H.ep, freeze: 2000 }); }
+  if (ONEIT(H.mode) && H.sk === p.id && (H.ph === 'play')) {
+    const cand = [...H.players.values()].filter(q => q.conn && q.id !== p.id && q.role !== 'x'); if (cand.length) { const n = cand[Math.floor(Math.random() * cand.length)]; p.role = 'r'; n.role = 'i'; H.sk = n.id; H.ep++; hostEv({ k: 'tag', a: p.id, b: n.id, ep: H.ep, freeze: 2000 }); }
   }
   if (H.mode === 'hide' && p.role === 's' && (H.ph === 'hide' || H.ph === 'seek') && ![...H.players.values()].some(q => q !== p && q.conn && q.role === 's')) hostEnd('hiders', 'The seeker left the game.');
 }
@@ -403,12 +412,12 @@ function becomeHost() {
   if (R.mode === 'hide' && R.sk === myId && (R.ph === 'hide' || R.ph === 'seek')) { G.H = newHost(); G.H.mode = R.mode; hostEnd(null, 'The host left. Round cancelled.'); return; }
   const H = G.H = newHost(); H.mode = R.mode; H.ph = R.ph; H.tl = R.tl; H.sk = R.sk; H.ep = R.ep + 1;
   const ids = new Set(mesh.players().map(p => p.id));
-  for (const [id, role] of Object.entries(R.roles)) { const p = hostPlayer(id); p.role = role; p.conn = ids.has(id); const o = id === myId ? G.me : G.others.get(id); if (o) Object.assign(p, { x: o.x, y: o.y, z: o.z, f: o.f || 0 }); if (o && o.spot >= 0) { p.spot = o.spot; H.spots[o.spot] = id; } if (R.stats[id]) p.stats = { ...R.stats[id] }; }
+  for (const [id, role] of Object.entries(R.roles)) { const p = hostPlayer(id); p.role = role; p.conn = id.startsWith('kid-') || ids.has(id); const kd = kids().find(k => k.id === id); p.bot = kd ? kd.s : 0; const o = id === myId ? G.me : G.others.get(id); if (o) Object.assign(p, { x: o.x, y: o.y, z: o.z, f: o.f || 0 }); if (o && o.spot >= 0) { p.spot = o.spot; H.spots[o.spot] = id; } if (R.stats[id]) p.stats = { ...R.stats[id] }; }
   if (G.me.spot >= 0) { H.spots[G.me.spot] = myId; hostPlayer(myId).spot = G.me.spot; }
   chatAdd(null, 'You are now the host.', 'sys');
   for (const p of H.players.values()) if (!p.conn) { p.goneAt = now(); hostLeft(p); }
 }
-const BASE_SPEED = { hide: { walk: 3.4, sprint: 5.6 }, tag: { walk: 4.2, sprint: 6.6 }, infect: { walk: 4.2, sprint: 6.6 } };
+const BASE_SPEED = { hide: { walk: 3.4, sprint: 5.6 }, tag: { walk: 4.2, sprint: 6.6 }, infect: { walk: 4.2, sprint: 6.6 }, potato: { walk: 4.3, sprint: 6.8 } };
 const roleMult = (mode, role) => role === 'i' ? (mode === 'infect' ? 1.07 : 1.12) : 1;
 const pwOn = (p, type) => p && p.pw && p.pw.type === type && now() < p.pw.until;
 function maxSpeed(mode, role, p) { return BASE_SPEED[mode].sprint * roleMult(mode, role) * (pwOn(p, 'speed') ? 1.35 : 1); }
@@ -424,7 +433,7 @@ function hostInput(id, m) {
   let bad = dist > allow;
   if (!bad && map.inBlocked(m.f, m.x, m.z, true)) bad = true;
   if (!bad && m.f !== p.f) { const okStair = [p.f, m.f].some(f => { const [x, z] = map.cell(m.x, m.z); const tt = map.t(f, x, z); return tt === RAMP || tt === RHOLE; }) || [p.f, m.f].some(f => { const [x, z] = map.cell(p.x, p.z); const tt = map.t(f, x, z); return tt === RAMP || tt === RHOLE; }); if (!okStair || Math.abs(m.f - p.f) > 1) bad = true; }
-  if (!bad && (H.ph === 'count' || H.ph === 'wait' || (H.mode === 'tag' && p.id === H.sk && t < H.itFrozenUntil) || (H.mode === 'infect' && t < p.frozenUntil)) && dist > 0.6) bad = true;
+  if (!bad && (H.ph === 'count' || H.ph === 'wait' || (ONEIT(H.mode) && p.id === H.sk && t < H.itFrozenUntil) || (H.mode === 'infect' && t < p.frozenUntil)) && dist > 0.6) bad = true;
   if (!bad && H.mode === 'hide' && p.role === 's' && H.ph !== 'seek') { const zz = map.zoneAt(m.f, m.x, m.z); if (!zz || zz.kind !== 'principal') bad = true; }
   if (bad) { if (t - (p.corrAt || 0) > 250) { p.corrAt = t; mesh.sendTo(id, { t: 'corr', x: p.x, y: p.y, z: p.z, f: p.f }); } return; }
   Object.assign(p, { x: m.x, y: m.y, z: m.z, f: m.f }); p.lastT = t;
@@ -496,15 +505,17 @@ function hostRequest(id, m) {
     }
   } else if (m.k === 'tag') {
     if (H.ph !== 'play' || id !== H.sk || m.ep !== H.ep || t < H.itFrozenUntil) return;
-    const q = H.players.get(m.id); if (!q || !q.conn || q.id === id) return;
+    const q = H.players.get(m.id); if (!q || !q.conn || q.id === id || q.role === 'x') return;
     if (q.id === H.prevIt && t < H.prevImmune) return deny('No tag-backs! Find someone else.');
     if (pwOn(q, 'shield')) return deny('🛡️ They have a shield!');
     if (!nearHist(q, p.x, p.z, p.f, 2.6) || !map.los(p.f, p.x, p.z, q.x, q.z)) return deny('Missed — too far!');
-    H.ep++; p.role = 'r'; q.role = 'i'; H.sk = q.id; H.prevIt = id; H.prevImmune = t + 3500; H.itFrozenUntil = t + 2000;
+    H.ep++; p.role = 'r'; q.role = 'i'; H.sk = q.id; H.prevIt = id; H.prevImmune = t + 3500; H.itFrozenUntil = t + (H.mode === 'potato' ? 900 : 2000);
     p.stats.tags++; q.stats.tagged++;
-    hostEv({ k: 'tag', a: id, b: q.id, ep: H.ep, freeze: 2000 });
+    hostEv({ k: 'tag', a: id, b: q.id, ep: H.ep, freeze: H.mode === 'potato' ? 900 : 2000 });
   }
 }
+// hot potato: whoever is holding it when the fuse ends is out
+function hostPop() { const H = G.H, v = H.players.get(H.sk); if (v) { v.role = 'x'; hostEv({ k: 'pop', id: v.id }); } const live = [...H.players.values()].filter(p => p.conn && p.role !== 'x'); if (live.length <= 1) { H.champ = live[0] && live[0].id; hostEnd('potato'); return; } const n = live[Math.floor(Math.random() * live.length)]; n.role = 'i'; H.sk = n.id; H.ep++; H.prevIt = null; H.itFrozenUntil = now() + 1500; H.fuse = Math.max(11, (H.fuse || 24) - 2); H.tl = H.fuse; hostEv({ k: 'tag', a: v ? v.id : n.id, b: n.id, ep: H.ep, freeze: 1500, out: 1 }); }
 function hostFound(id, by, spot) {
   const H = G.H, q = H.players.get(id); q.role = H.convert ? 's' : 'x';
   hostEv({ k: 'found', id, by, spot, role: q.role, x: q.x, z: q.z });
@@ -534,10 +545,11 @@ function hostChat(id, text) {
 function hostEnd(winner, note) {
   const H = G.H; if (!H || H.ph === 'end') return; H.ph = 'end';
   const stats = {}; for (const p of H.players.values()) stats[p.id] = { ...p.stats, role: p.role, name: nameOf(p.id) };
-  const m = { k: 'end', mode: H.mode, winner, note, stats, sk: H.sk, orig: H.orig };
+  const m = { k: 'end', mode: H.mode, winner, note, stats, sk: H.sk, orig: H.orig, champ: H.champ };
   // session leaderboard
   const ps = [...H.players.values()]; let won = [];
   if (H.mode === 'hide') won = winner === 'seeker' ? ps.filter(p => H.orig.includes(p.id)) : winner === 'hiders' ? ps.filter(p => p.role === 'h') : [];
+  else if (H.mode === 'potato') won = ps.filter(p => p.id === H.champ);
   else if (H.mode === 'tag') won = ps.slice().sort((a, b) => a.stats.it - b.stats.it).slice(0, 1);
   else won = winner === 'survivors' ? ps.filter(p => p.role === 'r') : ps.filter(p => H.orig.includes(p.id));
   for (const p of won) H.board[nameOf(p.id)] = (H.board[nameOf(p.id)] || 0) + 1;
@@ -551,16 +563,18 @@ function hostTick() {
   // disconnected players get 60 s to come back
   for (const p of H.players.values()) if (!p.conn && p.goneAt && t - p.goneAt > 60000 && p.role !== 'x') { p.role = 'x'; if (H.mode === 'hide') { const left = [...H.players.values()].filter(q => q.role === 'h' && q.conn); if (!left.length && H.ph === 'seek') hostEnd('seeker'); } }
   if (H.ph === 'wait') { H.waitT += dt; const need = [...H.players.values()].filter(p => p.conn).length; if (H.loaded.size >= need || H.waitT > 10) hostSetPhase('count', 3); }
-  else if (H.ph === 'count') { H.tl -= dt; if (H.tl <= 0) { if (H.mode === 'hide') hostSetPhase('hide', 20); else hostSetPhase('play', H.mode === 'infect' ? 180 : 240); } }
+  else if (H.ph === 'count') { H.tl -= dt; if (H.tl <= 0) { if (H.mode === 'hide') hostSetPhase('hide', 20); else { H.fuse = 24; hostSetPhase('play', H.mode === 'infect' ? 180 : H.mode === 'potato' ? 24 : 240); } } }
   else if (H.ph === 'hide') { H.tl -= dt; if (H.tl <= 0) { const hiders = [...H.players.values()].filter(p => p.role === 'h').length; hostSetPhase('seek', Math.min(300, 150 + 20 * hiders)); } }
   else if (H.ph === 'seek') { H.tl -= dt; if (H.tl <= 0) hostEnd('hiders'); }
   else if (H.ph === 'play') {
     H.tl -= dt;
-    if (H.mode === 'tag') { const it = H.players.get(H.sk); if (it) it.stats.it += dt; if (H.tl <= 0) hostEnd('tag'); }
+    if (H.mode === 'potato') { if (H.tl <= 0) hostPop(); }
+    else if (H.mode === 'tag') { const it = H.players.get(H.sk); if (it) it.stats.it += dt; if (H.tl <= 0) hostEnd('tag'); }
     else { for (const p of H.players.values()) if (p.role === 'r' && p.conn) p.stats.surv += dt; if (H.tl <= 0) hostEnd('survivors'); }
     // power-ups keep spawning around the complex
     if (H.power) { H.puT -= dt; const cap = Math.min(9, 3 + H.players.size); if (H.puT <= 0 && H.pu.size < cap) { H.puT = 6; const map = getMap(MODES[H.mode].map).map, sp = map.puSpots[Math.floor(Math.random() * map.puSpots.length)], types = Object.keys(PW); if (![...H.pu.values()].some(u => Math.hypot(u.x - sp.x, u.z - sp.z) < 6)) { const id = ++H.puN; H.pu.set(id, { id, type: types[Math.floor(Math.random() * types.length)], ...sp }); } } }
   }
+  { const X = { H, map: getMap(MODES[H.mode].map).map, t, speed: BASE_SPEED[H.mode], request: hostRequest, taglike: TAGLIKE(H.mode), mult: roleMult(H.mode, 'i') }; for (const p of H.players.values()) if (p.bot) { try { kidTick(p, Math.min(dt, .12), X); } catch (e) { console.error(e); } if (G.H !== H || H.ph === 'end') return; } }
   // snapshots, tailored per recipient
   H.sendAcc += dt; H.statAcc += dt;
   if (H.sendAcc >= 1 / 15) {
@@ -607,6 +621,8 @@ function showResults(m) {
     body = '<tr><th>Player</th><th>Time IT</th><th>Tags</th><th>Tagged</th></tr>' + rows.map(([id, s], i) => `<tr class="${i === 0 ? 'win' : ''}"><td><i style="background:${colorOf(id)}"></i>${i === 0 ? '🏆 ' : ''}${esc(s.name)}</td><td>${s.it.toFixed(1)}s</td><td>${s.tags}</td><td>${s.tagged}</td></tr>`).join('');
     rows[0] && rows[0][0] === myId ? sfx.win() : sfx.lose();
   }
+  if (m.mode === 'potato') { title = m.champ === myId ? 'YOU WIN' : `${m.champ ? nameOf(m.champ) : 'Nobody'} wins`; sub = 'Last one not mashed'; body = '<tr><th>Player</th><th>Passed it on</th><th>Got it</th></tr>' + rows.sort((a, b) => (b[0] === m.champ) - (a[0] === m.champ) || b[1].tags - a[1].tags).map(([id, s]) => `<tr class="${id === m.champ ? 'win' : ''}"><td><i style="background:${colorOf(id)}"></i>${esc(s.name)}</td><td>${s.tags}</td><td>${s.tagged}</td></tr>`).join(''); }
+  { const mine = m.stats[myId], won = m.mode === 'potato' ? m.champ === myId : m.mode === 'hide' ? (m.winner === 'seeker' ? (m.orig || []).includes(myId) : m.winner === 'hiders' && mine && mine.role === 'h') : m.mode === 'infect' ? (m.winner === 'survivors' ? mine && mine.role === 'r' : (m.orig || []).includes(myId)) : rows[0] && rows[0][0] === myId; $('resGrade').innerHTML = mine ? CARD.grade(won, mine) : ''; paintMenu(); }
   $('resTitle').textContent = title; $('resSub').textContent = sub; $('resTable').innerHTML = body;
   show('results'); $('resNote').textContent = 'Back to the lobby in a few seconds…';
 }
@@ -631,7 +647,7 @@ function spectating() { return myRole() === 'x'; }
 function frozen() {
   const R = G.round; if (!R) return true;
   if (R.ph === 'wait' || R.ph === 'count' || R.ph === 'end') return true;
-  if (R.mode === 'tag' && R.sk === myId && now() < R.frozenUntil) return true;
+  if (ONEIT(R.mode) && R.sk === myId && now() < R.frozenUntil) return true;
   if (R.mode === 'infect' && myRole() === 'i' && now() < R.frozenUntil) return true;
   return false;
 }
@@ -723,6 +739,11 @@ function spectate(dt) {
 }
 
 // ================================================================== others
+const CARD = makeCard({ store, sfx, meta: () => { if (mesh && mesh.meta) mesh.setMeta(CARD.meta()); }, paint: () => paintMenu() });
+function paintMenu() { $('hopStars').textContent = '⭐ ' + CARD.C.stars; }
+function wornBy(id) { const k = kids().find(q => q.id === id); if (k) return { hat: k.hat, tr: k.tr }; const p = mesh && mesh.players().find(q => q.id === id); return { hat: p && p.hat, tr: p && p.tr }; }
+// trails: a puff of colour behind anyone running
+function trailStep(av, x, y, z, speed, dt) { if (av.hat && av.hat.userData.spin) av.hat.userData.spin.rotation.y += dt * (2 + speed * 3); const T = ITEMS[av.trail]; if (!T || !T.f || speed < 2.5 || !G.M) return; av.tA = (av.tA || 0) - dt; if (av.tA > 0) return; av.tA = .07; const s = new THREE.Sprite(sparkMat.clone()); T.f(s.material.color, G.t); s.scale.setScalar(.2 + Math.random() * .16); s.position.set(x + (Math.random() - .5) * .3, y + .15 + Math.random() * .3, z + (Math.random() - .5) * .3); G.M.scene.add(s); G.tagFx.push({ mesh: s, vx: 0, vy: 1.6, vz: 0, life: .7 }); }
 function updateOthers(dt) {
   const R = G.round;
   for (const o of G.others.values()) {
@@ -734,8 +755,8 @@ function updateOthers(dt) {
     const hidden = o.spot >= 0, spec = o.role === 'x';
     o.av.group.visible = !hidden && !spec && now() - (o.seen || 0) < 450;
     o.av.group.position.set(o.x, o.y, o.z); o.av.group.rotation.y = o.yaw + Math.PI;
-    const fl = o.fl || 0;
-    o.av.update(dt, { speed: o.speed, crouch: !!(fl & 1), air: !!(fl & 4), it: o.role === 'i', seeker: o.role === 's', speaking: mesh.speaking(o.id), label: o.role === 'i' ? (R.mode === 'infect' ? 'ZOMBIE' : 'IT') : o.role === 's' ? 'SEEKER' : '', t: G.t, pitch: o.pitch, flash: R.mode === 'hide' && !!(fl & 8), ringColor: R.mode === 'infect' ? 0x33ff66 : 0xff4d33, shield: !!(fl & 16), cloak: !!(fl & 32) });
+    const fl = o.fl || 0; if (o.av.group.visible) trailStep(o.av, o.x, o.y, o.z, o.speed, dt);
+    o.av.update(dt, { speed: o.speed, crouch: !!(fl & 1), air: !!(fl & 4), it: o.role === 'i', seeker: o.role === 's', speaking: mesh.speaking(o.id), label: o.role === 'i' ? (R.mode === 'infect' ? 'ZOMBIE' : R.mode === 'potato' ? 'HOT POTATO' : 'IT') : o.role === 's' ? 'SEEKER' : '', t: G.t, pitch: o.pitch, flash: R.mode === 'hide' && !!(fl & 8), ringColor: R.mode === 'infect' ? 0x33ff66 : 0xff4d33, shield: !!(fl & 16), cloak: !!(fl & 32) });
     o.step += mv; if (o.av.group.visible && !(fl & 4) && o.step > ((fl & 1) ? 1.1 : o.speed > 4.5 ? 2.0 : 1.6)) { o.step = 0; const seeker = o.role === 's' || o.role === 'i'; const v = (fl & 1) ? 0.08 : o.speed > 4.5 ? 0.5 : 0.28; if (seeker && R.mode === 'hide') sfx.thud({ x: o.x, y: o.y, z: o.z }, 0.35 + v); else sfx.step({ x: o.x, y: o.y, z: o.z }, v, false); }
   }
   // remote flashlights (hide & seek)
@@ -797,7 +818,7 @@ function updateHUD(dt) {
   hudT -= dt; if (hudT > 0) return; hudT = 0.1;
   const R = G.round, me = G.me, role = myRole();
   const mm = Math.floor(R.tl / 60), ss = Math.floor(R.tl % 60);
-  const phaseName = { wait: 'WAITING FOR PLAYERS', count: 'GET READY', hide: 'HIDING TIME', seek: 'SEEKING', play: R.mode === 'infect' ? 'INFECTION' : 'TAG', end: 'ROUND OVER' }[R.ph] || '';
+  const phaseName = { wait: 'WAITING FOR PLAYERS', count: 'GET READY', hide: 'HIDING TIME', seek: 'SEEKING', play: R.mode === 'infect' ? 'INFECTION' : R.mode === 'potato' ? 'FUSE' : 'TAG', end: 'ROUND OVER' }[R.ph] || '';
   $('timer').textContent = R.ph === 'wait' ? '--:--' : `${mm}:${String(ss).padStart(2, '0')}`;
   $('phase').textContent = phaseName;
   const ids = Object.keys(R.roles);
@@ -811,6 +832,7 @@ function updateHUD(dt) {
     $('who').innerHTML = `🧟 Infected: <b style="color:#5cf08a">${inf}</b> / ${ids.length}`;
     $('remain').textContent = `${ids.length - inf} survivor${ids.length - inf === 1 ? '' : 's'}`;
     const st = R.stats[myId]; $('myIt').textContent = st && myRole() === 'r' ? `Survived ${st.surv.toFixed(0)}s` : st ? `Infected ${st.tags} so far` : '';
+  } else if (R.mode === 'potato') { const live = ids.filter(id => R.roles[id] !== 'x').length; $('who').innerHTML = `🥔 <b style="color:${colorOf(R.sk)}">${esc(nameOf(R.sk))}</b>${R.sk === myId ? ' (you!)' : ''}`; $('remain').textContent = `${live} left`; $('myIt').textContent = ''; $('timer').style.color = R.tl <= 6 ? '#ff5a4e' : ''; if (R.ph === 'play' && R.tl <= 6 && R.tl !== R.lastB) { R.lastB = R.tl; sfx.beep(true); }
   } else {
     $('who').innerHTML = `IT: <b style="color:${colorOf(R.sk)}">${esc(nameOf(R.sk))}</b>${R.sk === myId ? ' (you!)' : ''}`;
     $('remain').textContent = `${ids.length} players`;
@@ -962,6 +984,7 @@ $('clickIn').onclick = () => { ensureAudio(); lockPointer(); };
 $('bResume').onclick = () => { show(null); lockPointer(); };
 $('bPSettings').onclick = () => { backTo = 'pause'; show('settings'); };
 
+document.querySelectorAll('.hop .sq').forEach(b => b.addEventListener('pointerenter', () => { const p = $('peb'); p.style.left = b.offsetLeft + b.offsetWidth * .8 + 'px'; p.style.top = b.offsetTop + b.offsetHeight * .72 + 'px'; p.classList.remove('hopn'); void p.offsetWidth; p.classList.add('hopn'); }));
 // ================================================================== menu backdrop
 let menuT = 0;
 function showMenuScene() { const M = getMap('complex'); renderPass.scene = M.scene; }
@@ -988,6 +1011,7 @@ function step(render) {
   updateMe(dt);
   updateOthers(dt);
   if (G.selfAv) { const sa = G.selfAv, show3 = G.cam3 && !spectating() && me.spot < 0; sa.group.visible = show3; if (show3) { sa.group.position.set(me.x, me.y, me.z); sa.group.rotation.y = me.yaw + Math.PI; sa.update(dt, { speed: me.speed, crouch: me.crouch, air: me.air, it: myRole() === 'i', seeker: myRole() === 's', speaking: false, label: '', t: G.t, pitch: me.pitch, flash: R.mode === 'hide' && me.flash, ringColor: R.mode === 'infect' ? 0x33ff66 : 0xff4d33, shield: !!(me.pw && now() < me.pw.until && me.pw.type === 'shield'), cloak: !!(me.pw && now() < me.pw.until && me.pw.type === 'cloak') }); } }
+  if (G.selfAv) trailStep(G.selfAv, me.x, me.y, me.z, G.cam3 ? me.speed : 0, dt);
   updateFx(dt); updatePickups();
   G.prompt = findTarget();
   if (G.searchT > 0) G.searchT -= dt;
@@ -1032,9 +1056,9 @@ async function boot() {
   if (session && session.code) { $('bRejoin').classList.remove('hidden'); $('bRejoin').textContent = `Rejoin room ${session.code}`; }
   if (room && !(session && session.code === room)) { $('code').value = room; show('play'); } else show('menu');
   G.phase = 'menu';
-  renderVoice();
+  renderVoice(); paintMenu();
 }
 bindSettings(); applySettings();
 frame();
 boot().catch(e => { $('loadMsg').textContent = 'FAILED TO LOAD · ' + (e.message || e); console.error(e); });
-if (LOCAL || Q.has('debug')) window.__r = { G, mesh: () => mesh, hostRequest, myId, act, MAPS, doEmote, useRadar, useTaunt };
+if (LOCAL || Q.has('debug')) window.__r = { G, CARD, addKid, hostStartRound, hostTick, mesh: () => mesh, hostRequest, myId, act, MAPS, doEmote, useRadar, useTaunt };

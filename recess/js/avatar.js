@@ -85,5 +85,5 @@ export function makeAvatar(id, name, color) {
     else if (em && em.kind === 'wave') { arms[0][0].rotation.x = -2.8; arms[0][0].rotation.z = 0.3 + Math.sin(s.t * 14) * 0.4; }
     else if (em && em.kind === 'hype') { arms.forEach(([p]) => { p.rotation.x = -3.0; }); body.position.y += Math.abs(Math.sin(s.t * 12)) * 0.12; }
   };
-  return { group: root, update, tag, emote, setOpacity: v => root.traverse(o => { if (o.material && o !== tag) { o.material.transparent = v < 1; o.material.opacity = v; } }) };
+  return { group: root, head, update, tag, emote, setOpacity: v => root.traverse(o => { if (o.material && o !== tag) { o.material.transparent = v < 1; o.material.opacity = v; } }) };
 }
