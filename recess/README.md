@@ -1,6 +1,6 @@
 # RECESS: Hide & Seek + Tag
 
-Multiplayer party game (2–12 players) at `/recess/`. Hidden: type `recess` into the homepage access code box.
+Multiplayer party game (2–12 players) at `/recess/`. Reached from the JK lobby (`/play/`).
 
 ## Modes and maps
 

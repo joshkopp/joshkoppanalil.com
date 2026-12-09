@@ -1,6 +1,6 @@
 # JKML · Word Bomb
 
-A BombParty-style multiplayer word game (1–16 players) at `/jkml/`. Hidden: type `jkml` in the homepage access code box.
+A BombParty-style multiplayer word game (1–16 players) at `/jkml/`. Reached from the JK lobby (`/play/`).
 
 - **Rooms:** 4-letter codes. Players take a seat in the lobby, and the host picks lives (1–3), prompt difficulty and minimum fuse, then starts. Up to 16 seated players. People who join mid-game spectate until the next round.
 - **Gameplay:**
