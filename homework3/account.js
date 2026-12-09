@@ -52,9 +52,9 @@ window.Acct = (() => {
     <div class="acoin">JK</div>
     <div id="amout"><h3>Your JK account</h3><p class="asub">Playing as <b id="amn"></b></p>
       <div class="astats"><div><b id="amb"></b><span>Best bankroll</span></div><div><b id="amr">—</b><span>Rank</span></div></div>
-      <p><a class="btn sm" href="/play/">Back to the JK lobby</a> <button class="btn red sm" id="amso" type="button">Switch player</button></p></div></div>`;
+      <p><a class="btn sm" href="/study/">Back to the JK lobby</a> <button class="btn red sm" id="amso" type="button">Switch player</button></p></div></div>`;
   document.body.appendChild(m);
-  function open() { if (!S) { location.href = '/play/?next=' + encodeURIComponent(location.pathname); return; } m.hidden = false; paint(); }
+  function open() { if (!S) { location.href = '/study/?next=' + encodeURIComponent(location.pathname); return; } m.hidden = false; paint(); }
   const close = () => { m.hidden = true; };
   m.addEventListener('click', e => { if (e.target === m) close(); }); q('#amx').onclick = close;
   addEventListener('keydown', e => { if (e.key === 'Escape' && !m.hidden) close(); });

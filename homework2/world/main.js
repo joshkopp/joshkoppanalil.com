@@ -302,7 +302,7 @@ function openSettings(tab) {
     <h4>Bindings <small>click one, then press a key</small></h4><div class="wkeys">${Object.keys(KEYDEF).map(k => `<button data-bind="${k}" class="${rebinding === k ? 'wait' : ''}"><span>${KEYNAMES[k]}</span><kbd>${rebinding === k ? 'press a key…' : esc(keyLabel(S.keys[k]))}</kbd></button>`).join('')}</div>
     <p class="wnote">Emotes are always <kbd>1</kbd>–<kbd>8</kbd>. <kbd>Esc</kbd> closes menus. <kbd>R</kbd> grabs a free refill when you're broke.</p>
     <button class="wbig" id="wkreset">Reset keys</button>`;
-  if (setTab === 'avatar') { body = `<p class="wnote">You look the way you dressed in the JK lobby. Clothes and pets cost Jokers, and the Joker Press by the front doors prints them.</p><a class="wbig" href="/play/">Go to the wardrobe</a>`; previewCam = true; } else previewCam = false;
+  if (setTab === 'avatar') { body = `<p class="wnote">You look the way you dressed in the JK lobby. Clothes and pets cost Jokers, and the Joker Press by the front doors prints them.</p><a class="wbig" href="/study/">Go to the wardrobe</a>`; previewCam = true; } else previewCam = false;
   if (setTab === 'display') body = `
     ${row('Name tags', tog('names', S.names))}
     ${row('Show other players', tog('others', S.others))}
@@ -482,7 +482,7 @@ function interact() {
   if (!near || inGame()) return;
   if (near.id === '__cashier') { cashier(); return; }
   if (near.id === '__press') { if (document.pointerLockElement) document.exitPointerLock(); window.Jokers && Jokers.open(); return; }
-  if (near.id === '__lobby') { location.href = '/play/'; return; }
+  if (near.id === '__lobby') { location.href = '/study/'; return; }
   if (near.id === '__vip') { vipDoor(); return; }
   play(near);
 }

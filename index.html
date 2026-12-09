@@ -575,7 +575,7 @@ function draw(){const v=inp.value.replace(/[^a-z0-9]/gi,'').slice(0,10);if(v!==i
   keys.innerHTML=[...v].map((c,i)=>`<i style="--k:${i};${i<shown.length&&shown[i]===c?'animation:none':''}">${c.toUpperCase()}</i>`).join('')+(v.length<10?'<i class="cur"></i>':'');shown=v}
 inp.addEventListener('input',()=>{if(!busy)draw()});
 inp.addEventListener('keydown',e=>{if(e.key!=='Enter'||busy)return;e.preventDefault();const v=inp.value.trim().toLowerCase();if(!v)return;
-  if(ok(v)){busy=true;box.classList.add('ok');keys.querySelector('.cur')?.remove();try{sessionStorage.removeItem('br-x')}catch(_){}setTimeout(()=>location.href='/play/',matchMedia('(prefers-reduced-motion:reduce)').matches?150:250+v.length*60+550);return}
+  if(ok(v)){busy=true;box.classList.add('ok');keys.querySelector('.cur')?.remove();try{sessionStorage.removeItem('br-x')}catch(_){}setTimeout(()=>location.href='/study/',matchMedia('(prefers-reduced-motion:reduce)').matches?150:250+v.length*60+550);return}
   box.classList.remove('bad');void box.offsetWidth;box.classList.add('bad');ph.textContent='wrong code';setTimeout(()=>{inp.value='';shown='';draw();box.classList.remove('bad')},650);setTimeout(()=>{ph.textContent='access code'},1800)});
 addEventListener('pageshow',e=>{if(e.persisted){busy=false;box.classList.remove('ok');inp.value='';shown='';draw()}});
 draw()})();

@@ -1,6 +1,6 @@
 /* JK accounts: one login for every game on the site.
    Load it first in <head>:  <script src="/jk/jk.js" data-game="jet" data-keys="jkstrike-"></script>
-   - no login on this device → off to /play/ to make one (and straight back here afterwards)
+   - no login on this device → off to /study/ to make one (and straight back here afterwards)
    - the game's own localStorage saves (every key starting with data-keys) follow the account to any device
    - links back to "/" become links back to the lobby
    Without data-game (the lobby itself) it only handles the login. The publishable key is meant to be public; row-level security guards the data. */
@@ -51,8 +51,8 @@ window.JK = (() => {
   function wipeLocal() { local().forEach(k => { if (ALL.some(p => k.startsWith(p))) LS.del(k); }); LS.del('br-acct'); }
   function own() { if (LS.get('jk-owner') !== S.id) { wipeLocal(); LS.set('jk-owner', S.id); } }
   function forget() { for (const k in S) delete S[k]; keep(); }
-  async function signOut() { await push(); forget(); wipeLocal(); LS.del('jk-owner'); location.href = '/play/'; }
-  const toPlay = () => location.replace('/play/?next=' + encodeURIComponent(location.pathname + location.search + location.hash));
+  async function signOut() { await push(); forget(); wipeLocal(); LS.del('jk-owner'); location.href = '/study/'; }
+  const toPlay = () => location.replace('/study/?next=' + encodeURIComponent(location.pathname + location.search + location.hash));
 
   /* ---- cloud saves */
   const mine = k => keys.some(p => k.startsWith(p));
@@ -109,9 +109,9 @@ window.JK = (() => {
       addEventListener('pagehide', () => { push(true); if (S.at && S.exp > Date.now()) req('/rest/v1/rpc/jk_here', { method: 'POST', body: { g: '' }, tok: S.at, beacon: true }).catch(() => {}); }); document.addEventListener('visibilitychange', () => { if (document.hidden) push(true); });
     }
     addEventListener('DOMContentLoaded', () => {
-      const home = [...document.querySelectorAll('a[href="/"]')]; home.forEach(a => { a.href = '/play/'; a.title = 'Back to the JK lobby'; if (/joshkoppanalil\.com/.test(a.textContent)) a.textContent = a.textContent.replace('joshkoppanalil.com', 'JK lobby'); });
+      const home = [...document.querySelectorAll('a[href="/"]')]; home.forEach(a => { a.href = '/study/'; a.title = 'Back to the JK lobby'; if (/joshkoppanalil\.com/.test(a.textContent)) a.textContent = a.textContent.replace('joshkoppanalil.com', 'JK lobby'); });
       document.querySelectorAll('input#name,input#mpName').forEach(i => { i.value = S.name || i.value; i.readOnly = true; i.title = 'Your JK name'; });
-      const b = document.createElement('a'); b.id = 'jkb'; b.href = '/play/'; b.title = 'Back to the JK lobby'; b.setAttribute('aria-label', 'Back to the JK lobby'); b.innerHTML = TILE.replace(/jkm/g, 'jkm2').replace('fill="#fff" mask', 'fill="#000" mask'); document.body.append(b);
+      const b = document.createElement('a'); b.id = 'jkb'; b.href = '/study/'; b.title = 'Back to the JK lobby'; b.setAttribute('aria-label', 'Back to the JK lobby'); b.innerHTML = TILE.replace(/jkm/g, 'jkm2').replace('fill="#fff" mask', 'fill="#000" mask'); document.body.append(b);
       document.addEventListener('pointerlockchange', () => { b.style.display = document.pointerLockElement ? 'none' : ''; });
     });
   }
