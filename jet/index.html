@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script src="/jk/jk.js?v=1" data-game="jet" data-keys="jkstrike-"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>JK Strike</title>
 <meta name="robots" content="noindex,nofollow">
@@ -153,6 +154,12 @@ body.mpduel .basew,body.mpduel .stl .pill{display:none!important}body.mpon #perk
 #pause.mp [data-a=restart]{display:none}
 .mpsub{color:var(--muted);margin:4px 0 14px}#mpoTable{min-width:300px;margin-bottom:16px}#mpoTable div{display:grid;grid-template-columns:1fr 60px 60px;padding:7px 10px;border-bottom:1px solid var(--line);font-size:16px}#mpoTable .h{font:700 10px "Share Tech Mono";letter-spacing:.14em;color:var(--dim)}#mpoTable .me{color:#7fd0ff}#mpoTable span:not(:first-child){text-align:right}
 @media (pointer:coarse){#mpBoard{top:auto;bottom:200px;right:10px;min-width:150px;font-size:11px}}
+/* career */
+.rk{display:flex;align-items:center;gap:14px;color:#ffd27a;margin:14px 0 10px;text-align:left}.rk>div{flex:1}.rk b{font:700 18px "Orbitron";color:#fff}.rk span{font:600 14px "Rajdhani";color:var(--muted)}.rkb{height:8px;margin:6px 0 4px;background:rgba(255,255,255,.1);transform:skewX(-20deg);overflow:hidden}.rkb i{display:block;height:100%;background:linear-gradient(90deg,#ff9a3a,#ffd27a);transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
+.ribs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}.rib{width:30px;height:12px;display:block;opacity:.16;filter:grayscale(1);transition:.3s}.rib.got{opacity:1;filter:none;box-shadow:0 1px 4px #000}.rib.got:hover{transform:scale(1.4)}
+.sw.lk{opacity:.28;cursor:not-allowed}
+.medal{position:fixed;left:50%;top:15%;z-index:45;display:flex;align-items:center;gap:16px;transform:translateX(-50%);pointer-events:none;animation:medin .7s var(--pop);text-shadow:0 2px 10px #000}.medal .rib{width:86px;height:30px;opacity:1;filter:none;animation:medsw .9s var(--pop)}.medal b{display:block;font:700 26px "Orbitron"}.medal span{font-size:16px}.medal.out{opacity:0;transform:translate(-50%,-40px);transition:.7s}@keyframes medin{from{transform:translateX(-50%) scale(2.4);opacity:0}}@keyframes medsw{from{transform:rotate(-40deg) scaleX(.1)}}
+.promo{position:fixed;inset:0;z-index:70;display:grid;place-content:center;justify-items:center;text-align:center;color:#ffd27a;background:radial-gradient(circle,rgba(40,24,4,.85),rgba(0,0,0,.94));animation:fade .4s;cursor:pointer}.promo .pb{animation:pbd 1s cubic-bezier(.2,1.5,.4,1);filter:drop-shadow(0 0 30px rgba(255,190,80,.7))}.promo h2{font:800 clamp(34px,7vw,72px)/1 "Orbitron";margin:10px 0;color:#fff;animation:pin .6s .3s var(--pop) backwards}.promo p{font-size:20px;animation:pin .6s .6s var(--pop) backwards}.promo.out{opacity:0;transition:.5s}@keyframes pbd{0%{transform:translateY(-100vh) rotate(-60deg)}70%{transform:rotate(8deg)}}
 </style>
 </head>
 <body>
@@ -164,9 +171,10 @@ body.mpduel .basew,body.mpduel .stl .pill{display:none!important}body.mpon #perk
 <section class="screen" id="menu">
   <div class="mpanel">
     <h1>JK <b>STRIKE</b></h1>
-    <p class="sub">Defend the desert airbase. Dogfight, intercept bombers, hit SAM sites and take down gunships. Pick an upgrade after every wave — or take it online with your friends.</p>
+    <div id="svc"></div>
     <div class="lbl">Choose your jet</div><div id="mJets"></div>
     <div class="lbl">Paint</div><div class="chips" id="mPaint"></div>
+    <div class="lbl">Sky</div><div class="chips" id="mSky"></div>
     <div class="lbl">Difficulty</div><div class="chips" id="mDiff"></div>
     <div class="lbl">Controls</div><div class="chips" id="mCtrl"></div>
     <div class="lbl">Starting view</div><div class="chips" id="mView"></div>
@@ -227,9 +235,9 @@ body.mpduel .basew,body.mpduel .stl .pill{display:none!important}body.mpon #perk
 <button id="clickfly">Click to take control 🖱</button>
 <div class="modal" id="perk"><div class="pwrap"><h2>Choose an upgrade</h2><p id="perkWave"></p><div class="pcards" id="perkCards"></div><p class="ph">Click a card or press 1, 2 or 3</p></div></div>
 <div class="modal" id="pause"><div class="card"><h2>Paused</h2><div class="btns" style="margin-top:16px"><button class="btn pri" data-a="resume">Resume</button><button class="btn" data-a="view">View: <span id="pView">switch</span></button><button class="btn" data-a="restart">Restart</button><button class="btn" data-a="menu">Hangar</button></div></div></div>
-<div class="modal" id="mpOver"><div class="card"><h2 id="mpoTitle">Match over</h2><p class="mpsub" id="mpoSub"></p><div id="mpoTable"></div><div class="btns"><button class="btn pri" data-a="lobby">Back to lobby</button><button class="btn" data-a="leave">Leave room</button></div></div></div>
-<div class="modal" id="over"><div class="card"><h2 id="oTitle">Shot down</h2><div class="score" id="oScore">0</div><div class="ostats" id="oStats"></div><div class="operks" id="oPerks"></div><div class="btns"><button class="btn pri" data-a="again">Fly again</button><button class="btn" data-a="menu">Hangar</button></div></div></div>
+<div class="modal" id="mpOver"><div class="card"><h2 id="mpoTitle">Match over</h2><p class="mpsub" id="mpoSub"></p><div id="mpoTable"></div><div id="mpRank"></div><div class="btns"><button class="btn pri" data-a="lobby">Back to lobby</button><button class="btn" data-a="leave">Leave room</button></div></div></div>
+<div class="modal" id="over"><div class="card"><h2 id="oTitle">Shot down</h2><div class="score" id="oScore">0</div><div class="ostats" id="oStats"></div><div class="operks" id="oPerks"></div><div id="oRank"></div><div class="btns"><button class="btn pri" data-a="again">Fly again</button><button class="btn" data-a="menu">Hangar</button></div></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script type="module" src="game.js?v=6"></script>
+<script type="module" src="game.js?v=7"></script>
 </body>
 </html>

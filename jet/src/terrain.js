@@ -63,12 +63,12 @@ export class Terrain {
   }
 }
 export function sky(sunDir) {
-  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: sunDir.clone().normalize() } },
+  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: sunDir.clone().normalize() }, hor: { value: new THREE.Vector3(.93, .82, .66) }, mid: { value: new THREE.Vector3(.62, .74, .86) }, top: { value: new THREE.Vector3(.2, .42, .74) }, sc: { value: new THREE.Vector3(1, .85, .6) }, stars: { value: 0 } },
     vertexShader: 'varying vec3 vP; void main(){ vP=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `uniform vec3 sun; varying vec3 vP;
-      void main(){ float y=vP.y; vec3 hor=vec3(.93,.82,.66), mid=vec3(.62,.74,.86), top=vec3(.2,.42,.74);
-        vec3 c=mix(hor,mid,smoothstep(-.02,.18,y)); c=mix(c,top,smoothstep(.15,.85,y)); if(y<0.) c=mix(hor,vec3(.85,.72,.55),smoothstep(0.,-.2,y));
-        float s=max(dot(vP,sun),0.); c+=vec3(1.,.85,.6)*(pow(s,900.)*4.+pow(s,24.)*.35+pow(s,4.)*.08);
+    fragmentShader: `uniform vec3 sun, hor, mid, top, sc; uniform float stars; varying vec3 vP; float h(vec3 p){ return fract(sin(dot(p,vec3(12.9,78.2,37.7)))*43758.5); }
+      void main(){ float y=vP.y;
+        vec3 c=mix(hor,mid,smoothstep(-.02,.18,y)); c=mix(c,top,smoothstep(.15,.85,y)); if(y<0.) c=mix(hor,hor*.88,smoothstep(0.,-.2,y));
+        float s=max(dot(vP,sun),0.); if(stars>0.&&y>0.){ vec3 q=floor(vP*430.); float st=h(q); c+=vec3(.9,.95,1.)*step(.9982,st)*stars*smoothstep(0.,.3,y)*(.4+.6*h(q+1.)); } c+=sc*(pow(s,900.)*4.+pow(s,24.)*.35+pow(s,4.)*.08);
         gl_FragColor=vec4(c,1.); }` });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(20000, 32, 16), m); mesh.renderOrder = -2; return mesh;
 }
@@ -80,8 +80,8 @@ export function clouds() {
   for (let c = 0, k = 0; c < 34; c++) { const r = 600 + Math.random() * 5600, a = Math.random() * 7, cx = Math.cos(a) * r, cz = Math.sin(a) * r, cy = 2700 + Math.random() * 1500, big = 450 + Math.random() * 650;
     for (let q = 0; q < 5 && k < N; q++, k++) { pos.set([cx + (Math.random() - .5) * big * 1.4, cy + (Math.random() - .5) * big * .18, cz + (Math.random() - .5) * big * .8], k * 3); size[k] = big * (.6 + Math.random() * .6); alpha[k] = .45 + Math.random() * .35; } }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('size', new THREE.BufferAttribute(size, 1)); geo.setAttribute('alpha', new THREE.BufferAttribute(alpha, 1));
-  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { map: { value: tex }, scale: { value: 800 }, fogColor: { value: new THREE.Color('#dcc8a6') } },
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { map: { value: tex }, scale: { value: 800 }, fogColor: { value: new THREE.Color('#dcc8a6') }, tint: { value: new THREE.Vector3(1, 1, 1) } },
     vertexShader: 'attribute float size; attribute float alpha; varying float vA; varying float vD; uniform float scale; void main(){ vA=alpha; vec4 mv=modelViewMatrix*vec4(position,1.); vD=-mv.z; gl_PointSize=min(900.,size*scale/max(1.,-mv.z)); gl_Position=projectionMatrix*mv; }',
-    fragmentShader: 'uniform sampler2D map; uniform vec3 fogColor; varying float vA; varying float vD; void main(){ vec4 t=texture2D(map,gl_PointCoord); float f=smoothstep(3000.,14000.,vD); float near=smoothstep(60.,420.,vD); gl_FragColor=vec4(mix(vec3(1.,.985,.96),fogColor,f*.7),t.a*vA*near); }' });
+    fragmentShader: 'uniform sampler2D map; uniform vec3 fogColor; uniform vec3 tint; varying float vA; varying float vD; void main(){ vec4 t=texture2D(map,gl_PointCoord); float f=smoothstep(3000.,14000.,vD); float near=smoothstep(60.,420.,vD); gl_FragColor=vec4(mix(vec3(1.,.985,.96)*tint,fogColor,f*.7),t.a*vA*near); }' });
   const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 1; return pts;
 }

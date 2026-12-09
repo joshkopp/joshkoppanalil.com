@@ -6,6 +6,7 @@ import { JETS, PAINTS, buildJet, buildBomber, missileMesh, warmUp } from './jetm
 import { buildBase, buildUnit } from './ground.js';
 import { Particles, Tracers, Sound } from './fx.js';
 import { Net, newCode } from './net.js';
+import { Career, RANKS, MEDALS, SKIES, PAINT_RANK, badge, ribbon, rankOf } from './career.js';
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
@@ -26,7 +27,7 @@ const cam = new THREE.PerspectiveCamera(70, 1, .1, 30000); scene.add(cam);
 const sunDir = new THREE.Vector3(-.55, .62, -.45).normalize();
 const sun = new THREE.DirectionalLight('#fff0d8', 3.1); sun.castShadow = true; sun.shadow.mapSize.set(Q0.shadow || 512, Q0.shadow || 512);
 Object.assign(sun.shadow.camera, { left: -120, right: 120, top: 120, bottom: -120, near: 10, far: 2400 }); sun.shadow.bias = -.0005; sun.shadow.normalBias = .5;
-scene.add(sun, sun.target, new THREE.HemisphereLight('#bcd6f2', '#c79a68', 1.0));
+const hemi = new THREE.HemisphereLight('#bcd6f2', '#c79a68', 1.0); scene.add(sun, sun.target, hemi);
 const terrain = new Terrain(); scene.add(terrain.mesh(renderer)); scene.add(terrain.rocks());
 const base = buildBase(); scene.add(base);
 const skyDome = sky(sunDir); scene.add(skyDome); const cloudPts = clouds(); scene.add(cloudPts);
@@ -37,6 +38,15 @@ const tracers = new Tracers(600); scene.add(tracers.mesh);
 
 /* ======================================================= settings & state */
 const S = { jet: 'raptor', paint: 'gray', diff: 'normal', view: 'third', control: TOUCH ? 'stick' : 'aim', sens: 'mid', invert: false, assist: true, quality: 'auto', ...S0 };
+if (!SKIES[S.sky] || SKIES[S.sky][1] > Career.rank) S.sky = 'day'; if (!PAINTS[S.paint] || (PAINT_RANK[S.paint] || 0) > Career.rank) S.paint = 'gray';
+/* time of day: recolours the sky dome, sun, haze and clouds */
+const SKY = {
+  day: { hor: [.93, .82, .66], mid: [.62, .74, .86], top: [.2, .42, .74], sc: [1, .85, .6], fog: '#dcc8a6', near: 1800, far: 11000, sun: ['#fff0d8', 3.1], hemi: ['#bcd6f2', '#c79a68', 1], exp: 1.05, dir: [-.55, .62, -.45], stars: 0, cl: 1 },
+  dusk: { hor: [1, .52, .24], mid: [.78, .36, .42], top: [.16, .15, .42], sc: [1, .55, .22], fog: '#d8875a', near: 1500, far: 10500, sun: ['#ff9a4a', 3.4], hemi: ['#9a7ac0', '#b0603a', .8], exp: 1.05, dir: [-.8, .16, -.5], stars: .1, cl: .8 },
+  night: { hor: [.07, .1, .19], mid: [.03, .05, .13], top: [.008, .014, .05], sc: [.55, .65, .9], fog: '#141c2e', near: 1400, far: 10500, sun: ['#9fb8ff', 1.25], hemi: ['#4a62a0', '#1c1a22', .75], exp: 1.25, dir: [.5, .6, -.5], stars: 1, cl: .22 },
+  storm: { hor: [.72, .5, .28], mid: [.6, .42, .25], top: [.4, .29, .2], sc: [1, .7, .35], fog: '#b98a56', near: 350, far: 4600, sun: ['#ffc98a', 1.7], hemi: ['#d0a070', '#8a5a30', 1.2], exp: 1, dir: [-.4, .7, -.3], stars: 0, cl: .5 },
+};
+function setSky(k) { const s = SKY[k] || SKY.day, u = skyDome.material.uniforms; u.hor.value.set(...s.hor); u.mid.value.set(...s.mid); u.top.value.set(...s.top); u.sc.value.set(...s.sc); u.stars.value = s.stars; sunDir.set(...s.dir).normalize(); u.sun.value.copy(sunDir); FOG.color.set(s.fog); FOG.near = s.near; FOG.far = s.far; scene.background.set(s.fog); sun.color.set(s.sun[0]); sun.intensity = s.sun[1]; hemi.color.set(s.hemi[0]); hemi.groundColor.set(s.hemi[1]); hemi.intensity = s.hemi[2]; renderer.toneMappingExposure = s.exp; scene.environmentIntensity = k === 'night' ? .22 : .55; cloudPts.material.uniforms.fogColor.value.set(s.fog); cloudPts.material.uniforms.tint.value.setScalar(s.cl); }
 if (!JETS[S.jet]) S.jet = 'raptor'; if (TOUCH) S.control = 'stick';
 const saveS = () => store.set('jkstrike-set', S);
 const DIFF = { easy: { turn: .7, acc: .4, msl: 28, dmg: .55, name: 'Rookie' }, normal: { turn: .92, acc: .58, msl: 19, dmg: .9, name: 'Pilot' }, ace: { turn: 1.15, acc: .9, msl: 12, dmg: 1.3, name: 'Ace' } };
@@ -271,9 +281,10 @@ function explode(pos, scale = 1, quiet) {
   const d = P ? pos.distanceTo(P.pos) : 1000; if (!quiet) Sound.boom(d); if (P && d < 600) P.shake = Math.max(P.shake, (1 - d / 600) * 1.2);
   const fl = flashes[flashI++ % flashes.length]; fl.l.position.copy(pos); fl.l.intensity = 4e5 * scale; fl.t = .6;
 }
-function damagePlayer(n, by) { if (!P.alive || G.mode !== 'play') return; if (pwOn('shield')) { P.shieldHit = .35; return; } P.hp -= n; P.lastHit = G.t; if (by) P.lastBy = by; P.hitFlash = Math.min(1, P.hitFlash + n / 30); P.shake = Math.max(P.shake, .5); Sound.damage(); if (P.hp <= 0) playerDie(); }
+function damagePlayer(n, by) { if (!P.alive || G.mode !== 'play') return; if (pwOn('shield')) { P.shieldHit = .35; return; } P.hp -= n; G.touched = G.wave; P.lastHit = G.t; if (by) P.lastBy = by; P.hitFlash = Math.min(1, P.hitFlash + n / 30); P.shake = Math.max(P.shake, .5); Sound.damage(); if (P.hp <= 0) playerDie(); }
 function enemyHit(e, n, byMissile, by = myId) {
   if (e.dead) return;
+  if (by === 'wing' && e.hp - n <= 0) { e.hp = 0; e.dead = true; e.spin = rand(-3, 3); explode(e.pos, e.kind === 'bomber' ? 1.4 : .9); G.score += Math.round(KIND[e.kind].pts / 2); kill(`GHOST: ${pick(['SPLASH ONE', 'GOT HIM', 'SCRATCH ONE BANDIT', 'THAT ONE’S MINE'])}`); missiles.forEach(m => { if (m.target === e) m.target = null; }); return; }
   if (e.net) { e.hitT = .15; if (!byMissile) { G.hits++; Sound.hit(); hitMarker = .15; } if (e.pilot) MP.net.sendTo(e.pid, { t: 'hit', n }); else MP.net.sendTo(MP.net.hostId(), { t: 'eh', id: e.eid, n, m: byMissile ? 1 : 0 }); return; }
   e.hp -= n; e.hitT = .15; if (!byMissile && by === myId) { G.hits++; Sound.hit(); hitMarker = .15; }
   if (e.hp > 0) return;
@@ -283,7 +294,7 @@ function enemyHit(e, n, byMissile, by = myId) {
   const name = KIND[e.kind].label || 'BANDIT';
   if (mine) {
     G.comboT > 0 ? G.combo++ : (G.combo = 1); G.comboT = 6;
-    const pts = KIND[e.kind].pts * G.combo; G.score += pts; G.kills++;
+    const pts = KIND[e.kind].pts * G.combo; G.score += pts; G.kills++; award('blood'); if (G.kills >= 5) award('ace'); if (G.kills >= 10) award('ace2'); if (G.combo >= 5) award('combo'); if (e.kind === 'boss') award('boss');
     G.multi = G.t - G.lastKill < 4 ? G.multi + 1 : 1; G.lastKill = G.t;
     kill(`${G.multi >= 2 ? ['', '', 'DOUBLE KILL! ', 'TRIPLE KILL! ', 'MULTI KILL! '][Math.min(4, G.multi)] : ''}${name} DOWN  +${pts}${G.combo > 1 ? '  ×' + G.combo : ''}`);
     if (P.m.scav) P.hp = Math.min(P.maxHp, P.hp + 8);
@@ -449,6 +460,7 @@ function paintPw() { const el = $('#pw'); if (!el || !P) return; const on = PW_K
 function step(dt) {
   G.t += dt;
   if (P.alive) { flyPlayer(dt); updateLock(dt); } else P.deadT += dt;
+  if (wing) flyWing(dt);
   const wdt = pwOn('warp') ? dt * .3 : dt; stepPowers(dt, P.I);
   if (pwOn('ghost')) missiles.forEach(m => { if (m.owner === 'e' && m.target === P) m.target = null; });
   enemies.forEach(e => { if (MP.on && !e.net) { const me = P; P = aiTarget(e, me, wdt); enemyAI(e, wdt); P = me; } else enemyAI(e, wdt); });
@@ -456,7 +468,8 @@ function step(dt) {
   const next = V();
   tracers.list = tracers.list.filter(b => {
     const bd = b.owner === 'p' ? dt : wdt; b.life -= bd; if (b.life <= 0) return false; next.copy(b.p).addScaledVector(b.v, bd);
-    if (b.owner === 'p') { for (const e of enemies) if (!e.dead && Math.abs(e.pos.x - b.p.x) < 260 && distSeg(e.pos, b.p, next) < hitR(e)) { enemyHit(e, b.dmg); fire.emit(next.x, next.y, next.z, { size: 6, life: .25, color: [1, .8, .4], alpha: 1, spread: 20 }); return false; } }
+    if (b.owner === 'w') { for (const e of enemies) if (!e.dead && distSeg(e.pos, b.p, next) < hitR(e)) { enemyHit(e, b.dmg, false, 'wing'); return false; } }
+    else if (b.owner === 'p') { for (const e of enemies) if (!e.dead && Math.abs(e.pos.x - b.p.x) < 260 && distSeg(e.pos, b.p, next) < hitR(e)) { enemyHit(e, b.dmg); fire.emit(next.x, next.y, next.z, { size: 6, life: .25, color: [1, .8, .4], alpha: 1, spread: 20 }); return false; } }
     else if (b.owner === 'e' && P.alive && distSeg(P.pos, b.p, next) < (pwOn('ghost') ? 1.5 : 9)) { damagePlayer(b.dmg, 'e'); return false; }
     else if (b.owner === 'e' && MP.on) { for (const mt of MP.mates.values()) if (mt.alive && distSeg(mt.pos, b.p, next) < 9) { MP.dmgOut[mt.pid] = (MP.dmgOut[mt.pid] || 0) + b.dmg; return false; } }
     if (next.y < terrain.height(next.x, next.z)) { smoke.emit(next.x, next.y + 2, next.z, { size: 6, life: 1.4, color: [.82, .66, .45], alpha: .6, spread: 6, grow: 1.5, vy: 8 }); return false; }
@@ -490,6 +503,7 @@ function step(dt) {
   if (!P.alive && P.deadT > (MP.on ? 4.5 : 3.2) && G.mode === 'play') MP.on ? mpRespawn() : gameOver(G.reason);
 }
 function waveClear() {
+  if (G.touched !== G.wave) award('clean'); if (S.sky === 'night') award('night'); if (G.wave >= 5) award('w5'); if (G.wave >= 10) award('w10'); if (G.wave >= 15) award('w15');
   G.clearing = true; const b = 250 * G.wave; G.score += b; banner(`WAVE ${G.wave} CLEAR`, `+${b} bonus`); Sound.win();
   P.hp = Math.min(P.maxHp, P.hp + P.maxHp * .35); P.msl = P.mslMax; P.flares = P.flareMax; paintMsl(); G.baseHp = Math.min(100, G.baseHp + 10);
   events.push({ t: 2.4, f: offerPerks });
@@ -644,6 +658,19 @@ const TIPS_TOUCH = ['Use the stick on the left to fly.', 'Hold GUN to shoot. Lea
 let tipI = 0, tipT = 0;
 function updateTips(dt) { if (!G.tips) return; tipT -= dt; if (tipT > 0) return; const list = TOUCH || S.control === 'stick' ? TIPS_TOUCH : TIPS_AIM; if (tipI >= list.length) { G.tips = false; $('#tip').classList.remove('on'); store.set('jkstrike-tut', 1); return; } $('#tip').textContent = list[tipI++]; $('#tip').classList.remove('on'); void $('#tip').offsetWidth; $('#tip').classList.add('on'); tipT = 6; }
 
+/* ======================================================= medals + wingman */
+function award(id) { const m = Career.medal(id); if (!m) return; const el = document.createElement('div'); el.className = 'medal'; el.innerHTML = `${ribbon(id)}<div><b>${m[0]}</b><span>${m[1]}</span></div>`; document.body.append(el); Sound.win(); setTimeout(() => el.classList.add('out'), 3400); setTimeout(() => el.remove(), 4200); }
+// Ghost: an AI wingman who flies on your right, goes after whoever is nearest, and comes home. Solo only, from Airman up.
+let wing = null;
+function addWing() { if (wing) { scene.remove(wing.obj); wing = null; } if (MP.on || Career.rank < 1 || S.wing === false) return; const obj = buildJet('viper', S.paint); scene.add(obj); obj.userData.msls.forEach(m => { m.visible = true; }); wing = { obj, pos: P.pos.clone().add(new THREE.Vector3(60, 0, 60)), q: P.q.clone(), vel: V(), speed: 250, tgt: null, t: 0, bt: 0, burst: 0, cd: 2 }; setTimeout(() => G.mode === 'play' && kill(pick(['GHOST: ON YOUR WING', 'GHOST: GOOD MORNING, BOSS', 'GHOST: LET’S GO TO WORK'])), 2500); }
+function flyWing(dt) {
+  const w = wing, f = fwdOf(w.q); w.t -= dt; if (w.t <= 0 || (w.tgt && (w.tgt.dead || w.tgt.remove))) { w.t = rand(4, 7); w.tgt = null; let bd = 2600; for (const e of enemies) if (!e.dead && e.air && e !== P.lock.t) { const dd = e.pos.distanceTo(w.pos); if (dd < bd && e.pos.distanceTo(P.pos) < 3600) { bd = dd; w.tgt = e; } } }
+  const clear = w.pos.y - terrain.height(w.pos.x + f.x * 500, w.pos.z + f.z * 500); let want; const r = rightOf(P.q), slot = P.pos.clone().addScaledVector(r, 42).addScaledVector(fwdOf(P.q), -34);
+  if (clear < 220) want = f.clone().setY(.9).normalize(); else if (w.tgt) want = w.tgt.pos.clone().addScaledVector(w.tgt.vel, clamp(w.pos.distanceTo(w.tgt.pos) / 1150, 0, 1.6)).sub(w.pos).normalize(); else { const to = slot.clone().addScaledVector(P.vel, .7).sub(w.pos); want = to.length() > 10 ? to.normalize() : fwdOf(P.q); }
+  steer(w, want, (w.tgt ? 1.05 : 1.5) * dt); const ds = w.pos.distanceTo(slot); w.speed = lerp(w.speed, w.tgt ? 285 : clamp(P.speed + (ds - 30) * .5, 170, 460), dt * 1.2); w.vel.copy(fwdOf(w.q)).multiplyScalar(w.speed); w.pos.addScaledVector(w.vel, dt); if (w.pos.distanceTo(P.pos) > 5200) w.pos.copy(slot);
+  w.cd -= dt; if (w.tgt) { const to = w.tgt.pos.clone().sub(w.pos), dd = to.length(); if (dd < 1100 && fwdOf(w.q).angleTo(to) < .09 && w.cd <= 0) { w.burst = 9; w.cd = rand(1.4, 2.6); } } if (w.burst > 0 && (w.bt -= dt) <= 0) { w.bt = .07; w.burst--; const d = fwdOf(w.q).add(new THREE.Vector3(rand(-.012, .012), rand(-.012, .012), rand(-.012, .012))).normalize(); tracers.add(w.pos.clone().addScaledVector(fwdOf(w.q), 10), d.multiplyScalar(1050).add(w.vel), 'w', 7, C_FRIEND); }
+  w.obj.position.copy(w.pos); w.obj.quaternion.copy(w.q); w.obj.userData.strobe.visible = (G.t * 1.3) % 1 < .08; flameFx(w.obj, w.speed > 320 ? 1.2 : .6, w.speed > 320);
+}
 /* ======================================================= game flow */
 function startGame(mp) {
   if (!mp && MP.on) mpLeave(true);
@@ -652,7 +679,7 @@ function startGame(mp) {
   enemies.forEach(e => scene.remove(e.obj)); missiles.forEach(m => scene.remove(m.mesh)); enemies = []; missiles = []; flares = []; tracers.list = []; smoke.clear(); fire.clear(); trails.clear(); kills = []; events = []; pickups.forEach(p => scene.remove(p.obj)); pickups = []; waves.forEach(w => scene.remove(w.ring, w.ball)); waves = []; laserBeam(false);
   P = makePlayer(); P.q.setFromRotationMatrix(tm.lookAt(P.pos, new THREE.Vector3(0, 800, 0), UP)); P.camQ.copy(P.q); syncAim();
   G = { mode: 'play', wave: 0, score: 0, kills: 0, shots: 0, hits: 0, combo: 0, comboT: 0, view: S.view, t: 0, baseHp: 100, cycle: 0, slow: 0, slowCd: 0, multi: 0, lastKill: -9, clearing: false, tips: !store.get('jkstrike-tut', 0) };
-  setView(S.view, true); paintMsl(); $('#perks').innerHTML = ''; tipI = 0; tipT = 1.5;
+  setSky(S.sky); addWing(); setView(S.view, true); paintMsl(); $('#perks').innerHTML = ''; tipI = 0; tipT = 1.5;
   document.body.classList.toggle('mpduel', !!mp && MP.mode === 'duel'); document.body.classList.toggle('mpon', !!mp); MP.menu = false;
   if (!mp) nextWave(); else mpBegin();
   $$('.screen').forEach(e => e.classList.remove('on')); $('#play').classList.add('on'); document.body.classList.add('playing'); $('#help').style.opacity = 1; setTimeout(() => $('#help').style.opacity = 0, 9000);
@@ -672,9 +699,13 @@ function gameOver(reason) {
   $('#oScore').textContent = G.score.toLocaleString(); $('#oTitle').textContent = rec && G.score > 0 ? 'New high score!' : reason === 'base' ? 'Base destroyed' : reason === 'crash' ? 'Crashed' : 'Shot down';
   $('#oStats').innerHTML = `<div><b>${G.wave}</b><span>Wave</span></div><div><b>${G.kills}</b><span>Kills</span></div><div><b>${G.shots ? Math.round(G.hits / G.shots * 100) : 0}%</b><span>Gun accuracy</span></div><div><b>${Math.max(best, G.score).toLocaleString()}</b><span>Best</span></div>`;
   $('#oPerks').innerHTML = P.perks.length ? P.perks.map(p => `<span>${p[1]} ${p[2]}</span>`).join('') : '';
+  debrief(Career.land({ kills: G.kills, wave: G.wave, score: G.score }), $('#oRank'));
   $('#over').classList.add('on');
 }
-function toMenu() { G = { mode: 'menu' }; mpClearEntities(); document.body.classList.remove('mpduel', 'mpon'); pickups.forEach(p => scene.remove(p.obj)); pickups = []; laserBeam(false); enemies.forEach(e => scene.remove(e.obj)); missiles.forEach(m => scene.remove(m.mesh)); enemies = []; missiles = []; flares = []; tracers.list = []; events = []; if (P) { scene.remove(P.obj); P = null; } cockpit.visible = false; Sound.silence();
+/** rank bar fills on the debrief; a promotion gets its own moment */
+function debrief(r, el) { const a = rankOf(r.was), nx = RANKS[a + 1], lo = RANKS[a][1], p = x => nx ? clamp((x - lo) / (nx[1] - lo) * 100, 0, 100) : 100; el.innerHTML = `<div class="rk">${badge(a, 44)}<div><b>${RANKS[a][0]}</b><div class="rkb"><i style="width:${p(r.was)}%"></i></div><span>+${r.xp} XP</span></div></div>`; setTimeout(() => { const i = el.querySelector('i'); if (i) i.style.width = p(r.now) + '%'; }, 500); if (r.up) setTimeout(() => promote(rankOf(r.now)), 1700); }
+function promote(k) { const un = [...Object.entries(PAINT_RANK).filter(([, v]) => v === k).map(([p]) => PAINTS[p][2] + ' paint'), ...Object.values(SKIES).filter(s => s[1] === k).map(s => s[0] + ' missions'), ...(k === 1 ? ['Ghost, your wingman'] : [])]; const el = document.createElement('div'); el.className = 'promo'; el.innerHTML = `<div class="pb">${badge(k, 190)}</div><h2>${RANKS[k][0]}</h2><p>${un.length ? 'Unlocked: ' + un.join(', ') : 'Keep flying'}</p>`; document.body.append(el); Sound.win(); const bye = () => { el.classList.add('out'); setTimeout(() => el.remove(), 500); }; el.onclick = bye; setTimeout(bye, 4800); }
+function toMenu() { if (wing) { scene.remove(wing.obj); wing = null; } setSky(S.sky); G = { mode: 'menu' }; mpClearEntities(); document.body.classList.remove('mpduel', 'mpon'); pickups.forEach(p => scene.remove(p.obj)); pickups = []; laserBeam(false); enemies.forEach(e => scene.remove(e.obj)); missiles.forEach(m => scene.remove(m.mesh)); enemies = []; missiles = []; flares = []; tracers.list = []; events = []; if (P) { scene.remove(P.obj); P = null; } cockpit.visible = false; Sound.silence();
   $$('.modal').forEach(m => m.classList.remove('on')); $$('.screen').forEach(e => e.classList.remove('on')); $('#menu').classList.add('on'); document.body.classList.remove('playing'); $('#clickfly').classList.remove('on'); buildMenuJet(); renderMenu(); }
 $('#pause').onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; Sound.click(); if (a === 'resume') { if (!MP.on || MP.menu) pause(); } if (a === 'view') { toggleView(); $('#pView').textContent = G.view === 'first' ? 'Cockpit' : 'Chase'; } if (a === 'restart') { $('#pause').classList.remove('on'); startGame(); } if (a === 'menu') { if (MP.on) mpLeave(); else toMenu(); } };
 $('#over').onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; Sound.click(); $('#over').classList.remove('on'); if (a === 'again') startGame(); else toMenu(); };
@@ -686,7 +717,9 @@ function buildMenuJet() { if (menuJet) scene.remove(menuJet); menuJet = buildJet
 function renderMenu() {
   $('#mJets').innerHTML = Object.entries(JETS).map(([k, j]) => `<button class="jcard ${S.jet === k ? 'on' : ''}" data-jet="${k}"><b>${j.name}</b><small>${j.blurb}</small>
     <div class="mini"><span>SPD</span><i style="--v:${j.speed * 80}%"></i><span>AGL</span><i style="--v:${j.agility * 75}%"></i><span>ARM</span><i style="--v:${j.hp / 1.6}%"></i><span>MSL</span><i style="--v:${j.missiles / .13}%"></i></div></button>`).join('');
-  $('#mPaint').innerHTML = Object.entries(PAINTS).filter(([k]) => k !== 'red').map(([k, p]) => `<button class="sw ${S.paint === k ? 'on' : ''}" data-paint="${k}" title="${p[2]}" style="background:linear-gradient(135deg,${p[0]} 50%,${p[1]} 50%)"></button>`).join('');
+  { const k = Career.rank, nx = RANKS[k + 1], d = Career.d; $('#svc').innerHTML = `<div class="rk">${badge(k, 52)}<div><b>${RANKS[k][0]} ${esc(window.JK && JK.name || '')}</b><div class="rkb"><i style="width:${nx ? clamp((d.xp - RANKS[k][1]) / (nx[1] - RANKS[k][1]) * 100, 0, 100) : 100}%"></i></div><span>${nx ? (nx[1] - d.xp).toLocaleString() + ' XP to ' + nx[0] : 'Top of the board'} · ${d.kills.toLocaleString()} kills</span></div></div><div class="ribs">${Object.keys(MEDALS).map(ribbon).join('')}</div>`; $('#mSky').innerHTML = Object.entries(SKIES).map(([key, [n, r]]) => `<button class="chip ${S.sky === key ? 'on' : ''}" ${r > k ? `disabled title="Reach ${RANKS[r][0]}"` : ''} data-sky="${key}">${n}${r > k ? ' · ' + RANKS[r][0] : ''}</button>`).join('') + `<button class="chip ${k >= 1 && S.wing !== false ? 'on' : ''}" ${k < 1 ? 'disabled' : ''} data-wing="1">Wingman${k < 1 ? ' · Airman' : ''}</button>`; }
+  const lockd = k => (PAINT_RANK[k] || 0) > Career.rank;
+  $('#mPaint').innerHTML = Object.entries(PAINTS).filter(([k]) => k !== 'red').map(([k, p]) => `<button class="sw ${S.paint === k ? 'on' : ''} ${lockd(k) ? 'lk' : ''}" ${lockd(k) ? 'disabled' : ''} data-paint="${k}" title="${p[2]}${lockd(k) ? ': reach ' + RANKS[PAINT_RANK[k]][0] : ''}" style="background:linear-gradient(135deg,${p[0]} 50%,${p[1]} 50%)"></button>`).join('');
   $('#mDiff').innerHTML = Object.entries(DIFF).map(([k, d]) => `<button class="chip ${S.diff === k ? 'on' : ''}" data-diff="${k}">${d.name}</button>`).join('');
   $('#mView').innerHTML = [['third', 'Chase'], ['first', 'Cockpit']].map(([k, n]) => `<button class="chip ${S.view === k ? 'on' : ''}" data-view="${k}">${n}</button>`).join('');
   $('#mCtrl').innerHTML = TOUCH ? '<span class="chip on">Touch stick</span>' : [['aim', 'Mouse aim (easiest)'], ['stick', 'Mouse joystick']].map(([k, n]) => `<button class="chip ${S.control === k ? 'on' : ''}" data-ctrl="${k}">${n}</button>`).join('') + [['low', 'Slow'], ['mid', 'Normal'], ['high', 'Fast']].map(([k, n]) => `<button class="chip ${S.sens === k ? 'on' : ''}" data-sens="${k}">${n}</button>`).join('');
@@ -695,7 +728,7 @@ function renderMenu() {
   $('#mBest').textContent = store.get('jkstrike-best', 0).toLocaleString();
 }
 $('#menu').onclick = e => { const b = e.target.closest('button'); if (!b) return; Sound.init(); Sound.click(); const d = b.dataset;
-  if (d.jet) { S.jet = d.jet; buildMenuJet(); } if (d.paint) { S.paint = d.paint; buildMenuJet(); } if (d.diff) S.diff = d.diff; if (d.view) S.view = d.view; if (d.opt) S[d.opt] = !S[d.opt]; if (d.ctrl) S.control = d.ctrl; if (d.sens) S.sens = d.sens;
+  if (d.jet) { S.jet = d.jet; buildMenuJet(); } if (d.paint) { S.paint = d.paint; buildMenuJet(); } if (d.sky) { S.sky = d.sky; setSky(S.sky); } if (d.wing) S.wing = S.wing === false; if (d.diff) S.diff = d.diff; if (d.view) S.view = d.view; if (d.opt) S[d.opt] = !S[d.opt]; if (d.ctrl) S.control = d.ctrl; if (d.sens) S.sens = d.sens;
   if (d.qual) { S.quality = d.qual; saveS(); location.reload(); return; }
   if (b.id === 'mMP') { saveS(); openMP(); return; }
   if (b.id === 'mGo') { saveS(); startGame(); return; } saveS(); renderMenu(); };
@@ -809,6 +842,7 @@ function mpEnd(m) {
   else { title = m.reason === 'host' ? 'HOST LEFT' : 'BASE DESTROYED'; sub = m.reason === 'host' ? 'The host left the match.' : `Held out until wave ${m.w || G.wave} · team score ${(m.sc ?? G.score).toLocaleString()}`; }
   $('#mpoTitle').textContent = title; $('#mpoSub').textContent = sub;
   $('#mpoTable').innerHTML = `<div class="h"><span>Pilot</span><span>${MP.mode === 'duel' ? 'Kills' : 'Kills'}</span><span>Deaths</span></div>` + rows.map((id, i) => `<div class="${id === myId ? 'me' : ''}"><span>${i === 0 && MP.mode === 'duel' ? '🏆 ' : ''}${esc(mpName(id))}</span><span>${sc[id].k}</span><span>${sc[id].d}</span></div>`).join('');
+  { const mine = sc[myId] || { k: 0 }; if (MP.mode === 'duel' && m.winner === myId) award('duel'); debrief(Career.land({ kills: mine.k, wave: MP.mode === 'coop' ? m.w || G.wave : 0, score: MP.mode === 'coop' ? (m.sc ?? G.score) : m.winner === myId ? 5000 : 1000 }), $('#mpRank')); }
   $('#mpOver').classList.add('on');
   if (MP.host) { MP.lobby.playing = false; mpLobbySync(); }
 }

@@ -12,6 +12,7 @@ export const JETS = {
 export const PAINTS = {
   gray: ['#9ea5ad', '#737b84', 'Stealth gray', 'blob'], desert: ['#b38f62', '#7a5c3b', 'Desert camo', 'camo'], black: ['#2b2e33', '#1c1e21', 'Night ops', 'two'],
   navy: ['#4a6687', '#30455f', 'Navy blue', 'two'], red: ['#3a3d42', '#8f2a2f', 'Aggressor', 'splinter'],
+  jk: ['#e9eaec', '#141518', 'JK checker', 'check'], tiger: ['#d9832b', '#1b1712', 'Tiger', 'tiger'], blood: ['#8c1220', '#1a0508', 'Blood moon', 'splinter'], ice: ['#cfe8f2', '#5f9fc4', 'Glacier', 'blob'], gold: ['#d9a53a', '#8a5c12', 'Solid gold', 'two'], holo: ['#8f6bff', '#2ad1c9', 'Hologram', 'holo'],
 };
 
 /* ---------------------------------------------------------------- textures */
@@ -24,6 +25,9 @@ function skinTex(paint) {
   if (pat === 'camo') for (let k = 0; k < 40; k++) { g.fillStyle = k % 3 ? b : '#9a7b50'; g.beginPath(); const x = r() * S, y = r() * S; g.moveTo(x, y); for (let q = 0; q < 9; q++) g.quadraticCurveTo(x + (r() - .5) * 260, y + (r() - .5) * 260, x + (r() - .5) * 220, y + (r() - .5) * 220); g.closePath(); g.fill(); }
   if (pat === 'splinter') for (let k = 0; k < 34; k++) { g.fillStyle = k % 2 ? b : '#24262a'; g.beginPath(); const x = r() * S, y = r() * S; g.moveTo(x, y); g.lineTo(x + (r() - .3) * 300, y + (r() - .5) * 120); g.lineTo(x + (r() - .5) * 200, y + (r() - .2) * 260); g.closePath(); g.fill(); }
   if (pat === 'blob') { g.filter = 'blur(10px)'; for (let k = 0; k < 26; k++) { g.fillStyle = b; g.globalAlpha = .55 + r() * .3; g.beginPath(); const x = r() * S, y = r() * S, R = 50 + r() * 120; for (let q = 0; q <= 10; q++) { const an = q / 10 * Math.PI * 2, rr = R * (.6 + r() * .6); g.lineTo(x + Math.cos(an) * rr * 1.4, y + Math.sin(an) * rr); } g.closePath(); g.fill(); } g.filter = 'none'; g.globalAlpha = 1; }
+  if (pat === 'check') { g.fillStyle = b; for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if ((x + y) % 2) g.fillRect(x * 64, y * 64, 64, 64); }
+  if (pat === 'tiger') { g.fillStyle = b; for (let k = 0; k < 60; k++) { const x = r() * S, y = r() * S, w = 12 + r() * 22, h = 90 + r() * 180; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + w * 2, y + h * .4, x + w * .3, y + h); g.quadraticCurveTo(x - w, y + h * .5, x, y); g.fill(); } }
+  if (pat === 'holo') { const gr = g.createLinearGradient(0, 0, S, S); for (let k = 0; k <= 12; k++) gr.addColorStop(k / 12, `hsl(${k * 60 + 180},85%,${58 + (k % 2) * 8}%)`); g.fillStyle = gr; g.fillRect(0, 0, S, S); }
   if (pat === 'two') { const gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, b); gr.addColorStop(.5, a); gr.addColorStop(1, b); g.globalAlpha = .55; g.fillStyle = gr; g.fillRect(0, 0, S, S); g.globalAlpha = 1; }
   for (let k = 0; k < 2200; k++) { g.fillStyle = `rgba(${r() < .5 ? '255,255,255' : '0,0,0'},${.015 + r() * .03})`; g.fillRect(r() * S, r() * S, 2 + r() * 14, 1 + r() * 3); }
   g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 2;

@@ -1,0 +1,18 @@
+// JK Strike pilot career: rank, medals and unlocks. Lives in localStorage under jkstrike-career, which the JK account syncs to the cloud.
+const KEY = 'jkstrike-career';
+export const RANKS = [['Cadet', 0], ['Airman', 300], ['Sergeant', 900], ['Lieutenant', 2000], ['Captain', 3800], ['Major', 6500], ['Lt. Colonel', 10000], ['Colonel', 15000], ['Brigadier', 22000], ['General', 32000], ['Air Marshal', 45000], ['Legend', 65000]];
+export const MEDALS = { blood: ['First Blood', 'Shoot down one jet', '#ff4f5e,#fff,#ff4f5e'], ace: ['Ace', '5 kills in one flight', '#ffd27a,#7a3b00,#ffd27a'], ace2: ['Double Ace', '10 kills in one flight', '#ffd27a,#ff4f5e,#ffd27a'], boss: ['Giant Killer', 'Bring down a gunship', '#111,#ff7a2f,#111'], w5: ['Held the Line', 'Clear wave 5', '#3dff8f,#063,#3dff8f'], w10: ['Iron Wall', 'Clear wave 10', '#7fd0ff,#fff,#7fd0ff'], w15: ['Last Light', 'Clear wave 15', '#b47cff,#fff,#b47cff'], clean: ['Untouched', 'Clear a wave without a scratch', '#fff,#7fd0ff,#fff'], combo: ['Streaker', 'Reach a 5× combo', '#ff5fa8,#ffd400,#ff5fa8'], night: ['Night Owl', 'Clear a wave at night', '#101a3a,#fff,#101a3a'], vet: ['Veteran', 'Fly 10 missions', '#4c6a3a,#d8c48a,#4c6a3a'], duel: ['Top Gun', 'Win a 1v1 duel', '#e10600,#fff,#1f6bff'] };
+export const SKIES = { day: ['Noon', 0], dusk: ['Sunset', 1], night: ['Night', 3], storm: ['Sandstorm', 5] };
+export const PAINT_RANK = { jk: 1, tiger: 2, blood: 4, ice: 6, gold: 8, holo: 10 };
+const d = Object.assign({ xp: 0, flights: 0, kills: 0, wave: 0, medals: {} }, (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } })());
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} };
+export const rankOf = xp => { let r = 0; RANKS.forEach(([, x], i) => { if (xp >= x) r = i; }); return r; };
+export const Career = {
+  d, get rank() { return rankOf(d.xp); },
+  medal(id) { if (d.medals[id]) return null; d.medals[id] = Date.now(); d.xp += 100; save(); return MEDALS[id]; },
+  /** after a flight; returns what to show on the debrief */
+  land({ kills = 0, wave = 0, score = 0 }) { const was = d.xp, xp = Math.round(kills * 20 + Math.max(0, wave - 1) * 40 + score / 50); d.xp += xp; d.flights++; d.kills += kills; d.wave = Math.max(d.wave, wave); const m = d.flights >= 10 ? this.medal('vet') : null; save(); return { xp, was, now: d.xp, up: rankOf(d.xp) > rankOf(was), medal: m }; },
+};
+/** shoulder-board for a rank: chevrons, then bars, then stars */
+export function badge(r, s = 56) { let g = ''; if (r < 3) for (let i = 0; i <= r; i++) g += `<path d="M12 ${44 - i * 11}l16-11 16 11" fill="none" stroke="currentColor" stroke-width="5"/>`; else if (r < 6) for (let i = 0; i < r - 2; i++) g += `<rect x="${28 - (r - 2) * 6 + i * 12 + 2}" y="14" width="8" height="28" fill="currentColor"/>`; else { const n = Math.min(5, r - 5); for (let i = 0; i < n; i++) { const x = 28 + (i - (n - 1) / 2) * 11, y = 28 + (i % 2 ? 7 : -5) * (n > 2 ? 1 : 0); g += `<path transform="translate(${x} ${y}) scale(${n > 3 ? .8 : 1})" d="M0-8 2.2-2.6 8-2.4 3.5 1.2 5 7 0 3.8-5 7-3.5 1.2-8-2.4-2.2-2.6Z" fill="currentColor"/>`; } if (r === 11) g += '<circle cx="28" cy="28" r="26" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 5"/>'; } return `<svg viewBox="0 0 56 56" width="${s}" height="${s}" aria-hidden="true">${g}</svg>`; }
+export const ribbon = id => { const [n, t, c] = MEDALS[id], got = d.medals[id], k = c.split(','); return `<i class="rib ${got ? 'got' : ''}" title="${n}: ${t}" style="background:linear-gradient(90deg,${k[0]} 0 30%,${k[1]} 30% 70%,${k[2]} 70%)"></i>`; };
