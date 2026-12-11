@@ -9,9 +9,9 @@ export const saveF = () => put('jkgp-factory', F);
 export const buy = k => { if (F[k] >= MAX || F.rp < cost(F[k])) return false; F.rp -= cost(F[k]); F[k]++; saveF(); return true; };
 
 /* ---- championship */
-export const ROUNDS = [['dune', 'dry'], ['alpine', 'wet'], ['skyline', 'dry'], ['harbor', 'wet'], ['coast', 'dry'], ['skyline', 'wet']];
-export let season = (() => { try { return JSON.parse(localStorage.getItem('jkgp-season') || 'null'); } catch (e) { return null; } })();
-export function newSeason(team) { season = { team, round: 0, pts: {}, wins: 0 }; put('jkgp-season', season); }
+export const ROUNDS = [['imola', 'dry'], ['monaco', 'dry'], ['montreal', 'wet'], ['silverstone', 'dry'], ['spa', 'wet'], ['monza', 'dry'], ['singapore', 'dry'], ['suzuka', 'dry'], ['cota', 'dry'], ['interlagos', 'wet']];
+export let season = (() => { try { const v = JSON.parse(localStorage.getItem('jkgp-season') || 'null'); return v && v.v === 2 ? v : null; } catch (e) { return null; } })(); // seasons from the old made-up calendar don't carry over
+export function newSeason(team) { season = { v: 2, team, round: 0, pts: {}, wins: 0 }; put('jkgp-season', season); }
 export function endSeason() { season = null; put('jkgp-season', null); }
 export function scoreRound(list, points) { list.forEach(([id, dnf], k) => { season.pts[id] = (season.pts[id] || 0) + (dnf ? 0 : points[k] || 0); }); if (list[0][0] === season.team) season.wins++; season.round++; put('jkgp-season', season); return season.round >= ROUNDS.length; }
 export const table = teams => teams.map(t => ({ t, p: season && season.pts[t.id] || 0 })).sort((a, b) => b.p - a.p);

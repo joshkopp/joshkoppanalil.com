@@ -2,19 +2,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TEAMS } from './car.js';
+import { CIRCUITS } from './circuits.js';
+import { P, vCorner, maxBrake, maxAccel } from './physics.js';
 
-export const TRACKS = {
-  dune: { name: 'Dune Valley GP', blurb: 'Fast sweepers into a desert sunset', time: 'sunset', width: 15,
-    pts: [[0, 0], [700, 0], [1050, 60], [1180, 300], [1050, 520], [760, 540], [600, 700], [700, 930], [560, 1120], [240, 1120], [60, 920], [-200, 880], [-380, 700], [-330, 450], [-500, 260], [-380, 30]] },
-  harbor: { name: 'Harbor Night Circuit', blurb: 'Tight street circuit under the floodlights', time: 'night', width: 13,
-    pts: [[0, 0], [760, 0], [880, 60], [870, 380], [700, 430], [680, 600], [880, 640], [920, 900], [540, 930], [470, 720], [220, 700], [170, 930], [-220, 940], [-250, 520], [-60, 470], [-130, 70]] },
-  alpine: { name: 'Alpine Ring', blurb: 'Flowing climb through pine forest', time: 'day', width: 14,
-    pts: [[0, 0], [520, -30], [900, 60], [1200, 320], [1160, 620], [900, 720], [700, 570], [470, 650], [390, 900], [110, 1010], [-200, 870], [-270, 570], [-110, 390], [-330, 210], [-270, 40]] },
-  coast: { name: 'Coral Coast', blurb: 'Blind crests and hairpins by the sea', time: 'day', width: 14,
-    pts: [[0, 0], [600, -30], [980, 30], [1260, -90], [1500, 80], [1430, 370], [1120, 430], [930, 640], [1060, 880], [820, 1050], [430, 960], [310, 700], [30, 650], [-130, 860], [-430, 780], [-470, 460], [-240, 310], [-300, 90]] },
-  skyline: { name: 'Skyline Speedway', blurb: 'Flat out, four wide, after dark', time: 'night', width: 17,
-    pts: [[0, 0], [900, 0], [1300, 130], [1450, 440], [1300, 760], [900, 870], [620, 770], [360, 880], [-100, 870], [-450, 720], [-570, 420], [-420, 100]] },
-};
+export const TRACKS = CIRCUITS;
 export const TIMES = {
   day: { sky: ['#2f6fcf', '#9cc4ee', '#dde9f3'], fog: '#bcd2e6', sun: '#fff4e2', sunI: 3, hemi: ['#d6e8ff', '#5d6b45', 1.1], dir: [-.4, .75, -.5], exp: 1, lamps: 0, grass: '#4f7d36' },
   sunset: { sky: ['#2b3a78', '#e57b5a', '#ffc27a'], fog: '#e7a982', sun: '#ffb56b', sunI: 2.6, hemi: ['#ffc79a', '#4d4636', .75], dir: [-.85, .28, -.35], exp: 1.05, lamps: .4, grass: '#8a7a45' },
@@ -40,16 +31,36 @@ export class Track {
     const L = curve.getLength(), N = Math.round(L / 2); this.L = L; this.N = N; this.ds = L / N;
     const X = new Float32Array(N), Z = new Float32Array(N), TX = new Float32Array(N), TZ = new Float32Array(N);
     const pts = curve.getSpacedPoints(N); for (let i = 0; i < N; i++) { X[i] = pts[i].x; Z[i] = pts[i].z; }
+    // the traced outlines have sharp corners at their vertices; round them off a touch so apexes are real radii
+    for (let pass = 0; pass < 6; pass++) { const x0 = X.slice(), z0 = Z.slice(); for (let i = 0; i < N; i++) { const a = (i - 1 + N) % N, b = (i + 1) % N; X[i] = (x0[a] + 2 * x0[i] + x0[b]) / 4; Z[i] = (z0[a] + 2 * z0[i] + z0[b]) / 4; } }
     for (let i = 0; i < N; i++) { const a = (i - 1 + N) % N, b = (i + 1) % N; let tx = X[b] - X[a], tz = Z[b] - Z[a]; const l = Math.hypot(tx, tz); TX[i] = tx / l; TZ[i] = tz / l; }
     const K = new Float32Array(N); for (let i = 0; i < N; i++) { const a = (i - 4 + N) % N, b = (i + 4) % N; const cross = TX[a] * TZ[b] - TZ[a] * TX[b], dot = TX[a] * TX[b] + TZ[a] * TZ[b]; K[i] = Math.atan2(cross, dot) / (8 * this.ds); }
     Object.assign(this, { X, Z, TX, TZ, K }); // normal (left) = (TZ, -TX)
-    this.racingLine(); this.speedProfile(); this.zones();
+    this.elevation(); this.zones(); this.racingLine(); this.speedProfile(); this.straight();
   }
   nx(i) { return this.TZ[i]; } nz(i) { return -this.TX[i]; }
   idx(s) { const N = this.N; return ((Math.floor(s / this.ds) % N) + N) % N; }
   pos(s, lat, out) { const N = this.N, f = s / this.ds, i0 = ((Math.floor(f) % N) + N) % N, i1 = (i0 + 1) % N, t = f - Math.floor(f);
     const x = this.X[i0] + (this.X[i1] - this.X[i0]) * t, z = this.Z[i0] + (this.Z[i1] - this.Z[i0]) * t, tx = this.TX[i0] + (this.TX[i1] - this.TX[i0]) * t, tz = this.TZ[i0] + (this.TZ[i1] - this.TZ[i0]) * t, l = Math.hypot(tx, tz);
-    out.x = x + (tz / l) * lat; out.z = z + (-tx / l) * lat; out.tx = tx / l; out.tz = tz / l; return out; }
+    out.x = x + (tz / l) * lat; out.z = z + (-tx / l) * lat; out.tx = tx / l; out.tz = tz / l; out.y = this.Y[i0] + (this.Y[i1] - this.Y[i0]) * t; return out; }
+  /* Suzuka goes over itself: find where the circuit crosses and lift the later pass onto a bridge */
+  elevation() {
+    const N = this.N, Y = this.Y = new Float32Array(N), far = Math.round(300 / this.ds); this.cross = [];
+    for (let i = 0; i < N; i += 2) for (let j = i + far; j < N - (i < far ? far - i : 0); j += 2) {
+      const ax = this.X[i], az = this.Z[i], bx = this.X[(i + 2) % N], bz = this.Z[(i + 2) % N], cx = this.X[j], cz = this.Z[j], dx = this.X[(j + 2) % N], dz = this.Z[(j + 2) % N];
+      const o = (px, pz, qx, qz, rx, rz) => (qx - px) * (rz - pz) - (qz - pz) * (rx - px);
+      if (o(ax, az, bx, bz, cx, cz) * o(ax, az, bx, bz, dx, dz) < 0 && o(cx, cz, dx, dz, ax, az) * o(cx, cz, dx, dz, bx, bz) < 0) this.cross.push([i, j]); }
+    const half = Math.round(240 / this.ds), H = 8.5;
+    for (const [, j] of this.cross) for (let k = -half; k <= half; k++) { const t = k / half, v = H * Math.cos(t * Math.PI / 2) ** 2; const q = (j + k + N) % N; Y[q] = Math.max(Y[q], v); }
+  }
+  /* the main straight either side of the line: where the pits, garages and grandstands go */
+  straight() {
+    const N = this.N, lim = .0032; let b = 0, f = 0;
+    while (b < Math.round(900 / this.ds) && Math.abs(this.K[(N - b) % N]) < lim) b++;
+    while (f < Math.round(700 / this.ds) && Math.abs(this.K[f % N]) < lim) f++;
+    this.sA = -b * this.ds; this.sB = f * this.ds;
+  }
+  onStraight(s, pad = 0) { s = ((s % this.L) + this.L) % this.L; if (s > this.L / 2) s -= this.L; return s > this.sA + pad && s < this.sB - pad; }
   locate(x, z, hint = -1) {
     const N = this.N; let best = 0, bd = 1e18;
     if (hint < 0) { for (let i = 0; i < N; i += 3) { const d = (x - this.X[i]) ** 2 + (z - this.Z[i]) ** 2; if (d < bd) { bd = d; best = i; } } hint = best; }
@@ -67,18 +78,26 @@ export class Track {
     this.RL = o;
   }
   speedProfile() {
-    const N = this.N, v = new Float32Array(N), ds = this.ds, rx = i => this.X[i] + this.nx(i) * this.RL[i], rz = i => this.Z[i] + this.nz(i) * this.RL[i];
-    for (let i = 0; i < N; i++) { const a = (i - 8 + N) % N, b = (i + 8) % N, ax = rx(a), az = rz(a), bx = rx(i), bz = rz(i), cx = rx(b), cz = rz(b);
+    const N = this.N, v = new Float32Array(N), ds = this.ds, rx = i => this.X[i] + this.nx(i) * this.RL[i], rz = i => this.Z[i] + this.nz(i) * this.RL[i], mu = P.mu * .97;
+    for (let i = 0; i < N; i++) { const a = (i - 12 + N) % N, b = (i + 12) % N, ax = rx(a), az = rz(a), bx = rx(i), bz = rz(i), cx = rx(b), cz = rz(b);
       const A = Math.hypot(bx - ax, bz - az), B = Math.hypot(cx - bx, cz - bz), C = Math.hypot(cx - ax, cz - az), area = Math.abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax)) / 2;
-      const R = area < 1e-3 ? 1e5 : (A * B * C) / (4 * area); v[i] = Math.min(92, Math.sqrt(30 * R)); }
-    for (let pass = 0; pass < 2; pass++) for (let k = 0; k < N; k++) { const i = (N - 1 - k), j = (i + 1) % N; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * 36 * ds)); }
-    for (let pass = 0; pass < 2; pass++) for (let i = 0; i < N; i++) { const j = (i + 1) % N, a = 12 * (1 - v[i] / 95) + 2; v[j] = Math.min(v[j], Math.sqrt(v[i] * v[i] + 2 * a * ds)); }
-    this.VP = v;
+      const R = area < 1e-3 ? 1e5 : (A * B * C) / (4 * area); v[i] = Math.min(98, vCorner(R, mu)); }
+    // brake into every corner as late as the tyres allow, and accelerate out as hard as the engine and rear tyres allow
+    for (let pass = 0; pass < 2; pass++) for (let k = 0; k < N; k++) { const i = (N - 1 - k), j = (i + 1) % N; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * maxBrake(v[j], mu) * .92 * ds)); }
+    for (let pass = 0; pass < 2; pass++) for (let i = 0; i < N; i++) { const j = (i + 1) % N; v[j] = Math.min(v[j], Math.sqrt(v[i] * v[i] + 2 * Math.max(.3, maxAccel(v[i], mu)) * ds)); }
+    this.VP = v; let t = 0; for (let i = 0; i < N; i++) t += ds / v[i]; this.ideal = t;
   }
   zones() {
     const N = this.N, K = this.K; this.kerb = new Uint8Array(N); this.runoff = new Float32Array(N); this.drs = new Uint8Array(N);
     for (let i = 0; i < N; i++) { const k = Math.abs(K[i]); if (k > .0055) for (let j = -14; j <= 14; j++) this.kerb[(i + j + N) % N] = 1; }
-    for (let i = 0; i < N; i++) { let m = 0; for (let j = -40; j <= 40; j += 4) m = Math.max(m, Math.abs(K[(i + j + N) % N])); this.runoff[i] = 9 + ss(.003, .014, m) * 16; }
+    this.clear = new Float32Array(N); const kind = this.def.kind; for (let i = 0; i < N; i++) { let m = 0; for (let j = -40; j <= 40; j += 4) m = Math.max(m, Math.abs(K[(i + j + N) % N])); const c = ss(.003, .014, m);
+      this.runoff[i] = kind === 'street' ? 2.2 + c * 3.5 : kind === 'semi' ? 4 + c * 9 : 9 + c * 16; }
+    // where another part of the circuit runs close by, pull the walls in so the two never overlap
+    const cell = 40, grid = new Map(), key = (x, z) => Math.floor(x / cell) + ',' + Math.floor(z / cell); for (let i = 0; i < N; i += 2) { const k = key(this.X[i], this.Z[i]); (grid.get(k) || grid.set(k, []).get(k)).push(i); }
+    const far = 160 / this.ds, Wd = this.W;
+    for (let i = 0; i < N; i++) { const gx = Math.floor(this.X[i] / cell), gz = Math.floor(this.Z[i] / cell); let d = 1e9;
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const j of grid.get((gx + a) + ',' + (gz + b)) || []) { const dd = Math.min(Math.abs(i - j), N - Math.abs(i - j)); if (dd < far || Math.abs(this.Y[i] - this.Y[j]) > 3) continue; d = Math.min(d, Math.hypot(this.X[i] - this.X[j], this.Z[i] - this.Z[j])); }
+      this.clear[i] = d; if (d < 1e9) this.runoff[i] = Math.max(1.2, Math.min(this.runoff[i], d / 2 - Wd / 2 - 1.5)); }
     let start = -1, run = 0; const seg = [];
     for (let k = 0; k < N * 2; k++) { const i = k % N; if (Math.abs(K[i]) < .0022) { if (start < 0) start = k; run++; } else { if (run * this.ds > 380) seg.push([start, k]); start = -1; run = 0; } if (k > N && start < 0) break; }
     seg.forEach(([a, b]) => { for (let k = a + 25; k < b - 45; k++) this.drs[k % N] = 1; });
@@ -93,19 +112,21 @@ export class Track {
       for (let k = 0; k <= N; k += every) { const i = k % N, ok = !cond || cond(i);
         if (!ok) { open = false; continue; }
         const a = typeof inner === 'function' ? inner(i) : inner, b = typeof outer === 'function' ? outer(i) : outer;
-        pos.push(this.X[i] + this.nx(i) * a, y, this.Z[i] + this.nz(i) * a, this.X[i] + this.nx(i) * b, y, this.Z[i] + this.nz(i) * b); vlen = k * this.ds / vScale; uv.push(0, vlen, uvAcross, vlen);
+        const yy = y + this.Y[i]; pos.push(this.X[i] + this.nx(i) * a, yy, this.Z[i] + this.nz(i) * a, this.X[i] + this.nx(i) * b, yy, this.Z[i] + this.nz(i) * b); vlen = k * this.ds / vScale; uv.push(0, vlen, uvAcross, vlen);
         if (open) idx.push(vi - 2, vi, vi - 1, vi - 1, vi, vi + 1); vi += 2; open = true; }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
       const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; g.add(m); return m;
     };
-    // ground
-    const grassT = canvasTex(256, 256, (c, w, h) => { c.fillStyle = T.grass; c.fillRect(0, 0, w, h); for (let k = 0; k < 3000; k++) { c.fillStyle = `rgba(${R() < .5 ? '255,255,220' : '0,20,0'},${.04 + R() * .05})`; c.fillRect(R() * w, R() * h, 2, 2 + R() * 3); } for (let k = 0; k < 6; k++) { c.fillStyle = 'rgba(0,0,0,.05)'; c.fillRect(0, k * 42, w, 21); } }, [300, 300]);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshStandardMaterial({ map: grassT, roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.position.set(400, -.15, 500); ground.receiveShadow = true; g.add(ground);
+    // ground, sized to the circuit
+    let bx0 = 1e9, bx1 = -1e9, bz0 = 1e9, bz1 = -1e9; for (let i = 0; i < N; i++) { bx0 = Math.min(bx0, this.X[i]); bx1 = Math.max(bx1, this.X[i]); bz0 = Math.min(bz0, this.Z[i]); bz1 = Math.max(bz1, this.Z[i]); }
+    const cx = (bx0 + bx1) / 2, cz = (bz0 + bz1) / 2, ext = Math.max(bx1 - bx0, bz1 - bz0), street = this.def.kind === 'street';
+    const grassT = canvasTex(256, 256, (c, w, h) => { c.fillStyle = T.grass; c.fillRect(0, 0, w, h); for (let k = 0; k < 3000; k++) { c.fillStyle = `rgba(${R() < .5 ? '255,255,220' : '0,20,0'},${.04 + R() * .05})`; c.fillRect(R() * w, R() * h, 2, 2 + R() * 3); } for (let k = 0; k < 6; k++) { c.fillStyle = 'rgba(0,0,0,.05)'; c.fillRect(0, k * 42, w, 21); } }, [(ext + 7000) / 20, (ext + 7000) / 20]);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(ext + 7000, ext + 7000), new THREE.MeshStandardMaterial({ map: grassT, roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -.15, cz); ground.receiveShadow = true; g.add(ground);
     // asphalt with a darker rubbered racing line
     const asphaltT = canvasTex(512, 512, (c, w, h) => { c.fillStyle = '#3b3d42'; c.fillRect(0, 0, w, h); for (let k = 0; k < 26000; k++) { const v = R(); c.fillStyle = v < .5 ? `rgba(255,255,255,${.03 + R() * .05})` : `rgba(0,0,0,${.06 + R() * .1})`; c.fillRect(R() * w, R() * h, 1 + R() * 2, 1 + R() * 2); } }, [3, 1]);
     asphaltT.repeat.set(2, 1);
     const across = 10, pos = [], uv = [], col = [], idx = [];
-    for (let k = 0; k <= N; k++) { const i = k % N; for (let a = 0; a <= across; a++) { const lat = -W / 2 + W * a / across, x = this.X[i] + this.nx(i) * lat, z = this.Z[i] + this.nz(i) * lat; pos.push(x, .02, z); uv.push(a / across * 2, k * this.ds / 12);
+    for (let k = 0; k <= N; k++) { const i = k % N; for (let a = 0; a <= across; a++) { const lat = -W / 2 + W * a / across, x = this.X[i] + this.nx(i) * lat, z = this.Z[i] + this.nz(i) * lat; pos.push(x, .02 + this.Y[i], z); uv.push(a / across * 2, k * this.ds / 12);
       const d = Math.abs(lat - this.RL[i]), rub = Math.max(0, 1 - d / 2.4) * .35, c = 1 - rub; col.push(c, c, c); }
       if (k < N) for (let a = 0; a < across; a++) { const p = k * (across + 1) + a, q = p + across + 1; idx.push(p, q, p + 1, q, q + 1, p + 1); } }
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); rg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); rg.setIndex(idx); rg.computeVertexNormals();
@@ -126,12 +147,12 @@ export class Track {
     const adT = canvasTex(1024, 64, (c, w, h) => { ads.forEach((a, k) => { const x = k * w / ads.length; c.fillStyle = ['#111', '#b8f36b', '#14378a', '#d4141f', '#f4f4f0', '#ff8000', '#202020', '#00a0de'][k]; c.fillRect(x, 0, w / ads.length, h); c.fillStyle = ['#b8f36b', '#111', '#fff', '#fff', '#111', '#fff', '#ffd21f', '#fff'][k]; c.font = '900 30px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(a, x + w / ads.length / 2, h / 2 + 2); }); }, [1, 1]);
     adT.wrapS = THREE.RepeatWrapping;
     const wallM = new THREE.MeshStandardMaterial({ map: adT, roughness: .6, side: THREE.DoubleSide });
-    const wallGeo = side => { const p = [], u = [], ix = []; let vi = 0; for (let k = 0; k <= N; k++) { const i = k % N, d = side * this.wall(i), x = this.X[i] + this.nx(i) * d, z = this.Z[i] + this.nz(i) * d; p.push(x, 0, z, x, 1.25, z); const v = side * k * this.ds / 64; u.push(v, 0, v, 1); if (k) ix.push(vi - 2, vi, vi - 1, vi - 1, vi, vi + 1); vi += 2; }
+    const wallGeo = side => { const p = [], u = [], ix = []; let vi = 0; for (let k = 0; k <= N; k++) { const i = k % N, d = side * this.wall(i), x = this.X[i] + this.nx(i) * d, z = this.Z[i] + this.nz(i) * d, y = this.Y[i]; p.push(x, y, z, x, y + 1.25, z); const v = side * k * this.ds / 64; u.push(v, 0, v, 1); if (k) ix.push(vi - 2, vi, vi - 1, vi - 1, vi, vi + 1); vi += 2; }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); geo.setIndex(ix); geo.computeVertexNormals(); return geo; };
     [1, -1].forEach(s => { const m = new THREE.Mesh(wallGeo(s), wallM); m.castShadow = m.receiveShadow = true; g.add(m); });
     // tyre stacks on the outside of big corners
     const tyreG = [], tg = new THREE.TorusGeometry(.38, .2, 6, 10).rotateX(Math.PI / 2);
-    for (let i = 0; i < N; i += 3) { if (this.runoff[i] < 18) continue; const side = this.K[i] > 0 ? 1 : -1, d = side * (this.wall(i) - .45); for (let h = 0; h < 3; h++) tyreG.push(tg.clone().translate(this.X[i] + this.nx(i) * d, .2 + h * .38, this.Z[i] + this.nz(i) * d)); }
+    for (let i = 0; i < N; i += 3) { if (this.runoff[i] < 18) continue; const side = this.K[i] > 0 ? 1 : -1, d = side * (this.wall(i) - .45); for (let h = 0; h < 3; h++) tyreG.push(tg.clone().translate(this.X[i] + this.nx(i) * d, .2 + h * .38 + this.Y[i], this.Z[i] + this.nz(i) * d)); }
     if (tyreG.length) { const t = new THREE.Mesh(mergeGeometries(tyreG), new THREE.MeshStandardMaterial({ color: '#1b1c1e', roughness: .9 })); t.castShadow = true; g.add(t); }
     // start/finish line + grid boxes
     const sf = canvasTex(256, 32, (c, w, h) => { for (let x = 0; x < 32; x++) for (let y = 0; y < 4; y++) { c.fillStyle = (x + y) % 2 ? '#111' : '#f2f2f2'; c.fillRect(x * 8, y * 8, 8, 8); } });
@@ -156,27 +177,31 @@ export class Track {
       const roof = new THREE.Mesh(new THREE.BoxGeometry(15, .4, len + 2), roofM); roof.position.set(side * 5.5, 10, 0); roof.rotation.z = side * .08; roof.castShadow = true; grp.add(roof);
       for (let k = -1; k <= 1; k++) { const col = new THREE.Mesh(new THREE.CylinderGeometry(.25, .25, 10, 8), roofM); col.position.set(side * 12, 5, k * len * .4); grp.add(col); }
       g.add(grp); };
-    stand(80, 330, -1, W / 2 + 13); stand(380, 620, -1, W / 2 + 13);
-    const pitM = new THREE.MeshStandardMaterial({ color: '#e8e9ec', roughness: .5, metalness: .2 }), pa = this.pos(60, W / 2 + 26, {}), pb = this.pos(640, W / 2 + 26, {});
-    const pit = new THREE.Mesh(new THREE.BoxGeometry(14, 9, Math.hypot(pb.x - pa.x, pb.z - pa.z)), pitM); pit.position.set((pa.x + pb.x) / 2, 4.5, (pa.z + pb.z) / 2); pit.rotation.y = Math.atan2(pb.x - pa.x, pb.z - pa.z); pit.castShadow = pit.receiveShadow = true; g.add(pit);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(14.2, 2.2, pit.geometry.parameters.depth + .2), new THREE.MeshStandardMaterial({ color: '#203040', roughness: .1, metalness: .8, emissive: T.lamps ? '#4a6a90' : '#000', emissiveIntensity: .6 })); glass.position.copy(pit.position).setY(7); glass.rotation.copy(pit.rotation); g.add(glass);
+    // the main straight: grandstands opposite the pits, only where nothing else of the circuit is in the way
+    const sA = this.sA, sB = this.sB, roomy = (s0, s1, need) => { for (let s = s0; s <= s1; s += 10) if (this.clear[this.idx(s)] < need) return false; return true; };
+    if (sB - sA > 360 && roomy(sA + 30, sA + 280, W / 2 + 30)) stand(sA + 30, sA + 280, -1, W / 2 + 13);
+    if (sB - sA > 700 && roomy(sA + 330, Math.min(sB - 30, sA + 600), W / 2 + 30)) stand(sA + 330, Math.min(sB - 30, sA + 600), -1, W / 2 + 13);
+    const pitOk = sB - sA > 300 && roomy(sA + 40, sB - 20, W / 2 + 40), p0 = sA + 40, p1 = Math.min(sB - 20, sA + 620);
+    const pitM = new THREE.MeshStandardMaterial({ color: '#e8e9ec', roughness: .5, metalness: .2 }), pa = this.pos(p0, W / 2 + 26, {}), pb = this.pos(p1, W / 2 + 26, {});
+    if (pitOk) { const pit = new THREE.Mesh(new THREE.BoxGeometry(14, 9, Math.hypot(pb.x - pa.x, pb.z - pa.z)), pitM); pit.position.set((pa.x + pb.x) / 2, 4.5, (pa.z + pb.z) / 2); pit.rotation.y = Math.atan2(pb.x - pa.x, pb.z - pa.z); pit.castShadow = pit.receiveShadow = true; g.add(pit);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(14.2, 2.2, pit.geometry.parameters.depth + .2), new THREE.MeshStandardMaterial({ color: '#203040', roughness: .1, metalness: .8, emissive: T.lamps ? '#4a6a90' : '#000', emissiveIntensity: .6 })); glass.position.copy(pit.position).setY(7); glass.rotation.copy(pit.rotation); g.add(glass); }
     /* ---- F1 dressing: debris fences, pit lane + garages, brake boards, DRS boards, sponsor bridge, corner stands */
     const extraKeep = [], face = (o, back) => Math.atan2(back ? -o.tx : o.tx, back ? -o.tz : o.tz);
     const fenceT = canvasTex(64, 64, (c, w, h) => { c.clearRect(0, 0, w, h); c.strokeStyle = 'rgba(205,210,215,1)'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(0, 0); c.lineTo(w, h); c.moveTo(w, 0); c.lineTo(0, h); c.stroke(); }, [1, 1]);
     const fenceM = new THREE.MeshStandardMaterial({ map: fenceT, alphaTest: .4, side: THREE.DoubleSide, roughness: .5, metalness: .6 });
-    const fenceGeo = side => { const p = [], u = [], ix = []; let vi = 0; for (let k = 0; k <= N; k++) { const i = k % N, d = side * (this.wall(i) + .05), x = this.X[i] + this.nx(i) * d, z = this.Z[i] + this.nz(i) * d; p.push(x, 1.25, z, x, 4.6, z); const v = k * this.ds / .9; u.push(v, 0, v, 3.6); if (k) ix.push(vi - 2, vi, vi - 1, vi - 1, vi, vi + 1); vi += 2; }
+    const fenceGeo = side => { const p = [], u = [], ix = []; let vi = 0; for (let k = 0; k <= N; k++) { const i = k % N, d = side * (this.wall(i) + .05), x = this.X[i] + this.nx(i) * d, z = this.Z[i] + this.nz(i) * d, y = this.Y[i]; p.push(x, y + 1.25, z, x, y + 4.6, z); const v = k * this.ds / .9; u.push(v, 0, v, 3.6); if (k) ix.push(vi - 2, vi, vi - 1, vi - 1, vi, vi + 1); vi += 2; }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); geo.setIndex(ix); geo.computeVertexNormals(); return geo; };
     [1, -1].forEach(sd => g.add(new THREE.Mesh(fenceGeo(sd), fenceM)));
-    const posts = []; for (let i = 0; i < N; i += 4) [1, -1].forEach(sd => { const d = sd * (this.wall(i) + .12); posts.push(new THREE.BoxGeometry(.1, 4.7, .1).translate(this.X[i] + this.nx(i) * d, 2.35, this.Z[i] + this.nz(i) * d)); });
+    const posts = []; for (let i = 0; i < N; i += 4) [1, -1].forEach(sd => { const d = sd * (this.wall(i) + .12); posts.push(new THREE.BoxGeometry(.1, 4.7, .1).translate(this.X[i] + this.nx(i) * d, 2.35 + this.Y[i], this.Z[i] + this.nz(i) * d)); });
     const steelM = new THREE.MeshStandardMaterial({ color: '#7d8288', roughness: .45, metalness: .8 }); g.add(new THREE.Mesh(mergeGeometries(posts), steelM));
     // pit lane, pit wall stands and team garages along the main straight
     const pitLaneM = new THREE.MeshStandardMaterial({ color: '#33353a', roughness: .85 });
-    ribbon(W / 2 + 9.4, W / 2 + 18.9, .03, pitLaneM, 10, 1, 1, i => i * this.ds > 50 && i * this.ds < 660 && this.runoff[i] < 10.5);
-    ribbon(W / 2 + 13.9, W / 2 + 14.1, .045, white, 10, 1, 1, i => i * this.ds > 50 && i * this.ds < 660 && this.runoff[i] < 10.5);
+    ribbon(W / 2 + 9.4, W / 2 + 18.9, .03, pitLaneM, 10, 1, 1, i => pitOk && this.onStraight(i * this.ds, 40) && this.runoff[i] < 10.5);
+    ribbon(W / 2 + 13.9, W / 2 + 14.1, .045, white, 10, 1, 1, i => pitOk && this.onStraight(i * this.ds, 40) && this.runoff[i] < 10.5);
     const garT = canvasTex(256, 128, (c, w, h) => { const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#2a2d33'); gr.addColorStop(1, '#14161a'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
       c.fillStyle = '#e9eef5'; for (let k = 0; k < 6; k++) c.fillRect(14 + k * 40, 8, 26, 4); c.fillStyle = '#3a3e46'; for (let k = 0; k < 5; k++) c.fillRect(10 + k * 50, 40, 36, 60); c.fillStyle = '#5c616b'; c.fillRect(0, 108, w, 20); });
     const garM = new THREE.MeshStandardMaterial({ map: garT, emissiveMap: garT, emissive: '#ffffff', emissiveIntensity: .55, roughness: .8 });
-    TEAMS.forEach((t, k) => { const s0 = 190 + k * 22, o = this.pos(s0, W / 2 + 18.95, {}), rot = Math.atan2(-o.tz, o.tx) + 0, ry = Math.atan2(-this.TZ[this.idx(s0)], this.TX[this.idx(s0)]);
+    const gap = Math.min(22, (p1 - p0 - 40) / TEAMS.length); if (pitOk) TEAMS.forEach((t, k) => { const s0 = p0 + 30 + k * gap, o = this.pos(s0, W / 2 + 18.95, {}), rot = Math.atan2(-o.tz, o.tx) + 0, ry = Math.atan2(-this.TZ[this.idx(s0)], this.TX[this.idx(s0)]);
       const yaw = Math.atan2(-this.nx(this.idx(s0)), -this.nz(this.idx(s0)));
       const op = new THREE.Mesh(new THREE.PlaneGeometry(18, 5.6), garM); op.position.set(o.x, 2.8, o.z); op.rotation.y = yaw; g.add(op);
       const hT = canvasTex(512, 64, (c, w, h) => { c.fillStyle = t.paint; c.fillRect(0, 0, w, h); c.fillStyle = t.accent; c.fillRect(0, h - 8, w, 8); c.font = '900 italic 34px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = lumHex(t.paint) > .5 ? '#111' : '#fff'; c.fillText(t.name.toUpperCase(), w / 2, h / 2 - 2); });
@@ -189,10 +214,10 @@ export class Track {
       let mx = 0; for (let k = 1; k < 220; k++) mx = Math.max(mx, this.VP[(i - k + N) % N]); if (mx - v < 16) continue;
       const sA = i * this.ds; if (sA - lastApex < 140) continue; lastApex = sA; apexes.push([sA, mx - v, this.K[i] > 0 ? 1 : -1]);
       const side = this.K[i] > 0 ? 1 : -1;
-      [150, 100, 50].forEach(d => { const o = this.pos(sA - 35 - d, side * (W / 2 + 3.2), {}), a = face(o, true); bGeo[d].push(new THREE.PlaneGeometry(1.15, .95).rotateY(a).translate(o.x, 1.5, o.z)); bPosts.push(new THREE.BoxGeometry(.08, 1.1, .08).translate(o.x - o.tx * .05, .55, o.z - o.tz * .05)); }); }
+      [150, 100, 50].forEach(d => { const o = this.pos(sA - 35 - d, side * (W / 2 + 3.2), {}), a = face(o, true); bGeo[d].push(new THREE.PlaneGeometry(1.15, .95).rotateY(a).translate(o.x, 1.5 + o.y, o.z)); bPosts.push(new THREE.BoxGeometry(.08, 1.1, .08).translate(o.x - o.tx * .05, .55 + o.y, o.z - o.tz * .05)); }); }
     Object.entries(bGeo).forEach(([d, arr]) => { if (arr.length) g.add(new THREE.Mesh(mergeGeometries(arr), new THREE.MeshStandardMaterial({ map: boardTex(d), roughness: .6 }))); });
-    const drsB = []; for (let i = 0; i < N; i++) if (this.drs[i] && !this.drs[(i - 1 + N) % N]) { const o = this.pos(i * this.ds - 4, -(W / 2 + 3.4), {}); drsB.push(new THREE.PlaneGeometry(2.4, 1).rotateY(face(o, true)).translate(o.x, 2.1, o.z)); bPosts.push(new THREE.BoxGeometry(.1, 1.7, .1).translate(o.x, .85, o.z));
-      const l = this.pos(i * this.ds, 0, {}); g.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(W, .3).rotateX(-Math.PI / 2).rotateY(Math.atan2(l.tx, l.tz) + Math.PI / 2).translate(l.x, .05, l.z), white))); }
+    const drsB = []; for (let i = 0; i < N; i++) if (this.drs[i] && !this.drs[(i - 1 + N) % N]) { const o = this.pos(i * this.ds - 4, -(W / 2 + 3.4), {}); drsB.push(new THREE.PlaneGeometry(2.4, 1).rotateY(face(o, true)).translate(o.x, 2.1 + o.y, o.z)); bPosts.push(new THREE.BoxGeometry(.1, 1.7, .1).translate(o.x, .85 + o.y, o.z));
+      const l = this.pos(i * this.ds, 0, {}); g.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(W, .3).rotateX(-Math.PI / 2).rotateY(Math.atan2(l.tx, l.tz) + Math.PI / 2).translate(l.x, .05 + l.y, l.z), white))); }
     if (drsB.length) g.add(new THREE.Mesh(mergeGeometries(drsB), new THREE.MeshStandardMaterial({ map: canvasTex(256, 104, (c, w, h) => { c.fillStyle = '#0c0d0c'; c.fillRect(0, 0, w, h); c.fillStyle = '#2ee66b'; c.font = '900 italic 64px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('DRS', w / 2, h / 2 + 3); c.fillRect(0, h - 10, w, 10); }), emissive: '#2ee66b', emissiveIntensity: T.lamps ? .25 : 0, roughness: .5 })));
     if (bPosts.length) g.add(new THREE.Mesh(mergeGeometries(bPosts), steelM));
     // sponsor bridge over the run to the line
@@ -207,27 +232,55 @@ export class Track {
       stand(sA - 30, sA + 30, side, d); for (let k = -40; k <= 40; k += 10) { const o = this.pos(sA + k, side * (d + 6), {}); extraKeep.push([o.x, o.z]); } });
     // trees (instanced) away from the circuit
     const trunkG = new THREE.CylinderGeometry(.25, .35, 3, 6).translate(0, 1.5, 0), crownG = this.def.time === 'day' ? new THREE.ConeGeometry(2.4, 7, 7).translate(0, 6, 0) : new THREE.IcosahedronGeometry(2.8, 0).translate(0, 4.5, 0);
-    const keep = extraKeep; for (let s = 0; s < 760; s += 20) [-1, 1].forEach(side => { const o = this.pos(s, side * (W / 2 + 30), {}); keep.push([o.x, o.z]); });
-    const spots = []; for (let t = 0; t < 2600 && spots.length < 900; t++) { const x = -900 + R() * 2700, z = -700 + R() * 2600; let ok = !keep.some(([a, b]) => (x - a) ** 2 + (z - b) ** 2 < 40 * 40); for (let i = 0; ok && i < N; i += 6) { if ((x - this.X[i]) ** 2 + (z - this.Z[i]) ** 2 < (this.wall(i) + 14) ** 2) { ok = false; break; } } if (ok) spots.push([x, z, .7 + R() * .7]); }
+    const keep = extraKeep; for (let s = sA; s < sB; s += 20) [-1, 1].forEach(side => { const o = this.pos(s, side * (W / 2 + 30), {}); keep.push([o.x, o.z]); });
+    const spots = [], nT = Math.min(1400, 500 + ext * .35); for (let t = 0; t < nT * 3 && spots.length < nT; t++) { const x = bx0 - 500 + R() * (bx1 - bx0 + 1000), z = bz0 - 500 + R() * (bz1 - bz0 + 1000); let ok = !keep.some(([a, b]) => (x - a) ** 2 + (z - b) ** 2 < 40 * 40); for (let i = 0; ok && i < N; i += 6) { if ((x - this.X[i]) ** 2 + (z - this.Z[i]) ** 2 < (this.wall(i) + 14) ** 2) { ok = false; break; } } if (ok) spots.push([x, z, .7 + R() * .7]); }
     const inst = (geo, mat) => { const im = new THREE.InstancedMesh(geo, mat, spots.length), o = new THREE.Object3D(); spots.forEach(([x, z, s], k) => { o.position.set(x, 0, z); o.scale.setScalar(s); o.rotation.y = s * 9; o.updateMatrix(); im.setMatrixAt(k, o.matrix); }); im.castShadow = true; g.add(im); };
+    if (street) { const bs = spots.splice(0, Math.floor(spots.length * .75)); this.city(g, bs, R, T); }
     inst(trunkG, new THREE.MeshStandardMaterial({ color: '#5b4330', roughness: .95 })); inst(crownG, new THREE.MeshStandardMaterial({ color: this.def.time === 'sunset' ? '#5e6b2c' : '#2f5d2c', roughness: .9, flatShading: true }));
     // distant hills
-    const hills = []; for (let k = 0; k < 40; k++) { const a = k / 40 * Math.PI * 2, r = 2600 + R() * 600, h = 120 + R() * 380; hills.push(new THREE.ConeGeometry(300 + R() * 300, h, 6).translate(400 + Math.cos(a) * r, h / 2 - 20, 500 + Math.sin(a) * r)); }
+    const hills = []; for (let k = 0; k < 40; k++) { const a = k / 40 * Math.PI * 2, r = ext / 2 + 2200 + R() * 600, h = 120 + R() * 380; hills.push(new THREE.ConeGeometry(300 + R() * 300, h, 6).translate(cx + Math.cos(a) * r, h / 2 - 20, cz + Math.sin(a) * r)); }
     g.add(new THREE.Mesh(mergeGeometries(hills), new THREE.MeshStandardMaterial({ color: this.def.time === 'sunset' ? '#9a6a4c' : this.def.time === 'night' ? '#141c2c' : '#5f7a8a', roughness: 1, flatShading: true, fog: true })));
     // floodlights / street lamps
     if (T.lamps) {
-      const lampSpots = []; for (let i = 0; i < N; i += 24) { const side = (i / 24) % 2 ? 1 : -1, d = side * (this.wall(i) + 1.2); lampSpots.push([this.X[i] + this.nx(i) * d, this.Z[i] + this.nz(i) * d, Math.atan2(-this.nx(i) * side, -this.nz(i) * side)]); }
+      const lampSpots = []; for (let i = 0; i < N; i += 24) { const side = (i / 24) % 2 ? 1 : -1, d = side * (this.wall(i) + 1.2); lampSpots.push([this.X[i] + this.nx(i) * d, this.Z[i] + this.nz(i) * d, Math.atan2(-this.nx(i) * side, -this.nz(i) * side), this.Y[i]]); }
       const poleG = new THREE.CylinderGeometry(.12, .16, 12, 6).translate(0, 6, 0), headG = new THREE.BoxGeometry(.6, .3, 2.6).translate(0, 12, 1.1);
-      const mk = (geo, mat) => { const im = new THREE.InstancedMesh(geo, mat, lampSpots.length), o = new THREE.Object3D(); lampSpots.forEach(([x, z, a], k) => { o.position.set(x, 0, z); o.rotation.y = a; o.updateMatrix(); im.setMatrixAt(k, o.matrix); }); g.add(im); };
+      const mk = (geo, mat) => { const im = new THREE.InstancedMesh(geo, mat, lampSpots.length), o = new THREE.Object3D(); lampSpots.forEach(([x, z, a, y], k) => { o.position.set(x, y, z); o.rotation.y = a; o.updateMatrix(); im.setMatrixAt(k, o.matrix); }); g.add(im); };
       mk(poleG, steel); mk(headG, new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff4d8', emissiveIntensity: 3 * T.lamps }));
       const poolT = canvasTex(128, 128, (c, w) => { const gr = c.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.5, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, w, w); });
       const pool = new THREE.InstancedMesh(new THREE.PlaneGeometry(26, 26).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: poolT, color: '#ffe6b8', transparent: true, opacity: .32 * T.lamps, blending: THREE.AdditiveBlending, depthWrite: false }), lampSpots.length), o = new THREE.Object3D();
-      lampSpots.forEach(([x, z, a], k) => { o.position.set(x + Math.sin(a) * 4, .1, z + Math.cos(a) * 4); o.updateMatrix(); pool.setMatrixAt(k, o.matrix); }); g.add(pool);
+      lampSpots.forEach(([x, z, a, y], k) => { o.position.set(x + Math.sin(a) * 4, .1 + y, z + Math.cos(a) * 4); o.updateMatrix(); pool.setMatrixAt(k, o.matrix); }); g.add(pool);
     }
+    if (this.cross.length) this.bridge(g);
     // sky
     const sky = skyMesh(T, this.def.time === 'night');
     sky.renderOrder = -1; g.add(sky); g.userData.sky = sky;
     return g;
+  }
+  /* concrete sides and an underside for the raised stretch, with a gap where the lower road runs through */
+  bridge(g) {
+    const N = this.N, conc = new THREE.MeshStandardMaterial({ color: '#b9b4aa', roughness: .9, side: THREE.DoubleSide }), under = new THREE.MeshStandardMaterial({ color: '#7d7a73', roughness: 1, side: THREE.DoubleSide });
+    const low = this.cross.map(([i]) => i), gapAt = i => low.some(j => { for (let k = -40; k <= 40; k += 2) { const q = (j + k + N) % N; if (Math.hypot(this.X[i] - this.X[q], this.Z[i] - this.Z[q]) < this.wall(q) + 4) return true; } return false; });
+    const side = [], bottom = [], deck = [];
+    for (let i = 0; i < N; i++) { const y = this.Y[i], y2 = this.Y[(i + 1) % N]; if (y < .05 && y2 < .05) continue; const i2 = (i + 1) % N, open = gapAt(i) || gapAt(i2);
+      [1, -1].forEach(sd => { const d = sd * (this.wall(i) + .02), d2 = sd * (this.wall(i2) + .02), ax = this.X[i] + this.nx(i) * d, az = this.Z[i] + this.nz(i) * d, bx = this.X[i2] + this.nx(i2) * d2, bz = this.Z[i2] + this.nz(i2) * d2, lo = open ? y - 1.4 : 0, lo2 = open ? y2 - 1.4 : 0;
+        side.push(ax, lo, az, bx, lo2, bz, bx, y2, bz, ax, lo, az, bx, y2, bz, ax, y, az); });
+      if (open) { const a = this.wall(i), b = this.wall(i2), p = (j, d) => [this.X[j] + this.nx(j) * d, this.Z[j] + this.nz(j) * d], [x1, z1] = p(i, -a), [x2, z2] = p(i, a), [x3, z3] = p(i2, -b), [x4, z4] = p(i2, b), yb = y - 1.4, yb2 = y2 - 1.4;
+        bottom.push(x1, yb, z1, x3, yb2, z3, x4, yb2, z4, x1, yb, z1, x4, yb2, z4, x2, yb, z2); } }
+    const mk = (arr, mat) => { if (!arr.length) return; const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); geo.computeVertexNormals(); const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; g.add(m); };
+    mk(side, conc); mk(bottom, under);
+    // piers either side of the lower road
+    const piers = []; for (const [i, j] of this.cross) [1, -1].forEach(sd => { const d = sd * (this.wall(i) + 2.5); for (let k = -6; k <= 6; k += 6) { const q = (j + k + N) % N, hx = this.X[i] + this.nx(i) * d + this.TX[i] * k * 1.2, hz = this.Z[i] + this.nz(i) * d + this.TZ[i] * k * 1.2; piers.push(new THREE.BoxGeometry(1.4, 7.4, 1.4).translate(hx, 3.7, hz)); } });
+    if (piers.length) mk(mergeGeometries(piers).toNonIndexed().attributes.position.array, conc);
+  }
+  /* street circuits: blocks of buildings instead of forest, windows lit at night */
+  city(g, spots, R, T) {
+    spots = spots.filter(([x, z]) => { for (let i = 0; i < this.N; i += 4) if ((x - this.X[i]) ** 2 + (z - this.Z[i]) ** 2 < (this.wall(i) + 28) ** 2) return false; return true; });
+    if (!spots.length) return; const night = T.lamps >= 1;
+    const winT = canvasTex(64, 128, (c, w, h) => { c.fillStyle = night ? '#1a2030' : '#c9c4b8'; c.fillRect(0, 0, w, h); for (let y = 6; y < h; y += 12) for (let x = 5; x < w; x += 12) { const lit = R() < (night ? .55 : 0); c.fillStyle = lit ? `hsl(${40 + R() * 20},80%,${60 + R() * 20}%)` : night ? '#0d121c' : `rgba(40,60,80,${.55 + R() * .3})`; c.fillRect(x, y, 7, 8); } }, [1, 1]);
+    const mat = new THREE.MeshStandardMaterial({ map: winT, emissiveMap: night ? winT : null, emissive: night ? '#ffffff' : '#000000', emissiveIntensity: night ? .9 : 0, roughness: .7 });
+    const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0), im = new THREE.InstancedMesh(geo, mat, spots.length), o = new THREE.Object3D();
+    spots.forEach(([x, z, s], k) => { const h = 14 + R() * R() * 70; o.position.set(x, 0, z); o.scale.set(14 + R() * 18, h, 14 + R() * 18); o.rotation.y = R() * Math.PI; o.updateMatrix(); im.setMatrixAt(k, o.matrix); });
+    im.castShadow = true; im.receiveShadow = true; g.add(im);
   }
   minimap(size = 220) {
     const c = document.createElement('canvas'); c.width = c.height = size; const gx = c.getContext('2d');

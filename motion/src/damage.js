@@ -24,7 +24,7 @@ export class Debris {
 }
 
 // velocity of a car in world space (heading speed + any external kick)
-export const velOf = c => [Math.sin(c.yaw) * c.v + (c.kx || 0), Math.cos(c.yaw) * c.v + (c.kz || 0)];
+export const velOf = c => { const vr = c.vr || 0; return [Math.sin(c.yaw) * c.v - Math.cos(c.yaw) * vr + (c.kx || 0), Math.cos(c.yaw) * c.v + Math.sin(c.yaw) * vr + (c.kz || 0)]; };
 
 /* Resolve a hard hit between A and B. Returns the impact severity (m/s closing speed). */
 export function impact(A, B, hooks) {
@@ -50,7 +50,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /* turn a car into a free-moving wreck */
 export function wreck(c, spin) {
   if (c.wr) return; const [vx, vz] = velOf(c);
-  c.wr = { vx, vz, w: spin ?? (c.spin || 0) + (Math.random() - .5) * 4, t: 0, roll: (Math.random() - .5) * .25 };
+  c.wr = { vx, vz, w: spin ?? (c.spin || 0) - (c.om || 0) + (Math.random() - .5) * 4, t: 0, roll: (Math.random() - .5) * .25 }; c.vr = 0; c.om = 0;
   c.kx = c.kz = 0; c.spin = 0;
 }
 export function wreckStep(c, h, track) {

@@ -1,4 +1,4 @@
-// JK Grand Prix — race nine rivals around procedurally built circuits.
+// JK Grand Prix — race nine rivals around ten real circuits.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -7,6 +7,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Track, TRACKS, TIMES, skyMesh } from './track.js';
 import { TEAMS, buildCar, setLeds, AX } from './car.js';
 import { Audio } from './audio.js';
+import { P as PH, stepDyn, lockAt, maxAccel, maxBrake, ERS_W } from './physics.js';
+import { LB, loadRecords, submitLap, openBoard, fmtMs } from './lb.js';
 import { Debris, impact, wreck, wreckStep } from './damage.js';
 import { F, PARTS, MAX, ROUNDS, rating, saveF, season, newSeason, endSeason, scoreRound, table, buildRain, rainOn, rainStep, openFactory } from './garage.js';
 
@@ -18,8 +20,10 @@ const fmt = t => { if (!isFinite(t) || t <= 0) return '–:––.–––'; co
 const fmtGap = t => (t >= 0 ? '+' : '−') + Math.abs(t).toFixed(3);
 
 /* ------------------------------------------------------------------ settings */
-const DEF = { track: 'dune', mode: 'race', dmg: 'arcade', laps: 3, diff: 'pro', team: 'jk', grid: 'mid', cam: 'chase', weather: 'dry', line: true, brake: isTouch, steer: isTouch, autoDrs: isTouch, quality: 'auto' };
+const DEF = { track: 'silverstone', mode: 'race', dmg: 'arcade', laps: 3, diff: 'pro', team: 'jk', grid: 'mid', cam: 'chase', weather: 'dry', line: true, tc: true, abs: true, autoDrs: isTouch, quality: 'auto' };
 let S = { ...DEF }; try { Object.assign(S, JSON.parse(localStorage.getItem('jkgp-settings') || '{}')); } catch (e) {}
+// the old made-up circuits and the steering/brake assists are gone
+if (!TRACKS[S.track]) S.track = DEF.track; delete S.steer; delete S.brake; if (S.tc === undefined) S.tc = true; if (S.abs === undefined) S.abs = true;
 const save = () => { try { localStorage.setItem('jkgp-settings', JSON.stringify(S)); } catch (e) {} };
 let stats = { races: 0, wins: 0, podiums: 0 }; try { Object.assign(stats, JSON.parse(localStorage.getItem('jkgp-stats') || '{}')); } catch (e) {}
 const bestOf = id => { try { return +localStorage.getItem('jkgp-best-' + id) || 0; } catch (e) { return 0; } };
@@ -90,7 +94,7 @@ let track = null, trackGroup = null, lineMesh = null; const trackCache = {};
 function buildLine() {
   const N = track.N, pos = [], col = [], idx = [], w = .45;
   for (let k = 0; k <= N; k++) { const i = k % N, l = track.RL[i], x = track.X[i] + track.nx(i) * l, z = track.Z[i] + track.nz(i) * l;
-    pos.push(x + track.nx(i) * w, .07, z + track.nz(i) * w, x - track.nx(i) * w, .07, z - track.nz(i) * w);
+    const y = .07 + track.Y[i]; pos.push(x + track.nx(i) * w, y, z + track.nz(i) * w, x - track.nx(i) * w, y, z - track.nz(i) * w);
     const dv = track.VP[(i + 18) % N] - track.VP[i], c = dv < -3 ? [1, .15, .12] : track.VP[i] < 86 && dv < 3 ? [1, .8, .1] : [.2, 1, .35]; col.push(...c, ...c);
     if (k < N) { const a = k * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
@@ -112,7 +116,7 @@ function newCar(team, isPlayer) {
     drsOpen: false, drsAvail: false, inDrs: false, ers: 1, ersOn: false, slip: false, mistake: 0, react: 0, steerA: 0, latV: 0, wheel: 0, gear: 1, rpm: 4000, pitch: 0, roll: 0, grip: 1, surface: 'road', slideAmt: 0, harvest: false, skill: 1, prog: 0, pos: 0, inval: false, wrong: 0,
     dmg: { fw: 0, rw: 0, susp: 0 }, lost: {}, wr: null, dnf: false, kx: 0, kz: 0, spin: 0 };
 }
-function placeCar(c, s, lat) { const o = track.pos(s, lat, {}); c.s = s; c.prevS = s; c.lat = lat; c.x = o.x; c.z = o.z; c.yaw = Math.atan2(o.tx, o.tz); c.idx = track.idx(s); c.v = 0; }
+function placeCar(c, s, lat) { const o = track.pos(s, lat, {}); c.s = s; c.prevS = s; c.lat = lat; c.x = o.x; c.z = o.z; c.y = o.y; c.yaw = Math.atan2(o.tx, o.tz); c.idx = track.idx(s); c.v = 0; c.vr = 0; c.om = 0; c.ax = 0; }
 function clearCars() { cars.forEach(c => { scene.remove(c.mesh); c.mesh.traverse(o => { if (o.material && !o.material.vertexColors && o.material.map) o.material.map.dispose(); }); }); cars = []; if (ghost) { scene.remove(ghost.mesh); ghost = null; } }
 function setupGrid(demo) {
   clearCars(); const me = TEAMS.find(t => t.id === S.team) || TEAMS[0];
@@ -128,7 +132,7 @@ function setupGhost(me) {
   ghost = { rec: [], best: null, t: 0, mesh: buildCar(me, 'soft') };
   ghost.mesh.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = .28; o.material.depthWrite = false; o.castShadow = false; } });
   ghost.mesh.visible = false; scene.add(ghost.mesh);
-  try { const g = JSON.parse(localStorage.getItem('jkgp-ghost-' + track.id) || 'null'); if (g && g.length) ghost.best = g; } catch (e) {}
+  try { const g = JSON.parse(localStorage.getItem('jkgp-ghost2-' + track.id) || 'null'); if (g && g.length) ghost.best = g; } catch (e) {}
 }
 
 /* ------------------------------------------------------------------ input */
@@ -164,22 +168,20 @@ function dS(a, b) { const L = track.L; return ((b - a) % L + L * 1.5) % L - L / 
 function progress(c) { return (c.lap - 1) * track.L + c.s; }
 const tmp = {};
 
-function autoDrive(c, pace = 1) { // used for the AI-driven player car after the flag and for steering assist
-  const la = c.s + 7 + c.v * .32, o = track.pos(la, track.RL[track.idx(la)] + (c.lane || 0), tmp), want = Math.atan2(o.x - c.x, o.z - c.z), d = angD(want, c.yaw);
-  const vt = track.VP[track.idx(c.s + c.v * .22)] * pace * (wet ? .9 : 1); return { st: clamp(-d * 3.2, -1, 1), thr: c.v < vt ? 1 : 0, brk: c.v > vt + 1 ? clamp((c.v - vt) / 5, 0, 1) : 0 };
+function autoDrive(c, pace = 1) { // drives your car home on the cool-down lap after the flag: pure pursuit on the racing line, smooth pedals
+  const Ld = 9 + Math.abs(c.v) * .45, la = c.s + Ld, o = track.pos(la, track.RL[track.idx(la)] + (c.lane || 0), tmp), al = angD(Math.atan2(o.x - c.x, o.z - c.z), c.yaw);
+  const kap = 2 * Math.sin(al) / Ld, delta = -Math.atan(3.6 * kap) - ((c.om || 0) - c.v * -kap) * .02;
+  const vt = Math.min(track.VP[track.idx(c.s + c.v * .5)], track.VP[track.idx(c.s + c.v * 1.1)]) * pace * (wet ? .88 : 1);
+  const wash = clamp(1 - (Math.abs(c.slipF || 0) - .08) * 10, .15, 1); // ease off the power if the nose is washing wide
+  return { st: clamp(delta / Math.max(.01, lockAt(c.v)), -1, 1), thr: clamp((vt - c.v) * .6, 0, 1) * wash, brk: clamp((c.v - vt) * .3, 0, 1) };
 }
-const GEARS = [0, 21, 32, 43, 53, 63, 72, 82, 95];
+const GEARS = [0, 22, 33, 44, 54, 64, 74, 85, 99];
 function stepPlayer(c, h, inp) {
-  const i0 = c.idx, loc = track.locate(c.x, c.z, c.idx); c.idx = loc.i; c.s = loc.s; c.lat = loc.lat; const i = loc.i, half = track.W / 2, al = Math.abs(c.lat);
+  const i0 = c.idx, loc = track.locate(c.x, c.z, c.idx); c.idx = loc.i; c.s = loc.s; c.lat = loc.lat; c.y = track.Y[loc.i]; const i = loc.i, half = track.W / 2, al = Math.abs(c.lat);
   let surf = 'road'; if (al > half + .3) { if (track.kerb[i] && al < half + 1.6) surf = 'kerb'; else if (track.runoff[i] > 13) surf = 'gravel'; else surf = al < half + 4 ? 'runoff' : 'grass'; }
-  c.surface = surf; let gm = { road: 1, kerb: .93, runoff: .9, grass: .55, gravel: .5 }[surf]; gm *= 1 + F.tyre * .014; if (wet) gm *= surf === 'kerb' ? .6 : .8 + F.tyre * .014;
-  if (c.dmg.fw || c.dmg.rw) gm *= 1 - .22 * Math.min(1, c.dmg.fw) - .16 * Math.min(1, c.dmg.rw);
+  c.surface = surf; let gm = { road: 1, kerb: .92, runoff: .88, grass: .5, gravel: .45 }[surf]; gm *= 1 + F.tyre * .012; if (wet) gm *= surf === 'kerb' ? .55 : .72 + F.tyre * .01;
   let { thr, brk, st } = inp;
-  if (c.auto) { const a = autoDrive(c, c.done ? .82 : 1); thr = a.thr; brk = a.brk; st = a.st; }
-  else {
-    if (S.brake) { const vt = track.VP[track.idx(c.s + c.v * .18)] * (wet ? .9 : 1); if (c.v > vt * 1.03) { brk = Math.max(brk, clamp((c.v - vt) / 4, .3, 1)); thr = 0; } }
-    if (S.steer) { const a = autoDrive(c); st = clamp(st + (a.st - st) * (inp.analog ? .3 : .5), -1, 1); }
-  }
+  if (c.auto) { const a = autoDrive(c, c.done ? .82 : (c.pace || 1)); thr = a.thr; brk = a.brk; st = a.st; }
   if (R.phase === 'lights') { c.rpm = lerp(c.rpm, 4000 + thr * 8000, 1 - Math.exp(-h * 8)); c.thr = thr; return; }
   if (c.wr) { wreckStep(c, h, track); c.rpm = lerp(c.rpm, 3000, h * 2); c.thr = 0; c.brk = 0; c.slideAmt = c.v > 1 ? 1 : 0; return; }
   const D = c.dmg, real = S.dmg === 'real';
@@ -190,29 +192,23 @@ function stepPlayer(c, h, inp) {
   if (c.drsOpen && (brk > .1 || !c.inDrs)) c.drsOpen = false;
   c.ersOn = !!(inp.ers && c.ers > 0 && thr > .5 && c.v > 8); c.ers = clamp(c.ers + (c.ersOn ? -.14 * (1 - F.ers * .07) : 0) * h + (brk * .1 + (thr < .1 ? .025 : .006)) * h, 0, 1); c.harvest = brk > .2 || thr < .1;
   c.slip = slipstream(c);
-  // longitudinal
-  const vtop = 91 * (1 + F.eng * .006) * (c.drsOpen ? 1.055 : 1) * (c.ersOn ? 1.03 : 1) * (c.slip ? 1.025 : 1);
-  let a = thr * (14.5 * (wet && c.v < 40 ? .82 : 1) * (1 + F.eng * .014) * (1 - (Math.max(0, c.v) / vtop) ** 2) + (c.ersOn ? 2.5 : 0)) - (thr < .05 ? .9 + c.v * c.v * .0006 : 0);
-  a -= brk * (18 + .26 * Math.abs(c.v)) * (1 + F.brk * .03) * (wet ? .84 : 1) * (surf === 'grass' || surf === 'gravel' ? .55 : 1) * Math.sign(c.v || 1);
-  if (surf === 'grass') a -= (3 + .025 * c.v * c.v / 10) * Math.sign(c.v); if (surf === 'gravel') a -= (10 + .12 * c.v) * Math.sign(c.v);
-  const oldV = c.v; c.v += a * h;
-  if (oldV > 0 && c.v < 0 && !(brk && thr < .05 && oldV < .5)) c.v = 0;
+  // steering: your hands only. Keys swing the wheel at a steady rate, pads are proportional; the lock you get shrinks with speed like a real wheel's useful range
+  if (c.auto || inp.analog) c.steerA = st; else { const rate = st === 0 || Math.sign(st) !== Math.sign(c.steerA) ? 6.5 : 3.4; c.steerA += clamp(st - c.steerA, -rate * h, rate * h); }
+  const pull = real ? D.susp * .03 * (c.pullSide || 1) : 0, delta = clamp(c.steerA + pull, -1, 1) * lockAt(c.v) * (inp.analog ? 1.15 : 1) * (c.lost.fw ? .8 : 1);
+  const extra = surf === 'grass' ? 1500 + 2.2 * c.v * c.v : surf === 'gravel' ? 6500 + 70 * Math.abs(c.v) : 0;
+  if (c.dmg.fw || c.dmg.rw) gm *= 1 - .12 * Math.min(1, c.dmg.fw) - .08 * Math.min(1, c.dmg.rw);
+  const env = { mu: PH.mu * gm, power: 1 + F.eng * .012, brake: 1 + F.brk * .04, ers: c.ersOn ? ERS_W * (1 + F.ers * .05) : 0, extra,
+    aero: (1 + F.aero * .03) * (c.drsOpen ? .9 : 1) * (c.lost.rw ? .55 : 1) * (c.lost.fw ? .85 : 1), drag: (c.drsOpen ? .86 : 1) * (c.slip ? .8 : 1) };
+  const ctl = { thr, brk, delta, tc: c.auto || S.tc, abs: c.auto || S.abs };
+  for (let k = 0; k < 3; k++) stepDyn(c, h / 3, ctl, env);
   if (c.v <= .3 && brk > .5 && thr < .05) { c.rev = (c.rev || 0) + h; if (c.rev > .4) c.v = Math.max(-6, c.v - 6 * h); } else c.rev = 0;
-  c.lockup = brk > .85 && c.v > 25 && !S.brake && Math.random() < .5;
-  // steering + grip
-  const kb = inp.analog || c.auto ? 1 : (st === 0 ? 9 : 5); c.steerA = c.auto || inp.analog ? st : lerp(c.steerA, st, 1 - Math.exp(-h * kb));
-  const v = c.v, maxSt = .42 / (1 + Math.abs(v) / 22) * (c.lost.fw ? .78 : 1), pull = real ? D.susp * .06 * (c.pullSide || 1) : 0, delta = (c.steerA + pull) * maxSt, want = v * Math.tan(delta) / 3.6, grip = (28 + .0011 * (1 + F.aero * .09) * v * v * (c.lost.rw ? .45 : 1)) * gm, maxYaw = grip / Math.max(Math.abs(v), 2);
-  const over = Math.abs(want) / maxYaw; c.slideAmt = Math.max(0, over - 1); const yr = clamp(want, -maxYaw * 1.08, maxYaw * 1.08);
-  if (c.slideAmt > 0) c.v -= Math.min(c.slideAmt, 1.5) * 7 * h * Math.sign(v);
-  c.yaw -= yr * h; c.yawRate = -yr;
-  c.x += Math.sin(c.yaw) * c.v * h; c.z += Math.cos(c.yaw) * c.v * h;
   if (c.kx || c.kz) { c.x += c.kx * h; c.z += c.kz * h; const k = Math.exp(-h * 3.2); c.kx *= k; c.kz *= k; if (Math.abs(c.kx) + Math.abs(c.kz) < .05) c.kx = c.kz = 0; }
   if (c.spin) { c.yaw += c.spin * h; c.slideAmt = Math.max(c.slideAmt, Math.abs(c.spin) * .4); c.v *= 1 - Math.min(.4, Math.abs(c.spin) * h * .5); c.spin *= Math.exp(-h * 2.4); if (Math.abs(c.spin) < .05) c.spin = 0; }
   // walls
   const wl = track.wall(i) - 1.05, nx = track.nx(i), nz = track.nz(i);
   if (Math.abs(c.lat) > wl) { const sgn = Math.sign(c.lat), pen = Math.abs(c.lat) - wl; c.x -= nx * sgn * pen; c.z -= nz * sgn * pen;
-    const vx = Math.sin(c.yaw) * c.v, vz = Math.cos(c.yaw) * c.v, vn = (vx * nx + vz * nz) * sgn;
-    if (vn > 0) { const tx = vx - nx * sgn * vn * 1.3, tz = vz - nz * sgn * vn * 1.3, sp = Math.hypot(tx, tz); c.yaw = Math.atan2(tx, tz); c.v = sp * (vn > 20 ? .55 : .86) * Math.sign(c.v || 1);
+    const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), vr0 = c.vr || 0, vx = sy * c.v - cy * vr0, vz = cy * c.v + sy * vr0, vn = (vx * nx + vz * nz) * sgn;
+    if (vn > 0) { const tx = vx - nx * sgn * vn * 1.3, tz = vz - nz * sgn * vn * 1.3, sp = Math.hypot(tx, tz); c.yaw = Math.atan2(tx, tz); c.v = sp * (vn > 20 ? .55 : .86) * Math.sign(c.v || 1); c.vr = 0; c.om = (c.om || 0) * .3;
       if (c.v < 0) c.yaw += Math.PI, c.v = -c.v;
       if (vn > 3) { hit(c, vn, c.x + nx * sgn, c.z + nz * sgn); }
       if (real && vn > 15) { const fwdHit = Math.abs(Math.sin(c.yaw) * nx + Math.cos(c.yaw) * nz) > .5;
@@ -222,11 +218,11 @@ function stepPlayer(c, h, inp) {
   const vv = Math.abs(c.v); let g = 1; while (g < 8 && vv > GEARS[g] * .985) g++;
   if (g !== c.gear) { Audio.shift(g > c.gear); c.gear = g; } const lo = GEARS[g - 1], hi = GEARS[g];
   c.rpm = vv < 2 ? 4000 + thr * 3000 : clamp(5200 + 7300 * (vv - lo * .85) / (hi - lo * .85), 4500, 12500); c.thr = thr; c.brk = brk;
-  if (Math.abs(c.lat) > half + 2.2 && !c.done) { if (!c.offT) { c.offT = R.t; } if (S.mode === 'tt' && !c.inval && c.lap >= 1) { c.inval = true; showMsg('TRACK LIMITS', 'warn', 1.4, 'Lap invalidated'); } } else c.offT = 0;
+  if (Math.abs(c.lat) > half + 2.2 && !c.done) { if (!c.offT) { c.offT = R.t; } if (!c.inval && c.lap >= 1 && R.phase === 'race') { c.inval = true; showMsg('TRACK LIMITS', 'warn', 1.4, 'Lap time deleted'); } } else c.offT = 0;
   const fwdDot = Math.sin(c.yaw) * track.TX[i] + Math.cos(c.yaw) * track.TZ[i]; c.wrong = fwdDot < -.4 && c.v > 3 ? c.wrong + h : 0; if (c.wrong > 1.2 && !R.wrongShown) { R.wrongShown = true; showMsg('WRONG WAY', 'warn', 1.6, 'Press R to reset'); } if (!c.wrong) R.wrongShown = false;
 }
-function respawn() { const c = player; if (c.dnf) return; const s = c.s, l = track.RL[track.idx(s)]; placeCar(c, s, l); c.v = 0; c.steerA = 0; showMsg('RESET', '', .8); }
-function hit(c, vn, x, z) { const big = vn > 14; for (let k = 0; k < (big ? 40 : 14); k++) sparks.emit(x, .3 + Math.random() * .4, z, (Math.random() - .5) * 10, Math.random() * 6, (Math.random() - .5) * 10, .4 + Math.random() * .4, .09, 0, SPARK, 1, .2, 9);
+function respawn() { const c = player; if (c.dnf) return; const s = c.s, l = track.RL[track.idx(s)]; placeCar(c, s, l); c.v = 0; c.vr = 0; c.om = 0; c.ax = 0; c.steerA = 0; c.inval = true; showMsg('RESET', '', .8, 'This lap won’t count'); }
+function hit(c, vn, x, z) { const big = vn > 14; for (let k = 0; k < (big ? 40 : 14); k++) sparks.emit(x, .3 + Math.random() * .4 + (c.y || 0), z, (Math.random() - .5) * 10, Math.random() * 6, (Math.random() - .5) * 10, .4 + Math.random() * .4, .09, 0, SPARK, 1, .2, 9);
   if (c.isPlayer) { Audio.crash(vn); R.shake = Math.min(1.2, vn * .05); if (big) showMsg('CRASH!', 'warn', 1); } }
 function gapAhead(c) { let best = 1e9; for (const o of cars) { if (o === c) continue; const d = progress(o) - progress(c); if (d > 0 && d < best) best = d; } return best / Math.max(c.v, 20); }
 function slipstream(c) { if (c.v < 45) return false; for (const o of cars) { if (o === c) continue; const d = dS(c.s, o.s); if (d > 3 && d < 38 && Math.abs(o.lat - c.lat) < 2.2) return true; } return false; }
@@ -249,11 +245,11 @@ function stepAI(c, h) {
     if (ahead && ad < 26 && ahead.v < c.v + 2) { const rl = track.RL[i], side = ahead.lat - rl > 0 ? -1 : 1, room = side > 0 ? track.W / 2 - 1.2 - rl : track.W / 2 - 1.2 + rl; c.laneT = side * Math.min(3.4, room); }
     else if (!ahead || ad > 40) c.laneT = 0; }
   if (ahead && ad < 8.5) vt = Math.min(vt, ahead.v - (8.5 - ad) * .8);
-  const acc = (13 * (1 - (c.v / 95) ** 2) + 1.5) * (c.skill * c.skill), v0 = c.v; c.v = c.v < vt ? Math.min(vt, c.v + acc * h) : Math.max(vt, c.v - 38 * h); c.v = Math.max(0, c.v);
+  const mu = PH.mu * (wet ? .72 : 1), acc = Math.max(.5, maxAccel(c.v, mu)) * c.skill * c.skill, v0 = c.v; c.v = c.v < vt ? Math.min(vt, c.v + acc * h) : Math.max(vt, c.v - maxBrake(c.v, mu) * h); c.v = Math.max(0, c.v);
   c.harvest = c.v < v0 - .01; c.lane += clamp(c.laneT - c.lane, -3.2 * h, 3.2 * h);
   const lim = track.W / 2 - 1.15, tl = clamp(track.RL[i] + c.lane, -lim, lim), ol = c.lat; c.lat += (tl - c.lat) * Math.min(1, h * 2.4); c.latV = (c.lat - ol) / h;
   c.s += c.v * h; if (c.s >= track.L) c.s -= track.L;
-  track.pos(c.s, c.lat, tmp); c.x = tmp.x; c.z = tmp.z; c.yaw = Math.atan2(tmp.tx, tmp.tz) + Math.atan2(c.latV, Math.max(c.v, 3));
+  track.pos(c.s, c.lat, tmp); c.x = tmp.x; c.z = tmp.z; c.y = tmp.y; c.yaw = Math.atan2(tmp.tx, tmp.tz) + Math.atan2(c.latV, Math.max(c.v, 3));
   c.yawRate = -track.K[i] * c.v; c.steerA = clamp(track.K[i] * 30, -1, 1);
   const vv = c.v; let g = 1; while (g < 8 && vv > GEARS[g] * .985) g++; c.gear = g; c.rpm = clamp(5200 + 7300 * (vv - GEARS[g - 1] * .85) / (GEARS[g] - GEARS[g - 1] * .85), 4500, 12500); c.thr = c.v >= v0 ? 1 : 0;
 }
@@ -316,7 +312,8 @@ function lapLogic(c) {
       if (valid && (!c.best || lt < c.best)) c.best = lt;
       if (valid && S.mode !== 'tt' && (!R.fast.t || lt < R.fast.t)) { R.fast = { t: lt, c }; if (c.isPlayer) { showMsg('FASTEST LAP', 'purple', 2, fmt(lt)); Audio.purple(); } else if (R.t > 5) note(`Fastest lap · ${c.team.code} ${fmt(lt)}`); }
       else if (c.isPlayer) { showMsg(valid ? 'LAP ' + c.lap : 'LAP DELETED', valid ? '' : 'warn', 1.6, fmt(lt)); Audio.lap(); }
-      if (c.isPlayer && S.mode === 'tt' && valid) ttLap(lt); }
+      if (c.isPlayer && S.mode === 'tt' && valid) ttLap(lt);
+      if (c.isPlayer && valid && !c.auto) boardLap(lt); }
     c.lap++; c.lapStart = R.t; c.inval = false; c.cpK = -1;
     if (c.isPlayer && ghost) ghost.rec = [];
     if (S.mode !== 'tt' && c.lap > R.laps && !c.done) { c.done = true; c.finishT = R.t; if (c.isPlayer) playerFinish(); }
@@ -334,8 +331,12 @@ function sector(c, k, t) {
 }
 function paintSectors() { for (let k = 0; k < 3; k++) { const e = $('s' + (k + 1)), v = R.sec[k]; e.className = v ? v[0] : ''; e.textContent = v ? v[1].toFixed(3) : 'S' + (k + 1); } }
 function ttLap(lt) { const prev = bestOf(track.id); if (!prev || lt < prev) { try { localStorage.setItem('jkgp-best-' + track.id, lt.toFixed(3)); } catch (e) {} showMsg('NEW RECORD', 'purple', 2.2, fmt(lt)); Audio.purple();
-  if (ghost && ghost.rec.length) { ghost.best = ghost.rec.slice(); try { localStorage.setItem('jkgp-ghost-' + track.id, JSON.stringify(ghost.best.map(v => Math.round(v * 100) / 100))); } catch (e) {} } } }
+  if (ghost && ghost.rec.length) { ghost.best = ghost.rec.slice(); try { localStorage.setItem('jkgp-ghost2-' + track.id, JSON.stringify(ghost.best.map(v => Math.round(v * 100) / 100))); } catch (e) {} } } }
 
+async function boardLap(lt) {
+  const r = await submitLap(track.id, lt, S.team, wet); if (!r) return; if (r.error) { if (/rejected/.test(r.error)) note('That lap didn’t look right, it wasn’t sent'); return; }
+  if (r.improved) { R.pb = r; note(`🏁 Personal best on the lap board · #${r.rank} at ${track.def.name}`); }
+}
 function step(h) {
   if (R.touchCd > 0) R.touchCd -= h;
   if (R.phase === 'lights') { R.lt += h; const n = Math.min(5, Math.floor(R.lt)); if (n > R.lights) { R.lights = n; Audio.light(); paintLights(); }
@@ -344,13 +345,13 @@ function step(h) {
   const inp = R.inp || { thr: 0, brk: 0, st: 0 };
   for (const c of cars) { if (c.ai) stepAI(c, h); else stepPlayer(c, h, inp); }
   if (R.phase !== 'lights') { collide(); for (const c of cars) lapLogic(c); }
-  if (ghost && R.phase === 'race' && player.lap >= 1) { if (ghost.rec.length === 0) ghost.t = 0; if (ghost.t++ % 6 === 0) ghost.rec.push(player.x, player.z, player.yaw); }
+  if (ghost && R.phase === 'race' && player.lap >= 1) { if (ghost.rec.length === 0) ghost.t = 0; if (ghost.t++ % 6 === 0) ghost.rec.push(player.x, player.z, player.yaw, player.y || 0); }
 }
 
 /* ------------------------------------------------------------------ flow */
 function startRace() {
   Audio.init(); R.awarded = false; if (S.mode === 'champ') { if (!season) newSeason(S.team); S.team = season.team; S.track = ROUNDS[season.round][0]; } save(); loadTrack(S.track); setWet(S.mode === 'champ' ? ROUNDS[season.round][1] === 'wet' : S.mode === 'tt' ? false : S.weather === 'wet' || (S.weather === 'mixed' && Math.random() < .5)); R.laps = S.mode === 'tt' ? 999 : S.laps;
-  debris.clear(); setupGrid(false); Object.assign(R, { phase: S.mode === 'tt' ? 'race' : 'lights', paused: false, t: 0, lt: 0, lights: 0, hold: .4 + Math.random() * 1.6, bestSec: [], sec: [null, null, null], lastPos: 0, fast: { t: 0, c: null }, finishAt: 0, resultsShown: false, camMode: S.cam, shake: 0 });
+  debris.clear(); setupGrid(false); Object.assign(R, { phase: S.mode === 'tt' ? 'race' : 'lights', paused: false, t: 0, lt: 0, lights: 0, hold: .4 + Math.random() * 1.6, bestSec: [], sec: [null, null, null], lastPos: 0, pb: null, fast: { t: 0, c: null }, finishAt: 0, resultsShown: false, camMode: S.cam, shake: 0 });
   cars.forEach(c => { c.lap = 0; c.lapStart = 0; }); if (S.mode === 'tt') { player.lap = 0; }
   lineMesh.visible = S.line; buildTower(); document.body.className = 'playing' + (isTouch ? ' touch' : '') + (S.mode === 'tt' ? ' tt' : '');
   $('menu').classList.remove('on'); $('results').classList.remove('on'); $('pause').classList.remove('on'); $('hud').classList.add('on');
@@ -366,7 +367,7 @@ function playerFinish() {
 function order() { return cars.slice().sort((a, b) => a.dnf !== b.dnf ? (a.dnf ? 1 : -1) : a.dnf ? b.dnfT - a.dnfT : (a.done && b.done) ? a.finishT - b.finishT : a.done ? -1 : b.done ? 1 : progress(b) - progress(a)); }
 function toMenu() {
   R.phase = 'menu'; R.paused = false; Audio.stopLoops(); document.body.className = isTouch ? 'touch' : ''; $('hud').classList.remove('on'); $('results').classList.remove('on'); $('pause').classList.remove('on'); $('menu').classList.add('on');
-  loadTrack(S.track); setWet(false); setupGrid(true); R.camMode = 'orbit'; lineMesh.visible = false; setCockpit(); paintMenu();
+  loadTrack(S.track); setWet(false); setupGrid(true); R.camMode = 'orbit'; lineMesh.visible = false; setCockpit(); paintMenu(); loadRecords().then(() => { if (R.phase === 'menu') paintMenu(); });
 }
 function togglePause(force) { if (R.phase === 'menu' || R.resultsShown) return; R.paused = force !== undefined ? force : !R.paused; $('pause').classList.toggle('on', R.paused); if (R.paused) Audio.stopLoops(); last = performance.now(); }
 document.addEventListener('visibilitychange', () => { if (document.hidden && R.phase !== 'menu') togglePause(true); });
@@ -377,7 +378,7 @@ function setCockpit() { cars.forEach(c => { const u = c.mesh.userData, ck = c.is
 const v3 = new THREE.Vector3(), q0 = new THREE.Quaternion();
 function updateCars(dt) {
   for (const c of cars) {
-    const m = c.mesh, u = m.userData; m.position.set(c.x, 0, c.z); m.rotation.y = c.yaw;
+    const m = c.mesh, u = m.userData, cy = c.y || 0; m.position.set(c.x, cy, c.z); m.rotation.y = c.yaw;
     const accel = c.lastV !== undefined ? (c.v - c.lastV) / Math.max(dt, 1e-3) : 0; c.lastV = c.v;
     c.pitch = lerp(c.pitch, clamp(-accel * .0012, -.025, .02), 1 - Math.exp(-dt * 6)); c.roll = lerp(c.roll, clamp((c.yawRate || 0) * c.v * .0007, -.03, .03), 1 - Math.exp(-dt * 6));
     const bump = c.surface === 'kerb' ? (Math.random() - .5) * .012 : c.surface === 'gravel' || c.surface === 'grass' ? (Math.random() - .5) * .02 : 0;
@@ -389,26 +390,26 @@ function updateCars(dt) {
     const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), rx = c.x - fx * 1.8, rz = c.z - fz * 1.8;
     if (c.isPlayer) {
       const slide = c.slideAmt > .12 || c.lockup;
-      if (slide && c.v > 8 && Math.random() < .9) [1, -1].forEach(s => smoke.emit(rx + fz * .8 * s, .3, rz - fx * .8 * s, (Math.random() - .5) * 2, .6, (Math.random() - .5) * 2, 1.4, .8, 2.4, SMOKE, .3, .5));
-      if ((c.surface === 'gravel' || c.surface === 'grass') && c.v > 6) for (let k = 0; k < 2; k++) smoke.emit(rx + (Math.random() - .5) * 1.8, .3, rz, -fx * c.v * .15 + (Math.random() - .5) * 3, 1 + Math.random() * 2, -fz * c.v * .15 + (Math.random() - .5) * 3, 1.3, .9, 2, c.surface === 'gravel' ? DUST : GRASS, .45, .4, 2);
+      if (slide && c.v > 8 && Math.random() < .9) [1, -1].forEach(s => smoke.emit(rx + fz * .8 * s, .3 + cy, rz - fx * .8 * s, (Math.random() - .5) * 2, .6, (Math.random() - .5) * 2, 1.4, .8, 2.4, SMOKE, .3, .5));
+      if ((c.surface === 'gravel' || c.surface === 'grass') && c.v > 6) for (let k = 0; k < 2; k++) smoke.emit(rx + (Math.random() - .5) * 1.8, .3 + cy, rz, -fx * c.v * .15 + (Math.random() - .5) * 3, 1 + Math.random() * 2, -fz * c.v * .15 + (Math.random() - .5) * 3, 1.3, .9, 2, c.surface === 'gravel' ? DUST : GRASS, .45, .4, 2);
     }
-    if (c.v > 72 && Math.random() < dt * (c.isPlayer ? 6 : 2) && Q !== 'low') for (let k = 0; k < 6; k++) sparks.emit(rx + (Math.random() - .5) * .8, .05, rz, -fx * c.v * .5 + (Math.random() - .5) * 4, Math.random() * 2.5, -fz * c.v * .5 + (Math.random() - .5) * 4, .25 + Math.random() * .25, .06, 0, SPARK, 1, .3, 9);
-    if (wet && c.v > 18 && Math.random() < (c.isPlayer ? .9 : .6)) for (let k = 0; k < 2; k++) smoke.emit(rx + (Math.random() - .5) * 1.6, .3, rz + (Math.random() - .5), -fx * c.v * .1 + (Math.random() - .5) * 2, 1.2 + Math.random() * 1.6, -fz * c.v * .1 + (Math.random() - .5) * 2, .8, 1, 2.6, SMOKE, .17, .5);
+    if (c.v > 72 && Math.random() < dt * (c.isPlayer ? 6 : 2) && Q !== 'low') for (let k = 0; k < 6; k++) sparks.emit(rx + (Math.random() - .5) * .8, .05 + cy, rz, -fx * c.v * .5 + (Math.random() - .5) * 4, Math.random() * 2.5, -fz * c.v * .5 + (Math.random() - .5) * 4, .25 + Math.random() * .25, .06, 0, SPARK, 1, .3, 9);
+    if (wet && c.v > 18 && Math.random() < (c.isPlayer ? .9 : .6)) for (let k = 0; k < 2; k++) smoke.emit(rx + (Math.random() - .5) * 1.6, .3 + cy, rz + (Math.random() - .5), -fx * c.v * .1 + (Math.random() - .5) * 2, 1.2 + Math.random() * 1.6, -fz * c.v * .1 + (Math.random() - .5) * 2, .8, 1, 2.6, SMOKE, .17, .5);
     u.blob.visible = true;
   }
-  if (ghost) { const b = ghost.best, gm = ghost.mesh; if (b && R.phase === 'race' && player.lap >= 1 && S.mode === 'tt') { const f = (R.t - player.lapStart) / .05, k = Math.floor(f) * 3;
-      if (k + 5 < b.length) { const t = f - Math.floor(f); gm.visible = true; gm.position.set(lerp(b[k], b[k + 3], t), 0, lerp(b[k + 1], b[k + 4], t)); gm.rotation.y = b[k + 2] + angD(b[k + 5], b[k + 2]) * t; if (gm.position.distanceToSquared(player.mesh.position) < 30) gm.visible = false; } else gm.visible = false; } else gm.visible = false; }
+  if (ghost) { const b = ghost.best, gm = ghost.mesh; if (b && R.phase === 'race' && player.lap >= 1 && S.mode === 'tt') { const f = (R.t - player.lapStart) / .05, k = Math.floor(f) * 4;
+      if (k + 7 < b.length) { const t = f - Math.floor(f); gm.visible = true; gm.position.set(lerp(b[k], b[k + 4], t), lerp(b[k + 3], b[k + 7], t), lerp(b[k + 1], b[k + 5], t)); gm.rotation.y = b[k + 2] + angD(b[k + 6], b[k + 2]) * t; if (gm.position.distanceToSquared(player.mesh.position) < 30) gm.visible = false; } else gm.visible = false; } else gm.visible = false; }
 }
 let camInit = false; const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(); let camYaw = 0;
 function updateCamera(dt) {
   const c = player; if (!c) return; let fov = 62;
   if (R.camMode === 'debug') { window.__dbg && window.__dbg(); return; }
   if (R.camMode === 'orbit') { R.orbitT += dt * .12; const r = R.phase === 'menu' ? 7.4 : 11, a = R.orbitT + (R.phase === 'menu' ? 2.4 : 0);
-    const tx = c.x + Math.sin(a) * r, tz = c.z + Math.cos(a) * r; if (R.phase === 'menu') { cam.position.set(tx, 1.55 + Math.sin(R.orbitT * .7) * .3, tz); cam.lookAt(c.x, .55, c.z); } else { camPos.lerp(v3.set(tx, 3.2, tz), 1 - Math.exp(-dt * 2)); cam.position.copy(camPos); cam.lookAt(c.x, .6, c.z); } fov = R.phase === 'menu' ? 40 : 50; }
+    const tx = c.x + Math.sin(a) * r, tz = c.z + Math.cos(a) * r; const cy = c.y || 0; if (R.phase === 'menu') { cam.position.set(tx, 1.55 + cy + Math.sin(R.orbitT * .7) * .3, tz); cam.lookAt(c.x, .55 + cy, c.z); } else { camPos.lerp(v3.set(tx, 3.2 + cy, tz), 1 - Math.exp(-dt * 2)); cam.position.copy(camPos); cam.lookAt(c.x, .6 + cy, c.z); } fov = R.phase === 'menu' ? 40 : 50; }
   else if (R.camMode === 'chase' || R.camMode === 'far') {
     const far = R.camMode === 'far', dist = (far ? 9.6 : 6.0) + c.v * .012, hgt = far ? 3.1 : 1.8;
     if (!camInit) { camYaw = c.yaw; camInit = true; } camYaw += angD(c.yaw, camYaw) * (1 - Math.exp(-dt * (far ? 5 : 7)));
-    const fx = Math.sin(camYaw), fz = Math.cos(camYaw); cam.position.set(c.x - fx * dist, hgt, c.z - fz * dist); cam.lookAt(c.x + Math.sin(c.yaw) * 5, far ? 1 : .95, c.z + Math.cos(c.yaw) * 5);
+    const fx = Math.sin(camYaw), fz = Math.cos(camYaw); c.camY = lerp(c.camY ?? (c.y || 0), c.y || 0, 1 - Math.exp(-dt * 8)); cam.position.set(c.x - fx * dist, hgt + c.camY, c.z - fz * dist); cam.lookAt(c.x + Math.sin(c.yaw) * 5, (far ? 1 : .95) + (c.y || 0), c.z + Math.cos(c.yaw) * 5);
     fov = 60 + Math.max(0, c.v) * .16 + (c.ersOn ? 2 : 0);
   } else { const ck = R.camMode === 'cockpit', m = c.mesh; m.updateMatrixWorld(true); const body = m.userData.body;
     v3.set(0, ck ? .9 : 1.22, ck ? -.08 : -.62); body.localToWorld(v3); cam.position.copy(v3); body.getWorldQuaternion(q0); cam.quaternion.copy(q0); cam.rotateY(Math.PI); cam.rotateX(ck ? -.06 : -.1);
@@ -454,7 +455,7 @@ function updateHUD(dt) {
   $('tCur').classList.toggle('inv', !!c.inval);
   // delta vs ghost (TT)
   if (S.mode === 'tt' && ghost && ghost.best && c.lap >= 1) { const b = ghost.best; let bi = 0, bd = 1e18; const lapT = R.t - c.lapStart, k0 = Math.max(0, Math.floor(lapT / .05) - 60);
-    for (let k = k0; k < Math.min(b.length / 3, k0 + 140); k++) { const d = (b[k * 3] - c.x) ** 2 + (b[k * 3 + 1] - c.z) ** 2; if (d < bd) { bd = d; bi = k; } }
+    for (let k = k0; k < Math.min(b.length / 4, k0 + 140); k++) { const d = (b[k * 4] - c.x) ** 2 + (b[k * 4 + 1] - c.z) ** 2; if (d < bd) { bd = d; bi = k; } }
     const delta = lapT - bi * .05; setTxt('tDelta', fmtGap(delta)); $('tDelta').className = delta > 0 ? 'up' : 'dn'; } else setTxt('tDelta', '');
   const drsEl = $('drs'); drsEl.className = c.drsOpen ? 'open' : c.drsAvail ? 'avail' : '';
   $('ersBar').style.width = (c.ers * 100).toFixed(1) + '%'; $('ers').classList.toggle('on', c.ersOn); $('slip').classList.toggle('on', !!c.slip);
@@ -484,7 +485,8 @@ function showResults() {
 function award(o, me) {
   const mult = { rookie: .8, pro: 1, legend: 1.4 }[S.diff] * (wet ? 1.25 : 1) * { 1: .5, 3: 1, 5: 1.5, 10: 2.6 }[R.laps], rp = player.dnf ? 3 : Math.round((8 + (POINTS[me - 1] || 0) * .8 + (R.fast.c === player ? 4 : 0)) * mult); F.rp += rp; saveF();
   let h = `<div class="rpw"><b>+${rp}</b> research points</div>`, over = false; if (S.mode === 'champ') { over = scoreRound(o.map(c => [c.team.id, c.dnf]), POINTS); h += standings(over ? 'Final standings' : `After round ${season.round} of ${ROUNDS.length}`); }
-  $('resExtra').innerHTML = h; $('resAgain').textContent = S.mode === 'champ' ? over ? 'New season' : 'Next round' : 'Race again'; if (over) { const p = table(TEAMS).findIndex(r => r.t.id === season.team) + 1, w = season.wins; if (p === 1) { F.titles++; F.rp += 60; saveF(); } endSeason(); setTimeout(() => trophy(p, w), 900); }
+  if (player.best) h += `<div class="rlb"><span>Your best lap <b>${fmt(player.best)}</b>${R.pb ? ` · <b>#${R.pb.rank}</b> on the ${track.def.name} board` : ''}</span><button class="btn" id="resBoard">Lap records</button></div>`;
+  $('resExtra').innerHTML = h; const rb = $('resBoard'); if (rb) rb.onclick = () => { Audio.click(); openBoard(TRACKS, track.id, () => Audio.click()); }; $('resAgain').textContent = S.mode === 'champ' ? over ? 'New season' : 'Next round' : 'Race again'; if (over) { const p = table(TEAMS).findIndex(r => r.t.id === season.team) + 1, w = season.wins; if (p === 1) { F.titles++; F.rp += 60; saveF(); } endSeason(); setTimeout(() => trophy(p, w), 900); }
 }
 const standings = cap => `<div class="stand"><h4>${cap}</h4>${table(TEAMS).map((r, k) => `<div class="${season && r.t.id === season.team ? 'me' : ''}" style="--w:${Math.max(2, r.p / Math.max(1, table(TEAMS)[0].p) * 100)}%;--c:${r.t.paint};--a:${r.t.accent};animation-delay:${k * 50}ms"><b>${k + 1}</b><span>${r.t.driver}</span><em>${r.p}</em></div>`).join('')}</div>`;
 function trophy(p, w) { const el = document.createElement('div'); el.className = 'champ'; const c = ['#ffcf4a', '#d7dde4', '#d08a4e'][p - 1] || '#5a5a66'; el.innerHTML = `<svg viewBox="0 0 200 240" width="200"><g fill="${c}"><path d="M50 20h100c0 70-14 110-50 120-36-10-50-50-50-120Z"/><path d="M88 138h24l6 50H82Z"/><rect x="56" y="188" width="88" height="30" rx="4"/></g><path d="M52 34C10 30 14 100 66 104M148 34c42-4 38 66-14 70" fill="none" stroke="${c}" stroke-width="10"/><text x="100" y="96" text-anchor="middle" font-size="58" font-weight="900" fill="rgba(0,0,0,.55)">${p}</text></svg><h2>${p === 1 ? 'World champion' : p <= 3 ? 'P' + p + ' in the championship' : 'P' + p + ' this season'}</h2><p>${w} win${w === 1 ? '' : 's'} in ${ROUNDS.length} rounds${p === 1 ? ', and 60 bonus research points' : ''}</p>` + Array.from({ length: p <= 3 ? 60 : 0 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${['#e10600', '#fff', '#ffcf4a', c][i % 4]};animation-delay:${Math.random() * 3}s"></i>`).join(''); document.body.append(el); Audio.win(); el.onclick = () => el.remove(); }
@@ -499,8 +501,10 @@ function toggles(id, opts) { const el = $(id); el.innerHTML = ''; opts.forEach((
 function paintMenu() {
   const tl = $('mTracks'); tl.innerHTML = '';
   Object.entries(TRACKS).forEach(([id, d]) => { const b = document.createElement('button'); b.className = 'tcard' + (S.track === id ? ' on' : ''); const best = bestOf(id);
-    b.innerHTML = `<canvas width="88" height="88"></canvas><div><b>${d.name}</b><small>${d.blurb}</small><span>${{ day: 'Day', sunset: 'Sunset', night: 'Night' }[d.time]} · ${best ? 'Record ' + fmt(best) : 'No record yet'}</span></div>`;
-    const t = id === (track && track.id) ? track : (trackCache[id] || (trackCache[id] = new Track(id))); b.querySelector('canvas').getContext('2d').drawImage(t.minimap(88), 0, 0);
+    const t = id === (track && track.id) ? track : (trackCache[id] || (trackCache[id] = new Track(id))), wr = LB.rec[id], mine = wr && wr.mine, nm = wr ? String(wr.name).replace(/[<>&"]/g, '') : '';
+    const rec = wr ? `Record <b>${fmtMs(wr.ms)}</b> ${nm}${mine && mine !== wr.ms ? ' · you ' + fmtMs(mine) : mine ? ' (you!)' : ''}` : best ? 'Your best ' + fmt(best) : 'No laps on the board yet';
+    b.innerHTML = `<canvas width="88" height="88"></canvas><div><b>${d.name}</b><small>${d.blurb}</small><span>${(t.L / 1000).toFixed(3)} km · ${rec}</span></div>`;
+    b.querySelector('canvas').getContext('2d').drawImage(t.minimap(88), 0, 0);
     b.onclick = () => { if (S.track === id) return; Audio.init(); Audio.click(); S.track = id; save(); $('loading').classList.add('on'); setTimeout(() => { loadTrack(id); setupGrid(true); setCockpit(); $('loading').classList.remove('on'); paintMenu(); }, 30); };
     tl.appendChild(b); });
   const md = () => { $('menu').classList.toggle('tt', S.mode === 'tt'); $('menu').classList.toggle('ch', S.mode === 'champ'); const r = season ? season.round : 0; $('mSeason').innerHTML = S.mode !== 'champ' ? '' : `<div class="rnds">${ROUNDS.map(([t, w], i) => `<div class="${i < r ? 'done' : i === r ? 'now' : ''}"><b>${i + 1}</b><span>${TRACKS[t].name}</span><em>${w === 'wet' ? 'Rain' : 'Dry'}</em></div>`).join('')}</div>${season && r ? standings('Standings') : ''}`; $('go').textContent = S.mode === 'champ' ? (r ? 'ROUND ' + (r + 1) : 'START THE SEASON') : 'START ENGINE'; };
@@ -510,7 +514,8 @@ function paintMenu() {
   chips('mDmg', [['arcade', 'Arcade'], ['real', 'Realistic crashes']], 'dmg');
   const tm = $('mTeams'); tm.innerHTML = ''; TEAMS.forEach(t => { const b = document.createElement('button'); b.className = 'sw' + (S.team === t.id ? ' on' : ''); b.title = t.name; b.style.background = `linear-gradient(135deg,${t.paint} 0 55%,${t.accent} 55%)`;
     b.onclick = () => { Audio.init(); Audio.click(); S.team = t.id; save(); [...tm.children].forEach(x => x.classList.remove('on')); b.classList.add('on'); paintTeam(); setupGrid(true); setCockpit(); }; tm.appendChild(b); }); paintTeam();
-  toggles('mAssist', [['line', 'Racing line'], ['brake', 'Brake assist'], ['steer', 'Steer assist'], ['autoDrs', 'Auto DRS']]);
+  toggles('mAssist', [['line', 'Racing line'], ['tc', 'Traction control'], ['abs', 'ABS'], ['autoDrs', 'Auto DRS']]);
+  $('mBoard').onclick = () => { Audio.init(); Audio.click(); openBoard(TRACKS, S.track, () => Audio.click()); };
   chips('mCam', [['chase', 'Chase'], ['far', 'Far'], ['tcam', 'T-Cam'], ['cockpit', 'Cockpit']], 'cam');
   chips('mQual', [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], 'quality', () => location.reload());
   paintStats();
@@ -539,4 +544,5 @@ function showResultsLive() { if ($('results').classList.contains('on')) showResu
 // boot
 loadTrack(S.track); setupGrid(true); setCockpit(); paintMenu(); R.camMode = 'orbit';
 renderer.compile(scene, cam); $('menu').classList.add('on'); $('loading').classList.remove('on'); requestAnimationFrame(frame);
+(function waitJK(n) { if (window.JK && window.JK.S && window.JK.S.at) loadRecords().then(() => { if (R.phase === 'menu') paintMenu(); }); else if (n < 40) setTimeout(() => waitJK(n + 1), 500); })(0);
 window.__gp = { S, R, get cars() { return cars; }, get player() { return player; }, get track() { return track; }, setWet, award, F, trophy, step, startRace, toMenu, cam, renderer, keys, order, showResults };
