@@ -183,6 +183,7 @@ section{position:relative}
 .num{padding:22px 0 26px;border-bottom:1.5px solid var(--fg)}
 @media (min-width:701px){.num+.num{border-left:1.5px solid var(--fg);padding-left:clamp(16px,2vw,32px)}}
 .num b{display:flex;align-items:flex-start;font:400 clamp(88px,12.5vw,200px)/.9 var(--disp);font-weight:400;height:.9em;overflow:hidden}
+.num b.long{font-size:clamp(68px,9.5vw,152px);height:calc(clamp(88px,12.5vw,200px)*.9)}
 .num b sup{font-size:.4em;line-height:1.1;margin-left:.04em}
 .od{display:inline-block;height:.9em;overflow:hidden}
 .od span{display:flex;flex-direction:column;transition:transform 1.8s var(--ease)}
@@ -325,7 +326,7 @@ section{position:relative}
     <h2 class="sr" id="stats-h">By the numbers</h2>
     <div class="nums">
       <div class="num"><b data-n="20" aria-label="20+">20<sup>+</sup></b><span class="mono">Live projects</span></div>
-      <div class="num"><b data-n="109" aria-label="109+">109<sup>+</sup></b><span class="mono">People reached</span></div>
+      <div class="num"><b id="reach" data-n="109" aria-label="109+">109<sup>+</sup></b><span class="mono">People reached</span></div>
       <div class="num"><b data-n="8" aria-label="8+">8<sup>+</sup></b><span class="mono">Competitions</span></div>
     </div>
   </section>
@@ -438,10 +439,14 @@ const W=$$('#read .w');
  const flip=()=>{pic.classList.toggle('real')};pic.addEventListener('click',flip);pic.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip()}})}
 
 /* stats: odometer digits */
-$$('.num b[data-n]').forEach(b=>{const n=b.dataset.n,sup=b.querySelector('sup');b.textContent='';[...n].forEach((ch,i)=>{const od=document.createElement('span');od.className='od';const col=document.createElement('span');let s='';for(let r=0;r<=2;r++)for(let k=0;k<10;k++)s+=`<i>${k}</i>`;col.innerHTML=s;col.dataset.t=20+ +ch;od.append(col);b.append(od)});if(sup)b.append(sup)});
-const odo=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;odo.unobserve(e.target);e.target.querySelectorAll('.od>span').forEach((c,i)=>{c.style.transitionDelay=(i*.12)+'s';c.style.transform=`translateY(${-c.dataset.t*.9}em)`})}),{threshold:.5});
+const buildOdo=b=>{const n=b.dataset.n,sup=b.querySelector('sup');b.textContent='';[...n].forEach((ch,i)=>{const od=document.createElement('span');od.className='od';const col=document.createElement('span');let s='';for(let r=0;r<=2;r++)for(let k=0;k<10;k++)s+=`<i>${k}</i>`;col.innerHTML=s;col.dataset.t=20+ +ch;od.append(col);b.append(od)});if(sup)b.append(sup);b.setAttribute('aria-label',n+(sup?'+':''));b.classList.toggle('long',n.length>3)};
+const roll=b=>b.querySelectorAll('.od>span').forEach((c,i)=>{c.style.transitionDelay=(i*.12)+'s';c.style.transform=`translateY(${-c.dataset.t*.9}em)`});
+$$('.num b[data-n]').forEach(buildOdo);
+const odo=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;odo.unobserve(e.target);e.target.dataset.rolled=1;roll(e.target)}),{threshold:.5});
 $$('.num b').forEach(b=>odo.observe(b));
 if(RM)$$('.od>span').forEach(c=>{c.style.transform=`translateY(${-c.dataset.t*.9}em)`});
+/* people reached: live GoatCounter visitor total (+ visits from before tracking) */
+(()=>{const b=document.getElementById('reach');if(!b)return;const OFFSET=359;fetch('https://joshkopp.goatcounter.com/counter/TOTAL.json').then(r=>r.json()).then(d=>{const n=(parseInt(String(d.count).replace(/\D/g,''),10)||0)+OFFSET;if(String(n)===b.dataset.n)return;b.dataset.n=String(n);buildOdo(b);if(b.dataset.rolled||RM)requestAnimationFrame(()=>requestAnimationFrame(()=>roll(b)))}).catch(()=>{})})();
 
 /* reveal on scroll */
 if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{rootMargin:'0px 0px -12% 0px'});$$('.rv').forEach(r=>io.observe(r))}else d.classList.add('no-io');
