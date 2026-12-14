@@ -1,6 +1,6 @@
 # joshkoppanalil.com
 
-The source for my personal site, [joshkoppanalil.com](https://joshkoppanalil.com). It's a portfolio plus the projects themselves: machine-learning demos, security and study tools, and browser games, all running client-side.
+The source for my personal site, [joshkoppanalil.com](https://joshkoppanalil.com). It's a portfolio plus the projects themselves: machine-learning demos and security and study tools, all running client-side.
 
 ## Highlights
 
@@ -21,7 +21,7 @@ All projects are listed at [joshkoppanalil.com/allproj](https://joshkoppanalil.c
 
 ## Tech
 
-Plain HTML, CSS and JavaScript with no build step, hosted on GitHub Pages. The homepage uses GSAP and canvas particles; the games use Three.js and WebGL; a few projects call small serverless functions (Supabase Edge Functions) for AI features.
+Plain HTML, CSS and JavaScript with no build step, hosted on GitHub Pages. The homepage uses GSAP and canvas particles; a few projects call small serverless functions (Supabase Edge Functions) for AI features.
 
 ## Run it locally
 
