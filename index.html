@@ -326,7 +326,7 @@ section{position:relative}
     <h2 class="sr" id="stats-h">By the numbers</h2>
     <div class="nums">
       <div class="num"><b data-n="20" aria-label="20+">20<sup>+</sup></b><span class="mono">Live projects</span></div>
-      <div class="num"><b id="reach" data-n="109" aria-label="109+">109<sup>+</sup></b><span class="mono">People reached</span></div>
+      <div class="num"><b id="reach" data-n="1592" aria-label="1592+">1592<sup>+</sup></b><span class="mono">People reached</span></div>
       <div class="num"><b data-n="8" aria-label="8+">8<sup>+</sup></b><span class="mono">Competitions</span></div>
     </div>
   </section>
@@ -445,12 +445,12 @@ $$('.num b[data-n]').forEach(buildOdo);
 const odo=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;odo.unobserve(e.target);e.target.dataset.rolled=1;roll(e.target)}),{threshold:.5});
 $$('.num b').forEach(b=>odo.observe(b));
 if(RM)$$('.od>span').forEach(c=>{c.style.transform=`translateY(${-c.dataset.t*.9}em)`});
-/* people reached: GoatCounter visitors on this site (+359 from before tracking) + game accounts + Monyx users */
-(()=>{const b=document.getElementById('reach');if(!b)return;const SB='https://nvfxdzxdlizznrknmunl.supabase.co',H={apikey:'sb_publishable_exrSq3la18u98vwYxoddFQ_YDQoYBnC'},MONYX=40;
+/* people reached: GoatCounter visitors on this site (+359 from before tracking) + game accounts + Monyx users + YouTube subscribers */
+(()=>{const b=document.getElementById('reach');if(!b)return;const SB='https://nvfxdzxdlizznrknmunl.supabase.co',H={apikey:'sb_publishable_exrSq3la18u98vwYxoddFQ_YDQoYBnC'},MONYX=40,YT=1483;
 const site=fetch('https://joshkopp.goatcounter.com/counter/TOTAL.json').then(r=>r.json()).then(d=>(parseInt(String(d.count).replace(/\D/g,''),10)||0)+359);
 const accts=fetch(SB+'/rest/v1/rpc/reach_count',{method:'POST',headers:{...H,'Content-Type':'application/json'},body:'{}'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>(+d.games||0)+(+d.monyx||0))
  .catch(()=>fetch(SB+'/rest/v1/profiles?select=id',{method:'HEAD',headers:{...H,Prefer:'count=exact'}}).then(r=>{const m=/\/(\d+)$/.exec(r.headers.get('content-range')||'');if(!m)throw 0;return +m[1]+MONYX}));
-Promise.allSettled([site,accts]).then(rs=>{const ok=rs.filter(r=>r.status==='fulfilled');if(!ok.length)return;const n=ok.reduce((t,r)=>t+r.value,0);if(String(n)===b.dataset.n)return;b.dataset.n=String(n);buildOdo(b);if(b.dataset.rolled||RM)requestAnimationFrame(()=>requestAnimationFrame(()=>roll(b)))})})();
+Promise.allSettled([site,accts]).then(rs=>{const ok=rs.filter(r=>r.status==='fulfilled');if(!ok.length)return;const n=YT+ok.reduce((t,r)=>t+r.value,0);if(String(n)===b.dataset.n)return;b.dataset.n=String(n);buildOdo(b);if(b.dataset.rolled||RM)requestAnimationFrame(()=>requestAnimationFrame(()=>roll(b)))})})();
 
 /* reveal on scroll */
 if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{rootMargin:'0px 0px -12% 0px'});$$('.rv').forEach(r=>io.observe(r))}else d.classList.add('no-io');
