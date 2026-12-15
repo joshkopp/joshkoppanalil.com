@@ -218,7 +218,10 @@
     if (!text) return null;
     var h = text.indexOf('#');
     var s = h >= 0 ? text.slice(h + 1) : text;
-    var p = dec43(s);
+    return parseBytes(dec43(s));
+  }
+  // A raw packet (header + body + crc32), from a QR frame or a Turbo tile.
+  function parseBytes(p) {
     if (!p || p.length < HEADER + TRAILER + 1) return null;
     var v = new DataView(p.buffer);
     var S = p.length - HEADER - TRAILER;
@@ -362,7 +365,7 @@
     LINK: LINK, HEADER: HEADER, TRAILER: TRAILER,
     crc32: crc32, enc43: enc43, dec43: dec43, indicesFor: indicesFor,
     packBlob: packBlob, unpackBlob: unpackBlob, capacity: capacity,
-    Encoder: Encoder, Decoder: Decoder, parse: parse
+    Encoder: Encoder, Decoder: Decoder, parse: parse, parseBytes: parseBytes
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Beam;
   else G.Beam = Beam;

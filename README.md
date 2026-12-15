@@ -17,7 +17,7 @@ The source for my personal site, [joshkoppanalil.com](https://joshkoppanalil.com
 | Sorting Library | 38 sorting algorithms, visualized and raced | `/sorting/` |
 | Tree Lab | Animated explainer of random forests and gradient boosting | `/treelab/` |
 | Room Mapper | One chirp measures a room's reverb and rough size; two stacked phones map the walls | `/room/` |
-| Beam | Sends a file from a screen to a phone with flashing QR codes and a fountain code, no network needed | `/beam/` |
+| Beam | Sends a file from a screen to a phone by light: QR modes plus Turbo/Max, a custom 8-color barcode with tear-proof tiles, Reed-Solomon and a deblurring decoder (~100 KB/s) | `/beam/` |
 
 All projects are listed at [joshkoppanalil.com/allproj](https://joshkoppanalil.com/allproj/).
 
