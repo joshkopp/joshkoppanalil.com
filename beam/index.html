@@ -92,6 +92,7 @@ textarea:focus{outline:none;border-color:var(--acc)}
 .btn.pri:hover{background:#ffe86f}
 .btn svg{width:19px;height:19px}
 .msg{min-height:24px;margin-top:14px;color:var(--bad);font-size:15px;text-align:center}
+.msg.busy{color:var(--mute)}
 
 /* ---------- beaming ---------- */
 .beam{position:fixed;inset:0;z-index:20;display:grid;grid-template-rows:minmax(0,1fr) auto;background:#000;padding:max(14px,env(safe-area-inset-top)) 16px max(14px,env(safe-area-inset-bottom))}
@@ -274,6 +275,7 @@ footer a{color:var(--mute);text-decoration:none}
 <script src="/beam/vendor/qrcode.js"></script>
 <script src="/beam/beam.js"></script>
 <script src="/beam/turbo.js"></script>
+<script src="/beam/vendor/fzstd.js"></script>
 <script>
 (() => {
 'use strict';
@@ -320,12 +322,29 @@ async function keepAwake(on) {
     if (!on && wake) { await wake.release(); wake = null; }
   } catch (_) {}
 }
+// Compress before sending: try zstd (WebAssembly, loaded only when sending) and deflate (built in),
+// keep whichever is smaller, and only if it saves at least 5%. Returns { data, zstd, deflated } or null.
+let zstdLib = null;
+async function zstdCompress(bytes) {
+  if (!zstdLib) {
+    zstdLib = import('/beam/vendor/zstd.js').then(async m => { await m.init('/beam/vendor/zstd.wasm'); return m; });
+  }
+  const m = await zstdLib;
+  // level 19 squeezes hardest; bigger files get a lighter level so packing stays quick
+  const level = bytes.length <= 8 << 20 ? 19 : bytes.length <= 24 << 20 ? 12 : 6;
+  return m.compress(bytes, level);
+}
 async function squeeze(bytes) {
-  if (!('CompressionStream' in window) || bytes.length < 64) return null;
-  try {
-    const out = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
-    return out.length < bytes.length * 0.95 ? out : null;
-  } catch (_) { return null; }
+  if (bytes.length < 64) return null;
+  const tries = [];
+  tries.push(zstdCompress(bytes).then(d => ({ data: d, zstd: true })).catch(() => { zstdLib = null; return null; }));
+  if ('CompressionStream' in window) {
+    tries.push(new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()
+      .then(b => ({ data: new Uint8Array(b), deflated: true })).catch(() => null));
+  }
+  let best = null;
+  for (const r of await Promise.all(tries)) if (r && (!best || r.data.length < best.data.length)) best = r;
+  return best && best.data.length < bytes.length * 0.95 ? best : null;
 }
 async function unsqueeze(bytes) {
   return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
@@ -429,8 +448,10 @@ const S = { enc: null, blob: null, mode: MODES.normal, id: 0, last: 0, tick: 0, 
 function lay(mode) { return Turbo.layout(mode.tiles, mode.levels); }
 function encoderFor(mode) { return new B.Encoder(S.blob, mode.tiles ? lay(mode).S : capacity(mode.code)); }
 async function startBeam(meta, bytes) {
+  if (bytes.length > 2 << 20) { $('pickMsg').classList.add('busy'); $('pickMsg').textContent = 'Packing…'; }
   const z = await squeeze(bytes);
-  S.blob = B.packBlob({ kind: meta.kind, name: meta.name, type: meta.type, size: bytes.length, deflated: !!z }, z || bytes);
+  $('pickMsg').classList.remove('busy'); $('pickMsg').textContent = '';
+  S.blob = B.packBlob({ kind: meta.kind, name: meta.name, type: meta.type, size: bytes.length, deflated: !!(z && z.deflated), zstd: !!(z && z.zstd) }, z ? z.data : bytes);
   S.enc = encoderFor(S.mode);
   S.id = 0; S.last = 0; S.tick = 0;
   $('bName').textContent = meta.kind === 1 ? 'Text' : meta.name;
@@ -696,7 +717,10 @@ async function finish() {
   stopRecv();
   if (navigator.vibrate) navigator.vibrate(30);
   let data = b.data;
-  if (b.deflated) {
+  if (b.zstd) {
+    try { data = fzstd.decompress(data); }
+    catch (_) { show('vRecv'); return camError('Couldn\'t unpack the file. Try sending it again.', false); }
+  } else if (b.deflated) {
     try { data = await unsqueeze(data); }
     catch (_) { show('vRecv'); return camError('This browser can\'t unpack the file. Update it, or try Chrome.', false); }
   }

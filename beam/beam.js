@@ -134,7 +134,7 @@
 
   /* ---------- the blob: what actually gets beamed ---------- */
   // [kind u8][flags u8][nameLen u16][name][typeLen u8][type][size u32][data...][crc32]
-  // kind 0 = file, 1 = text. flags bit 0 = data is deflate-raw compressed.
+  // kind 0 = file, 1 = text. flags bit 0 = deflate-raw compressed, bit 1 = zstd compressed.
   var te = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
   var td = typeof TextDecoder !== 'undefined' ? new TextDecoder() : null;
 
@@ -144,7 +144,7 @@
     var L = 1 + 1 + 2 + name.length + 1 + type.length + 4 + data.length + 4;
     var b = new Uint8Array(L), v = new DataView(b.buffer), o = 0;
     b[o++] = meta.kind || 0;
-    b[o++] = meta.deflated ? 1 : 0;
+    b[o++] = (meta.deflated ? 1 : 0) | (meta.zstd ? 2 : 0);
     v.setUint16(o, name.length); o += 2; b.set(name, o); o += name.length;
     b[o++] = type.length; b.set(type, o); o += type.length;
     v.setUint32(o, meta.size >>> 0); o += 4;
@@ -162,7 +162,7 @@
     var tl = b[o++];
     var type = td.decode(b.subarray(o, o + tl)); o += tl;
     var size = v.getUint32(o); o += 4;
-    return { kind: kind, deflated: !!(flags & 1), name: name, type: type, size: size, data: b.subarray(o, b.length - 4) };
+    return { kind: kind, deflated: !!(flags & 1), zstd: !!(flags & 2), name: name, type: type, size: size, data: b.subarray(o, b.length - 4) };
   }
 
   /* ---------- QR capacity ---------- */
