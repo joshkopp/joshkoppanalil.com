@@ -1,0 +1,674 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#09090b">
+<title>Beam: send a file from your screen to your phone with light · Josh Koppanalil</title>
+<meta name="description" content="Beam sends a file from one screen to a phone using nothing but light: a stream of QR codes and a fountain code. No Wi-Fi, no app, no cable. Built by Josh Koppanalil.">
+<link rel="canonical" href="https://joshkoppanalil.com/beam/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Beam: send a file to your phone with light">
+<meta property="og:description" content="Pick a file, point your phone's camera at the screen, and it arrives. No Wi-Fi, no app, no cable.">
+<meta property="og:url" content="https://joshkoppanalil.com/beam/">
+<meta property="og:image" content="https://joshkoppanalil.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script data-goatcounter="https://joshkopp.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Martian+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#09090b;--panel:#111114;--panel2:#17171b;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.16);
+  --ink:#f5f3ee;--mute:#9b9aa3;--dim:#5f5e67;
+  --acc:#ffe14d;--on:#1c1700;--bad:#ff8a7a;
+  --body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"Martian Mono",ui-monospace,Menlo,Consolas,monospace;
+  --ease:cubic-bezier(.16,1,.3,1);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
+body{margin:0;min-height:100svh;background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);-webkit-font-smoothing:antialiased;overflow-x:clip}
+a{color:inherit}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+h1,h2,p{margin:0}
+:focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:8px}
+.mono{font-family:var(--mono)}
+
+.bar{display:flex;align-items:center;gap:14px;height:62px;width:min(1040px,calc(100% - 32px));margin:0 auto}
+.brand{display:flex;align-items:center;gap:9px;text-decoration:none;font-weight:700;font-size:14px;letter-spacing:.06em}
+.brand svg{width:28px;height:26px}
+.brand b{color:var(--acc)}
+.bar a.all{margin-left:auto;font-size:14px;color:var(--mute);text-decoration:none}
+.bar a.all:hover{color:var(--ink)}
+
+/* ---------- home ---------- */
+.home{width:min(1040px,calc(100% - 32px));margin:0 auto;padding:clamp(24px,6vh,72px) 0 64px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr);gap:clamp(28px,5vw,72px);align-items:center}
+.kick{font:500 11px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--acc)}
+h1{font:700 clamp(64px,11vw,132px)/.9 var(--body);letter-spacing:-.045em;margin:14px 0 18px}
+.sub{max-width:40ch;color:var(--mute);font-size:clamp(17px,1.6vw,20px)}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:30px;max-width:520px}
+.big{display:grid;gap:2px;justify-items:start;text-align:left;padding:18px 20px;border-radius:18px;border:1px solid var(--line2);background:var(--panel);transition:transform .25s var(--ease),background .2s,border-color .2s}
+.big b{font-size:20px;font-weight:600}
+.big span{font-size:14px;color:var(--mute)}
+.big svg{width:24px;height:24px;margin-bottom:10px}
+.big:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.3)}
+.big.pri{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.big.pri span{color:rgba(28,23,0,.7)}
+.how{list-style:none;margin:34px 0 0;padding:0;display:grid;gap:10px;counter-reset:s;max-width:520px}
+.how li{display:grid;grid-template-columns:26px 1fr;gap:12px;color:var(--mute);font-size:15px}
+.how li::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1px solid var(--line2);font:500 11px var(--mono);color:var(--ink)}
+.demo{display:grid;justify-items:center;gap:14px}
+.demo .frame{position:relative;width:min(100%,380px);aspect-ratio:1;padding:14px;border-radius:22px;background:#fff;box-shadow:0 0 0 1px var(--line),0 40px 120px -40px rgba(255,225,77,.45)}
+.demo canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+.demo p{font:400 12px/1.5 var(--mono);color:var(--mute);text-align:center;max-width:34ch}
+.demo p b{color:var(--acc);font-weight:500}
+
+/* ---------- send: pick a file ---------- */
+.pane{width:min(720px,calc(100% - 32px));margin:0 auto;padding:clamp(20px,5vh,56px) 0 64px}
+.back{display:inline-flex;align-items:center;gap:8px;padding:8px 0;border:0;background:none;color:var(--mute);font-size:15px}
+.back:hover{color:var(--ink)}
+.pane h2{font:700 clamp(34px,5vw,52px)/1 var(--body);letter-spacing:-.03em;margin:18px 0 22px}
+.drop{display:grid;place-items:center;gap:10px;min-height:260px;padding:32px;border:1.5px dashed var(--line2);border-radius:22px;background:var(--panel);text-align:center;cursor:pointer;transition:border-color .2s,background .2s}
+.drop:hover,.drop.over{border-color:var(--acc);background:#15140f}
+.drop svg{width:40px;height:40px;color:var(--acc)}
+.drop b{font-size:21px;font-weight:600}
+.drop u{text-decoration-color:var(--acc);text-underline-offset:4px}
+.drop small{color:var(--mute);font-size:14px}
+.or{display:flex;justify-content:center;margin:16px 0}
+.linkbtn{border:0;background:none;color:var(--mute);font-size:15px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line2)}
+.linkbtn:hover{color:var(--ink)}
+.textbox{display:grid;gap:12px}
+textarea{width:100%;min-height:150px;padding:16px;border-radius:16px;border:1px solid var(--line2);background:var(--panel);resize:vertical;font-size:16px;line-height:1.5}
+textarea:focus{outline:none;border-color:var(--acc)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 24px;border-radius:14px;border:1px solid var(--line2);background:var(--panel2);font-weight:600;font-size:16px;text-decoration:none;transition:transform .2s var(--ease),background .2s}
+.btn:hover{transform:translateY(-1px);background:#1f1f24}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.btn.pri:hover{background:#ffe86f}
+.btn svg{width:19px;height:19px}
+.msg{min-height:24px;margin-top:14px;color:var(--bad);font-size:15px;text-align:center}
+
+/* ---------- beaming ---------- */
+.beam{position:fixed;inset:0;z-index:20;display:grid;grid-template-rows:minmax(0,1fr) auto;background:#000;padding:max(14px,env(safe-area-inset-top)) 16px max(14px,env(safe-area-inset-bottom))}
+.qrbox{display:grid;place-items:center;min-height:0}
+#qr{display:block;background:#fff;border-radius:6px;image-rendering:pixelated}
+.binfo{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px 22px;padding-top:14px}
+.fname{display:grid;gap:2px;min-width:0;max-width:min(420px,90vw)}
+.fname b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fname span{font:400 12px/1.4 var(--mono);color:var(--mute)}
+.seg{display:inline-flex;padding:3px;border-radius:12px;background:var(--panel2);border:1px solid var(--line)}
+.seg button{border:0;background:none;padding:8px 14px;border-radius:9px;font-size:14px;color:var(--mute)}
+.seg button[aria-checked="true"]{background:var(--ink);color:#000;font-weight:600}
+.ib{display:inline-grid;place-items:center;width:42px;height:42px;border-radius:12px;border:1px solid var(--line2);background:var(--panel2)}
+.ib:hover{background:#1f1f24}
+.ib svg{width:18px;height:18px}
+.stop{min-height:42px;padding:0 18px;border-radius:12px;border:1px solid var(--line2);background:var(--panel2);font-weight:600;font-size:14px}
+.stop:hover{background:#2a1d1b;border-color:rgba(255,138,122,.5);color:var(--bad)}
+.bhint{width:100%;text-align:center;color:var(--mute);font-size:14px}
+.bhint b{color:var(--acc);font-weight:600}
+
+/* ---------- receive ---------- */
+.recv{position:fixed;inset:0;z-index:20;background:#000;overflow:hidden}
+#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.shade{position:absolute;inset:0;pointer-events:none}
+.aim{position:absolute;left:50%;top:44%;width:min(86vw,58vh,560px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:24px;box-shadow:0 0 0 200vmax rgba(0,0,0,.45);pointer-events:none}
+.aim i{position:absolute;width:34px;height:34px;border:3px solid #fff;transition:border-color .15s}
+.aim i:nth-child(1){left:-2px;top:-2px;border-right:0;border-bottom:0;border-top-left-radius:22px}
+.aim i:nth-child(2){right:-2px;top:-2px;border-left:0;border-bottom:0;border-top-right-radius:22px}
+.aim i:nth-child(3){left:-2px;bottom:-2px;border-right:0;border-top:0;border-bottom-left-radius:22px}
+.aim i:nth-child(4){right:-2px;bottom:-2px;border-left:0;border-top:0;border-bottom-right-radius:22px}
+.aim.hit i{border-color:var(--acc)}
+.aim.lock{box-shadow:0 0 0 200vmax rgba(0,0,0,.55),0 0 0 1.5px rgba(255,225,77,.5)}
+.rtop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:12px;padding:max(14px,env(safe-area-inset-top)) 16px 14px}
+.rtop .ib{background:rgba(20,20,24,.7);border-color:rgba(255,255,255,.18);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+#rTip{flex:1;text-align:center;font-weight:500;font-size:15px;text-shadow:0 1px 8px rgba(0,0,0,.6);padding-right:54px}
+.sheet{position:absolute;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));display:grid;gap:10px;width:auto;max-width:560px;margin:0 auto;padding:18px 20px;border-radius:22px;background:rgba(17,17,20,.82);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.sheet .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+#rTitle{font-weight:600;font-size:17px}
+#rPct{font:500 22px/1 var(--mono);color:var(--acc)}
+.prog{height:8px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+.prog i{display:block;height:100%;width:0;border-radius:99px;background:var(--acc);transition:width .25s var(--ease)}
+#rMeta{font:400 12px/1.4 var(--mono);color:var(--mute);min-height:17px}
+.rerr{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:32px;text-align:center;background:var(--bg)}
+.rerr p{max-width:34ch;color:var(--mute)}
+.rerr p b{display:block;color:var(--ink);font-size:20px;margin-bottom:8px}
+
+/* ---------- done ---------- */
+.got{display:grid;gap:18px;padding:24px;border-radius:24px;background:var(--panel);border:1px solid var(--line)}
+.got .ok{display:inline-flex;align-items:center;gap:8px;font:500 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
+.got h2{margin:0;font-size:clamp(24px,4vw,34px);overflow-wrap:anywhere}
+.got .meta{font:400 13px/1.5 var(--mono);color:var(--mute);margin-top:-8px}
+#dView:empty{display:none}
+.got img{display:block;max-width:100%;max-height:52vh;margin:0 auto;border-radius:14px}
+.got pre{margin:0;max-height:46vh;overflow:auto;padding:16px;border-radius:14px;background:#0c0c0e;border:1px solid var(--line);font:400 14px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.acts{display:flex;flex-wrap:wrap;gap:10px}
+.acts .btn{flex:1 1 150px}
+
+footer{display:flex;justify-content:space-between;gap:16px;width:min(1040px,calc(100% - 32px));margin:0 auto;padding:22px 0 32px;border-top:1px solid var(--line);color:var(--dim);font-size:14px}
+footer a{color:var(--mute);text-decoration:none}
+
+@media (max-width:860px){
+  .home{grid-template-columns:1fr;padding-top:16px}
+  .demo{order:2}
+  .demo .frame{width:min(100%,300px)}
+}
+@media (max-width:860px) and (pointer:coarse){.demo{display:none}}
+@media (max-width:480px){
+  .pick{grid-template-columns:1fr}
+  .seg button{padding:8px 11px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<link rel="stylesheet" href="/assets/bw.css">
+</head>
+<body>
+<script src="/assets/bw.js"></script>
+<header class="bar" id="hdr">
+  <a class="brand" href="/" aria-label="Josh Koppanalil, home"><svg viewBox="32 32 136 136" aria-hidden="true"><defs><mask id="jk-logo-m" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200"><rect width="200" height="200" fill="#fff"/><g fill="none" stroke="#000" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"><path d="M68 64 H96 V118 Q96 140 76 140 Q64 140 60 130"/><path d="M96 108 L138 64"/><path d="M114 89 L140 140"/></g></mask></defs><rect x="32" y="32" width="136" height="136" rx="34" fill="currentColor" mask="url(#jk-logo-m)"/></svg><span>JOSH<b>/</b>K</span></a>
+  <a class="all" href="/allproj/">All projects</a>
+</header>
+
+<!-- home -->
+<main class="home" id="vHome">
+  <section>
+    <p class="kick">Screen to phone · by light</p>
+    <h1>Beam</h1>
+    <p class="sub">Send a file from this screen to your phone with nothing but light. No Wi-Fi, no app, no cable.</p>
+    <div class="pick">
+      <button class="big" id="goSend" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+        <b>Send</b><span>from this screen</span>
+      </button>
+      <button class="big" id="goRecv" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>
+        <b>Receive</b><span>with this camera</span>
+      </button>
+    </div>
+    <ol class="how">
+      <li>Pick a file on your computer.</li>
+      <li>Point your phone's camera at the flashing code and tap the link.</li>
+      <li>Hold steady. It lands in seconds.</li>
+    </ol>
+  </section>
+  <aside class="demo" aria-label="Live demo">
+    <div class="frame"><canvas id="demo" width="113" height="113" aria-hidden="true"></canvas></div>
+    <p>This is a live beam. <b>Scan it with your phone's camera</b> to get a message.</p>
+  </aside>
+</main>
+
+<!-- send: choose -->
+<main class="pane" id="vPick" hidden>
+  <button class="back" data-home type="button">← Back</button>
+  <h2>What are you sending?</h2>
+  <label class="drop" id="drop">
+    <input type="file" id="file" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+    <b>Drop a file, or <u>choose one</u></b>
+    <small>Up to 10 MB. Smaller is faster: about 10 KB a second.</small>
+  </label>
+  <div class="or"><button class="linkbtn" id="textToggle" type="button">Send text or a link instead</button></div>
+  <div class="textbox" id="textBox" hidden>
+    <textarea id="text" placeholder="Type or paste anything"></textarea>
+    <button class="btn pri" id="sendText" type="button">Beam it</button>
+  </div>
+  <p class="msg" id="pickMsg" role="alert"></p>
+</main>
+
+<!-- send: beaming -->
+<section class="beam" id="vBeam" hidden>
+  <div class="qrbox" id="qrbox"><canvas id="qr" aria-label="Flashing code carrying your file"></canvas></div>
+  <div class="binfo">
+    <div class="fname"><b id="bName"></b><span id="bMeta"></span></div>
+    <div class="seg" role="radiogroup" aria-label="Speed" id="speed">
+      <button type="button" role="radio" data-fps="6" aria-checked="false">Slow</button>
+      <button type="button" role="radio" data-fps="12" aria-checked="true">Normal</button>
+      <button type="button" role="radio" data-fps="20" aria-checked="false">Fast</button>
+    </div>
+    <button class="ib" id="fs" type="button" aria-label="Fullscreen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button class="stop" id="stop" type="button">Stop</button>
+    <p class="bhint">On your phone, <b>open the camera, point it here and tap the link.</b> Keep the whole code in view.</p>
+  </div>
+</section>
+
+<!-- receive -->
+<section class="recv" id="vRecv" hidden>
+  <video id="cam" playsinline muted autoplay></video>
+  <div class="aim" id="aim"><i></i><i></i><i></i><i></i></div>
+  <div class="rtop">
+    <button class="ib" id="rClose" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <span id="rTip">Point at the code on the other screen</span>
+  </div>
+  <div class="sheet" aria-live="polite">
+    <div class="row"><b id="rTitle">Looking for a code…</b><span id="rPct"></span></div>
+    <div class="prog"><i id="rBar"></i></div>
+    <span id="rMeta"></span>
+  </div>
+  <div class="rerr" id="rErr" hidden>
+    <p id="rErrMsg"></p>
+    <button class="btn pri" id="rRetry" type="button">Turn on camera</button>
+    <button class="linkbtn" data-home type="button">Back</button>
+  </div>
+</section>
+
+<!-- receive: done -->
+<main class="pane" id="vDone" hidden>
+  <div class="got">
+    <span class="ok"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Received by light</span>
+    <h2 id="dName"></h2>
+    <p class="meta" id="dMeta"></p>
+    <div id="dView"></div>
+    <div class="acts" id="dActs"></div>
+    <button class="linkbtn" id="again" type="button">Receive another</button>
+  </div>
+</main>
+
+<footer id="ftr"><span>© Josh Koppanalil</span><a href="/allproj/">All projects</a></footer>
+
+<script src="/beam/vendor/qrcode.js"></script>
+<script src="/beam/beam.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const B = window.Beam;
+const QR_VERSION = 20, QR_ECL = 'M';        // 97×97 modules, ~600 bytes a frame
+const MAX_BYTES = 10 * 1024 * 1024;
+const OVERHEAD = 1.08;                       // fountain codes need a few % more frames than chunks
+const mobile = matchMedia('(pointer:coarse)').matches;
+
+/* ---------- views ---------- */
+const views = ['vHome', 'vPick', 'vBeam', 'vRecv', 'vDone'];
+function show(v) {
+  views.forEach(id => { $(id).hidden = id !== v; });
+  const chrome = v === 'vHome' || v === 'vPick' || v === 'vDone';
+  $('hdr').hidden = !chrome; $('ftr').hidden = !chrome;
+  if (v === 'vHome') demo.start(); else demo.stop();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('[data-home]').forEach(b => b.addEventListener('click', home));
+function home() { stopBeam(); stopRecv(); show('vHome'); }
+(mobile ? $('goRecv') : $('goSend')).classList.add('pri');
+$('goSend').addEventListener('click', () => { show('vPick'); $('pickMsg').textContent = ''; });
+$('goRecv').addEventListener('click', () => startRecv());
+
+/* ---------- helpers ---------- */
+function fmtBytes(n) {
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB';
+  return (n / 1048576).toFixed(1) + ' MB';
+}
+function fmtTime(s) {
+  s = Math.max(1, Math.round(s));
+  if (s < 60) return s + ' s';
+  const m = Math.floor(s / 60), r = s % 60;
+  return m + ' min' + (r && m < 10 ? ' ' + r + ' s' : '');
+}
+let wake = null;
+async function keepAwake(on) {
+  try {
+    if (on && 'wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); }
+    if (!on && wake) { await wake.release(); wake = null; }
+  } catch (_) {}
+}
+async function squeeze(bytes) {
+  if (!('CompressionStream' in window) || bytes.length < 64) return null;
+  try {
+    const out = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+    return out.length < bytes.length * 0.95 ? out : null;
+  } catch (_) { return null; }
+}
+async function unsqueeze(bytes) {
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+}
+
+/* ---------- drawing a QR frame ---------- */
+let CAP = 0;
+// bytes per frame, rounded to a multiple of 4 so the XORs run on 32-bit words
+function capacity() { if (!CAP) { CAP = B.capacity(qrcode, QR_VERSION, QR_ECL); CAP -= CAP % 4; } return CAP; }
+function qrFor(text) {
+  const q = qrcode(QR_VERSION, QR_ECL);
+  q.addData(B.LINK, 'Byte');
+  q.addData(text, 'Alphanumeric');
+  q.make();
+  return q;
+}
+// Paint modules 1px each (plus a 4-module quiet zone) into a small canvas, then scale up crisply.
+function paint(q, small) {
+  const n = q.getModuleCount(), N = n + 8;
+  if (small.width !== N) { small.width = N; small.height = N; }
+  const ctx = small.getContext('2d'), img = ctx.createImageData(N, N), d = img.data;
+  d.fill(255);
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) {
+    const i = ((r + 4) * N + c + 4) * 4; d[i] = d[i + 1] = d[i + 2] = 0;
+  }
+  ctx.putImageData(img, 0, 0);
+  return N;
+}
+
+/* ---------- home demo: a real beam of a short message ---------- */
+const demo = (() => {
+  let enc = null, id = 0, timer = 0;
+  const cv = $('demo');
+  function tick() {
+    if (!enc) {
+      const msg = new TextEncoder().encode('You just received this by light. Now open joshkoppanalil.com/beam on a computer and send yourself a file.');
+      enc = new B.Encoder(B.packBlob({ kind: 1, name: 'Message', type: 'text/plain', size: msg.length }, msg), capacity());
+    }
+    paint(qrFor(enc.text(id++)), cv);
+  }
+  return {
+    start() { if (!timer) { tick(); timer = setInterval(tick, matchMedia('(prefers-reduced-motion: reduce)').matches ? 1500 : 250); } },
+    stop() { clearInterval(timer); timer = 0; }
+  };
+})();
+
+/* ---------- send ---------- */
+const drop = $('drop'), fileIn = $('file');
+fileIn.addEventListener('change', () => { if (fileIn.files[0]) sendFile(fileIn.files[0]); fileIn.value = ''; });
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, () => drop.classList.remove('over')));
+drop.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) sendFile(f); });
+// dropping anywhere on the home or pick screen works too
+addEventListener('dragover', e => { if (!$('vHome').hidden || !$('vPick').hidden) e.preventDefault(); });
+addEventListener('drop', e => {
+  if ($('vHome').hidden && $('vPick').hidden) return;
+  e.preventDefault(); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) sendFile(f);
+});
+$('textToggle').addEventListener('click', () => { $('textBox').hidden = !$('textBox').hidden; if (!$('textBox').hidden) $('text').focus(); });
+$('sendText').addEventListener('click', () => sendText($('text').value));
+$('text').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) sendText($('text').value); });
+addEventListener('paste', e => {
+  if ($('vPick').hidden && $('vHome').hidden) return;
+  if (document.activeElement === $('text')) return;
+  const f = e.clipboardData.files && e.clipboardData.files[0];
+  if (f) { e.preventDefault(); sendFile(f); return; }
+  const t = e.clipboardData.getData('text');
+  if (t) { e.preventDefault(); sendText(t); }
+});
+
+async function sendFile(f) {
+  show('vPick');
+  if (f.size > MAX_BYTES) { $('pickMsg').textContent = `That's ${fmtBytes(f.size)}. Beam tops out at 10 MB, since light is slow.`; return; }
+  if (f.size === 0) { $('pickMsg').textContent = 'That file is empty.'; return; }
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  startBeam({ kind: 0, name: f.name || 'file', type: f.type || '' }, bytes);
+}
+function sendText(t) {
+  t = (t || '').trim();
+  if (!t) { $('pickMsg').textContent = 'Type something first.'; return; }
+  const bytes = new TextEncoder().encode(t);
+  if (bytes.length > MAX_BYTES) { $('pickMsg').textContent = 'That text is too long to beam.'; return; }
+  startBeam({ kind: 1, name: 'Text', type: 'text/plain' }, bytes);
+}
+
+const S = { enc: null, id: 0, fps: 12, last: 0, raf: 0, small: document.createElement('canvas'), size: 0 };
+async function startBeam(meta, bytes) {
+  const z = await squeeze(bytes);
+  const blob = B.packBlob({ kind: meta.kind, name: meta.name, type: meta.type, size: bytes.length, deflated: !!z }, z || bytes);
+  S.enc = new B.Encoder(blob, capacity());
+  S.id = 0; S.last = 0;
+  $('bName').textContent = meta.kind === 1 ? 'Text' : meta.name;
+  show('vBeam');
+  updateMeta(bytes.length);
+  layout();
+  keepAwake(true);
+  cancelAnimationFrame(S.raf);
+  S.raf = requestAnimationFrame(loop);
+}
+function updateMeta(size) {
+  if (!S.enc) return;
+  if (size != null) S.size = size;
+  const secs = S.enc.K * OVERHEAD / S.fps;
+  $('bMeta').textContent = `${fmtBytes(S.size)} · ${S.enc.K} frame${S.enc.K > 1 ? 's' : ''} · about ${fmtTime(secs)}`;
+}
+function loop(t) {
+  S.raf = requestAnimationFrame(loop);
+  if (t - S.last < 1000 / S.fps - 4) return;
+  S.last = t;
+  const N = paint(qrFor(S.enc.text(S.id++)), S.small);
+  const cv = $('qr'), ctx = cv.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(S.small, 0, 0, N, N, 0, 0, cv.width, cv.height);
+}
+// Size the code as big as the screen allows, with every module a whole number of device pixels.
+function layout() {
+  if ($('vBeam').hidden) return;
+  const box = $('qrbox').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const N = QR_VERSION * 4 + 17 + 8;
+  const css = Math.max(120, Math.min(box.width, box.height) - 4);
+  const mod = Math.max(1, Math.floor(css * dpr / N));
+  const cv = $('qr');
+  cv.width = cv.height = mod * N;
+  cv.style.width = cv.style.height = (mod * N / dpr) + 'px';
+  S.last = 0;
+}
+addEventListener('resize', layout);
+document.addEventListener('fullscreenchange', () => setTimeout(layout, 60));
+$('speed').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  $('speed').querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', x === b));
+  S.fps = +b.dataset.fps; updateMeta();
+});
+$('fs').addEventListener('click', () => {
+  const el = $('vBeam');
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+  else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+});
+$('stop').addEventListener('click', () => { stopBeam(); show('vPick'); });
+function stopBeam() {
+  cancelAnimationFrame(S.raf); S.raf = 0; S.enc = null;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  keepAwake(false);
+}
+
+/* ---------- receive ---------- */
+const R = {
+  stream: null, dec: new B.Decoder(), workers: [], busy: 0, seq: 0, on: false,
+  grab: document.createElement('canvas'), bufs: [], t0: 0, lastHit: 0, lastFound: 0, started: 0, foreign: 0, vfc: 0
+};
+const WORKERS = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 1));
+function makeWorkers() {
+  if (R.workers.length) return;
+  for (let i = 0; i < WORKERS; i++) {
+    const w = new Worker('/beam/worker.js');
+    w.idle = true;
+    w.onmessage = e => onDecoded(w, e.data);
+    w.postMessage({ warm: true });
+    w.idle = false;
+    R.workers.push(w);
+  }
+}
+async function startRecv(firstPacket) {
+  show('vRecv');
+  $('rErr').hidden = true;
+  R.dec = new B.Decoder(); R.t0 = 0; R.lastHit = 0; R.lastFound = 0; R.foreign = 0; R.started = performance.now();
+  setTitle(); setTip('Point at the code on the other screen');
+  makeWorkers();
+  const token = R.token = (R.token || 0) + 1;
+  if (firstPacket) { take(firstPacket); if (R.dec.blob) return; }
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    return camError('This browser can\'t use the camera here. Open joshkoppanalil.com/beam in Safari or Chrome.');
+  }
+  try {
+    R.stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } }
+    });
+  } catch (err) {
+    if (token !== R.token || $('vRecv').hidden) return;
+    const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
+    return camError(denied ? 'Beam needs your camera to read the code. Allow camera access, then try again.' : 'Couldn\'t start the camera. Close other apps using it and try again.', denied);
+  }
+  if (token !== R.token || $('vRecv').hidden || R.dec.blob) { R.stream.getTracks().forEach(t => t.stop()); R.stream = null; return; }
+  const track = R.stream.getVideoTracks()[0];
+  const facing = (track.getSettings && track.getSettings().facingMode) || '';
+  $('cam').style.transform = !mobile && facing !== 'environment' ? 'scaleX(-1)' : '';
+  try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (_) {}
+  const v = $('cam');
+  v.srcObject = R.stream;
+  try { await v.play(); } catch (_) {}
+  R.on = true;
+  keepAwake(true);
+  pump();
+}
+function camError(text, retry = true) {
+  $('rErrMsg').innerHTML = '<b>Camera needed</b>' + text;
+  $('rRetry').hidden = !retry;
+  $('rErr').hidden = false;
+}
+$('rRetry').addEventListener('click', () => { stopRecv(); startRecv(); });
+$('rClose').addEventListener('click', home);
+
+function stopRecv() {
+  R.on = false; R.token = (R.token || 0) + 1;
+  if (R.stream) { R.stream.getTracks().forEach(t => t.stop()); R.stream = null; }
+  $('cam').srcObject = null;
+  keepAwake(false);
+}
+
+// Feed camera frames to whichever decoder worker is free.
+function pump() {
+  if (!R.on) return;
+  const v = $('cam');
+  const next = () => {
+    if (!R.on) return;
+    if ('requestVideoFrameCallback' in v) v.requestVideoFrameCallback(pump); else requestAnimationFrame(pump);
+  };
+  const w = R.workers.find(x => x.idle);
+  if (!w || !v.videoWidth) { next(); return; }
+  const crop = cropRect(v);
+  const D = Math.min(1000, Math.round(crop.s));
+  const g = R.grab;
+  if (g.width !== D) { g.width = D; g.height = D; }
+  const ctx = g.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(v, crop.x, crop.y, crop.s, crop.s, 0, 0, D, D);
+  const img = ctx.getImageData(0, 0, D, D);
+  w.idle = false;
+  w.postMessage({ seq: ++R.seq, w: D, h: D, buf: img.data.buffer }, [img.data.buffer]);
+  next();
+}
+// The part of the camera image that sits under the on-screen square (video is object-fit: cover).
+function cropRect(v) {
+  const vr = v.getBoundingClientRect(), ar = $('aim').getBoundingClientRect();
+  const vw = v.videoWidth, vh = v.videoHeight;
+  const k = Math.max(vr.width / vw, vr.height / vh);
+  const ox = (vr.width - vw * k) / 2, oy = (vr.height - vh * k) / 2;
+  // a little margin around the square so a code touching the edge still reads
+  const pad = ar.width * 0.08;
+  let x = (ar.left - pad - vr.left - ox) / k, y = (ar.top - pad - vr.top - oy) / k, s = (ar.width + pad * 2) / k;
+  s = Math.min(s, vw, vh);
+  x = Math.max(0, Math.min(vw - s, x)); y = Math.max(0, Math.min(vh - s, y));
+  return { x, y, s };
+}
+function onDecoded(w, m) {
+  w.idle = true;
+  if (m.warm || !R.on) return;
+  const now = performance.now();
+  if (m.found) R.lastFound = now;
+  if (m.text) {
+    const pk = B.parse(m.text);
+    if (pk) take(pk); else if (++R.foreign > 3 && !R.dec.K) setTip('That\'s a different QR code. Point at a Beam code.');
+  }
+  if (!R.dec.K) {
+    if (now - R.started > 2500) setTip(now - R.lastFound < 1500 ? 'Hold steady, almost reading it' : 'Fit the whole code inside the square');
+  } else if (now - R.lastHit > 2500) {
+    setTip(now - R.lastFound < 1500 ? 'Hold steady' : 'Lost the code. Point back at the screen');
+  }
+}
+function take(pk) {
+  const before = R.dec.useful;
+  const r = R.dec.push(pk);
+  const now = performance.now();
+  if (r === 'switched') { R.t0 = now; }
+  if (!R.t0) R.t0 = now;
+  if (R.dec.useful > before || r === 'done') {
+    R.lastHit = now;
+    const aim = $('aim'); aim.classList.add('hit', 'lock'); clearTimeout(take.t); take.t = setTimeout(() => aim.classList.remove('hit'), 120);
+    setTip('Got it. Hold steady');
+  }
+  setTitle();
+  if (r === 'done') finish();
+}
+function setTip(t) { $('rTip').textContent = t; }
+function setTitle() {
+  const d = R.dec;
+  if (!d.K) { $('rTitle').textContent = 'Looking for a code…'; $('rPct').textContent = ''; $('rBar').style.width = '0'; $('rMeta').textContent = ''; $('aim').classList.remove('lock'); return; }
+  const p = d.progress();
+  $('rTitle').textContent = 'Receiving ' + fmtBytes(d.L);
+  $('rPct').textContent = Math.floor(p * 100) + '%';
+  $('rBar').style.width = (p * 100).toFixed(1) + '%';
+  const el = (performance.now() - R.t0) / 1000;
+  const rate = el > 1 ? d.useful * d.S / el : 0;
+  const left = rate ? Math.max(0, d.K * 1.04 - d.useful) * d.S / rate : 0;
+  $('rMeta').textContent = rate ? `${fmtBytes(Math.round(rate))}/s · about ${fmtTime(left)} left` : `${d.useful} of ~${Math.ceil(d.K * 1.04)} frames`;
+}
+
+let lastUrl = null;
+async function finish() {
+  const b = R.dec.blob, secs = (performance.now() - R.t0) / 1000;
+  stopRecv();
+  if (navigator.vibrate) navigator.vibrate(30);
+  let data = b.data;
+  if (b.deflated) {
+    try { data = await unsqueeze(data); }
+    catch (_) { show('vRecv'); return camError('This browser can\'t unpack the file. Update it, or try Chrome.', false); }
+  }
+  if (lastUrl) URL.revokeObjectURL(lastUrl);
+  const view = $('dView'), acts = $('dActs');
+  view.innerHTML = ''; acts.innerHTML = '';
+  $('dMeta').textContent = `${fmtBytes(data.length)} · arrived in ${fmtTime(secs)}`;
+  if (b.kind === 1) {
+    const text = new TextDecoder().decode(data);
+    $('dName').textContent = 'A message';
+    const pre = document.createElement('pre'); pre.textContent = text; view.append(pre);
+    const copy = button('Copy', true, async () => {
+      try { await navigator.clipboard.writeText(text); copy.textContent = 'Copied'; } catch (_) { copy.textContent = 'Select and copy above'; }
+    });
+    acts.append(copy);
+    const url = /^https?:\/\/\S+$/i.test(text.trim()) ? text.trim() : null;
+    if (url) { const a = document.createElement('a'); a.className = 'btn'; a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open link'; acts.append(a); }
+  } else {
+    const name = b.name || 'beamed-file';
+    $('dName').textContent = name;
+    const blob = new Blob([data], { type: b.type || 'application/octet-stream' });
+    lastUrl = URL.createObjectURL(blob);
+    if (/^image\//.test(b.type)) { const img = new Image(); img.alt = name; img.src = lastUrl; view.append(img); }
+    const a = document.createElement('a'); a.className = 'btn pri'; a.href = lastUrl; a.download = name; a.textContent = 'Save'; acts.append(a);
+    try {
+      const file = new File([blob], name, { type: blob.type });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        acts.append(button('Share', false, () => navigator.share({ files: [file] }).catch(() => {})));
+      }
+    } catch (_) {}
+  }
+  show('vDone');
+}
+function button(label, pri, fn) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'btn' + (pri ? ' pri' : ''); b.textContent = label; b.addEventListener('click', fn); return b;
+}
+$('again').addEventListener('click', () => startRecv());
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (S.enc || R.on) keepAwake(true);
+  if (R.on && R.stream && R.stream.getVideoTracks().every(t => t.readyState === 'ended')) { stopRecv(); startRecv(); }
+});
+
+/* ---------- opened from a scanned code: start receiving straight away ---------- */
+const pk = location.hash.length > 20 ? B.parse(location.hash) : null;
+if (pk) {
+  history.replaceState(null, '', location.pathname);
+  startRecv(pk);
+} else {
+  show('vHome');
+}
+})();
+</script>
+</body>
+</html>

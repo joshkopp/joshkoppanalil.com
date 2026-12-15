@@ -1,0 +1,369 @@
+/* Beam core: turns a file into an endless stream of QR frames and back.
+ *
+ * Each frame is one packet of a fountain code (LT code). The first K packets
+ * are the file's chunks in order; every packet after that is a random XOR of a
+ * few chunks. The receiver can miss any frames it likes: once it has caught
+ * about K good ones, it can solve for the whole file.
+ *
+ * Each frame is also a working link to the receiver page:
+ *   https://joshkoppanalil.com/beam/#<packet in a URL-safe base-43 alphabet>
+ * The base-43 alphabet is a subset of the QR "alphanumeric" mode, so it costs
+ * almost nothing over raw bytes, and a normal phone camera app opens it.
+ *
+ * Works in the browser (window.Beam) and in Node (module.exports) for tests.
+ */
+(function (G) {
+  'use strict';
+
+  var VERSION = 1;
+  var HEADER = 11;   // ver u8, session u16, blob length u32, packet id u32
+  var TRAILER = 4;   // crc32 of header + payload
+  var LINK = 'https://joshkoppanalil.com/beam/#';
+
+  /* ---------- CRC32 ---------- */
+  var CRC_T = new Uint32Array(256);
+  for (var n = 0; n < 256; n++) {
+    var c = n;
+    for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+    CRC_T[n] = c >>> 0;
+  }
+  function crc32(bytes, start, end) {
+    var c = 0xFFFFFFFF;
+    for (var i = start || 0, e = end == null ? bytes.length : end; i < e; i++) c = CRC_T[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  /* ---------- base 43 (QR alphanumeric minus space and %) ---------- */
+  var A43 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ$*+-./:';
+  var R43 = new Int16Array(128).fill(-1);
+  for (var a = 0; a < 43; a++) R43[A43.charCodeAt(a)] = a;
+
+  function enc43(b) {
+    var out = '', i = 0, v;
+    for (; i + 1 < b.length; i += 2) {
+      v = b[i] * 256 + b[i + 1];
+      out += A43[v % 43] + A43[((v / 43) | 0) % 43] + A43[(v / 1849) | 0];
+    }
+    if (i < b.length) { v = b[i]; out += A43[v % 43] + A43[(v / 43) | 0]; }
+    return out;
+  }
+  function dec43(s) {
+    var r = s.length % 3;
+    if (r === 1) return null;
+    var out = new Uint8Array(((s.length / 3) | 0) * 2 + (r ? 1 : 0)), o = 0, i = 0, x, y, z, v;
+    for (; i + 2 < s.length; i += 3) {
+      x = R43[s.charCodeAt(i) & 127]; y = R43[s.charCodeAt(i + 1) & 127]; z = R43[s.charCodeAt(i + 2) & 127];
+      if (x < 0 || y < 0 || z < 0) return null;
+      v = x + y * 43 + z * 1849;
+      if (v > 65535) return null;
+      out[o++] = v >> 8; out[o++] = v & 255;
+    }
+    if (r) {
+      x = R43[s.charCodeAt(i) & 127]; y = R43[s.charCodeAt(i + 1) & 127];
+      if (x < 0 || y < 0) return null;
+      v = x + y * 43;
+      if (v > 255) return null;
+      out[o++] = v;
+    }
+    return out;
+  }
+
+  /* ---------- seeded randomness for the fountain ---------- */
+  function rng(seed) {
+    var s = seed >>> 0;
+    return function () {
+      s = (s + 0x6D2B79F5) >>> 0;
+      var t = s;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Robust soliton degree distribution, as a CDF. Cached per K.
+  var cdfCache = {};
+  function degreeCdf(K) {
+    if (cdfCache[K]) return cdfCache[K];
+    var c = 0.05, delta = 0.5;
+    var R = Math.max(1, c * Math.log(K / delta) * Math.sqrt(K));
+    var spike = Math.max(1, Math.min(K, Math.round(K / R)));
+    var p = new Float64Array(K + 1), sum = 0, d;
+    p[1] = 1 / K;
+    for (d = 2; d <= K; d++) p[d] = 1 / (d * (d - 1));
+    for (d = 1; d < spike; d++) p[d] += R / (d * K);
+    p[spike] += R * Math.log(R / delta) / K;
+    for (d = 1; d <= K; d++) { if (p[d] < 0) p[d] = 0; sum += p[d]; }
+    var cdf = new Float64Array(K + 1), acc = 0;
+    for (d = 1; d <= K; d++) { acc += p[d] / sum; cdf[d] = acc; }
+    cdf[K] = 1;
+    return (cdfCache[K] = cdf);
+  }
+
+  // Which chunks are XORed into packet `id`. Both ends compute the same list.
+  // Small files: dense random mixes (solved by elimination, needs ~K+2 frames).
+  // Bigger files: robust soliton degrees, mostly solved by cheap peeling.
+  var DENSE_MAX = 128;
+  function indicesFor(id, K, session) {
+    if (K === 1) return [0];
+    var r = rng(Math.imul(id + 1, 0x9E3779B1) ^ Math.imul(K, 0x85EBCA6B) ^ Math.imul((session | 0) + 7, 0xC2B2AE35));
+    if (K <= DENSE_MAX) {
+      var out = [];
+      for (var c = 0; c < K; c++) if (r() < 0.5) out.push(c);
+      if (!out.length) out.push((r() * K) | 0);
+      return out;
+    }
+    var cdf = degreeCdf(K), u = r(), d = 1;
+    // binary search the CDF
+    var lo = 1, hi = K;
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (cdf[mid] < u) lo = mid + 1; else hi = mid; }
+    d = lo;
+    var picked = new Set();
+    while (picked.size < d) picked.add((r() * K) | 0);
+    return Array.from(picked);
+  }
+
+  function xorInto(dst, src) {
+    if (dst.length % 4 === 0 && dst.byteOffset % 4 === 0 && src.byteOffset % 4 === 0) {
+      var d32 = new Uint32Array(dst.buffer, dst.byteOffset, dst.length >> 2);
+      var s32 = new Uint32Array(src.buffer, src.byteOffset, dst.length >> 2);
+      for (var i = 0; i < d32.length; i++) d32[i] ^= s32[i];
+    } else {
+      for (var j = 0; j < dst.length; j++) dst[j] ^= src[j];
+    }
+  }
+
+  /* ---------- the blob: what actually gets beamed ---------- */
+  // [kind u8][flags u8][nameLen u16][name][typeLen u8][type][size u32][data...][crc32]
+  // kind 0 = file, 1 = text. flags bit 0 = data is deflate-raw compressed.
+  var te = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+  var td = typeof TextDecoder !== 'undefined' ? new TextDecoder() : null;
+
+  function packBlob(meta, data) {
+    var name = te.encode((meta.name || '').slice(0, 200));
+    var type = te.encode((meta.type || '').slice(0, 100));
+    var L = 1 + 1 + 2 + name.length + 1 + type.length + 4 + data.length + 4;
+    var b = new Uint8Array(L), v = new DataView(b.buffer), o = 0;
+    b[o++] = meta.kind || 0;
+    b[o++] = meta.deflated ? 1 : 0;
+    v.setUint16(o, name.length); o += 2; b.set(name, o); o += name.length;
+    b[o++] = type.length; b.set(type, o); o += type.length;
+    v.setUint32(o, meta.size >>> 0); o += 4;
+    b.set(data, o); o += data.length;
+    v.setUint32(o, crc32(b, 0, o));
+    return b;
+  }
+  function unpackBlob(b) {
+    if (b.length < 13) return null;
+    var v = new DataView(b.buffer, b.byteOffset, b.length);
+    if (v.getUint32(b.length - 4) !== crc32(b, 0, b.length - 4)) return null;
+    var o = 0, kind = b[o++], flags = b[o++];
+    var nl = v.getUint16(o); o += 2;
+    var name = td.decode(b.subarray(o, o + nl)); o += nl;
+    var tl = b[o++];
+    var type = td.decode(b.subarray(o, o + tl)); o += tl;
+    var size = v.getUint32(o); o += 4;
+    return { kind: kind, deflated: !!(flags & 1), name: name, type: type, size: size, data: b.subarray(o, b.length - 4) };
+  }
+
+  /* ---------- QR capacity ---------- */
+  // Largest payload (bytes per frame) that fits a QR of `version` at `ecl`.
+  function capacity(qrcode, version, ecl) {
+    function fits(S) {
+      try {
+        var q = qrcode(version, ecl);
+        q.addData(LINK, 'Byte');
+        q.addData(enc43(new Uint8Array(HEADER + S + TRAILER)), 'Alphanumeric');
+        q.make();
+        return true;
+      } catch (e) { return false; }
+    }
+    var lo = 1, hi = 3000;
+    if (!fits(lo)) return 0;
+    while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (fits(mid)) lo = mid; else hi = mid - 1; }
+    return lo;
+  }
+
+  /* ---------- Encoder ---------- */
+  function Encoder(blob, S) {
+    this.blob = blob;
+    this.S = S;
+    this.L = blob.length;
+    this.K = Math.max(1, Math.ceil(blob.length / S));
+    this.session = (Math.random() * 65536) | 0;
+    this.chunks = [];
+    for (var i = 0; i < this.K; i++) {
+      var ch = new Uint8Array(S);
+      var end = Math.min(blob.length, (i + 1) * S);
+      ch.set(blob.subarray(i * S, end));
+      // pad the last chunk with noise, not zeros, so short messages still look like (and scan like) a normal code
+      if (end - i * S < S) { var pr = rng(this.session + 99); for (var j = end - i * S; j < S; j++) ch[j] = (pr() * 256) | 0; }
+      this.chunks.push(ch);
+    }
+  }
+  Encoder.prototype.packet = function (id) {
+    var S = this.S, p = new Uint8Array(HEADER + S + TRAILER), v = new DataView(p.buffer);
+    p[0] = VERSION;
+    v.setUint16(1, this.session);
+    v.setUint32(3, this.L);
+    v.setUint32(7, id >>> 0);
+    var body = p.subarray(HEADER, HEADER + S), idx = indicesFor(id >>> 0, this.K, this.session);
+    for (var i = 0; i < idx.length; i++) xorInto(body, this.chunks[idx[i]]);
+    v.setUint32(HEADER + S, crc32(p, 0, HEADER + S));
+    return p;
+  };
+  Encoder.prototype.text = function (id) { return enc43(this.packet(id)); };
+
+  /* ---------- parse one scanned QR ---------- */
+  function parse(text) {
+    if (!text) return null;
+    var h = text.indexOf('#');
+    var s = h >= 0 ? text.slice(h + 1) : text;
+    var p = dec43(s);
+    if (!p || p.length < HEADER + TRAILER + 1) return null;
+    var v = new DataView(p.buffer);
+    var S = p.length - HEADER - TRAILER;
+    if (p[0] !== VERSION) return null;
+    if (v.getUint32(HEADER + S) !== crc32(p, 0, HEADER + S)) return null;
+    var L = v.getUint32(3);
+    if (L < 13 || L > 64 * 1024 * 1024) return null;
+    return { session: v.getUint16(1), L: L, S: S, K: Math.max(1, Math.ceil(L / S)), id: v.getUint32(7), body: p.subarray(HEADER, HEADER + S) };
+  }
+
+  /* ---------- Decoder ---------- */
+  function Decoder() { this.reset(); }
+  Decoder.prototype.reset = function () {
+    this.session = null; this.K = 0; this.S = 0; this.L = 0;
+    this.chunks = null; this.known = 0;
+    this.pending = new Map(); this.byChunk = null;
+    this.seen = new Set(); this.useful = 0; this.total = 0;
+    this.stranger = null; this.strangerHits = 0;
+    this.lastSolveAt = 0; this.blob = null;
+  };
+  Decoder.prototype.start = function (pk) {
+    this.reset();
+    this.session = pk.session; this.K = pk.K; this.S = pk.S; this.L = pk.L;
+    this.chunks = new Array(pk.K).fill(null);
+    this.byChunk = new Array(pk.K);
+    for (var i = 0; i < pk.K; i++) this.byChunk[i] = new Set();
+  };
+  // Feed one parsed packet. Returns 'new' | 'dup' | 'switched' | 'other' | 'done'.
+  Decoder.prototype.push = function (pk) {
+    if (!pk) return 'other';
+    var switched = false;
+    if (this.session === null) { this.start(pk); }
+    else if (pk.session !== this.session || pk.L !== this.L || pk.S !== this.S) {
+      // A different transfer. Switch after a few in a row, so one stray frame can't wipe progress.
+      if (this.stranger === pk.session) this.strangerHits++; else { this.stranger = pk.session; this.strangerHits = 1; }
+      if (this.strangerHits < 3) return 'other';
+      this.start(pk); switched = true;
+    }
+    this.stranger = null; this.strangerHits = 0;
+    if (this.blob) return 'done';
+    this.total++;
+    if (this.seen.has(pk.id)) return 'dup';
+    this.seen.add(pk.id);
+
+    var idx = indicesFor(pk.id, this.K, this.session), data = new Uint8Array(pk.body), unknown = [];
+    for (var i = 0; i < idx.length; i++) {
+      var c = this.chunks[idx[i]];
+      if (c) xorInto(data, c); else unknown.push(idx[i]);
+    }
+    if (unknown.length === 0) return switched ? 'switched' : 'dup';
+    this.useful++;
+    if (unknown.length === 1) this.learn(unknown[0], data);
+    else {
+      var rec = { idx: new Set(unknown), data: data };
+      this.pending.set(pk.id, rec);
+      for (var j = 0; j < unknown.length; j++) this.byChunk[unknown[j]].add(pk.id);
+      this.maybeSolve();
+    }
+    this.finish();
+    return this.blob ? 'done' : (switched ? 'switched' : 'new');
+  };
+  // Peeling: a chunk is known, so strip it out of every packet that uses it.
+  Decoder.prototype.learn = function (first, firstData) {
+    var queue = [[first, firstData]];
+    while (queue.length) {
+      var q = queue.pop(), ci = q[0];
+      if (this.chunks[ci]) continue;
+      this.chunks[ci] = q[1]; this.known++;
+      var users = this.byChunk[ci]; this.byChunk[ci] = null;
+      var self = this;
+      users.forEach(function (pid) {
+        var rec = self.pending.get(pid);
+        if (!rec) return;
+        xorInto(rec.data, q[1]);
+        rec.idx.delete(ci);
+        if (rec.idx.size <= 1) {
+          self.pending.delete(pid);
+          if (rec.idx.size === 1) {
+            var last = rec.idx.values().next().value;
+            if (self.byChunk[last]) self.byChunk[last].delete(pid);
+            queue.push([last, rec.data]);
+          }
+        }
+      });
+    }
+  };
+  // When peeling stalls but we hold enough packets, solve the rest by Gaussian elimination.
+  Decoder.prototype.maybeSolve = function () {
+    var missing = this.K - this.known;
+    if (missing <= 0 || this.pending.size < missing) return;
+    if (missing > 800) return; // too big to do on the main thread; peeling gets it there first
+    var step = Math.max(1, Math.ceil(missing * 0.02));
+    if (this.useful < this.lastSolveAt + step) return;
+    this.lastSolveAt = this.useful;
+
+    var cols = [], colOf = new Int32Array(this.K).fill(-1);
+    for (var c = 0; c < this.K; c++) if (!this.chunks[c]) { colOf[c] = cols.length; cols.push(c); }
+    var n = cols.length, W = (n + 31) >> 5, rows = [];
+    this.pending.forEach(function (rec) {
+      var bits = new Uint32Array(W);
+      rec.idx.forEach(function (ci) { var k = colOf[ci]; bits[k >> 5] |= 1 << (k & 31); });
+      rows.push({ bits: bits, data: new Uint8Array(rec.data) });
+    });
+    var r = 0;
+    for (var col = 0; col < n && r < rows.length; col++) {
+      var w = col >> 5, m = 1 << (col & 31), piv = -1;
+      for (var i = r; i < rows.length; i++) if (rows[i].bits[w] & m) { piv = i; break; }
+      if (piv < 0) return; // rank-deficient: need more packets
+      var tmp = rows[r]; rows[r] = rows[piv]; rows[piv] = tmp;
+      var P = rows[r];
+      for (var i2 = 0; i2 < rows.length; i2++) {
+        if (i2 !== r && (rows[i2].bits[w] & m)) {
+          var B = rows[i2].bits;
+          for (var x = w; x < W; x++) B[x] ^= P.bits[x];
+          xorInto(rows[i2].data, P.data);
+        }
+      }
+      r++;
+    }
+    if (r < n) return;
+    for (var k = 0; k < n; k++) { this.chunks[cols[k]] = rows[k].data; }
+    this.known = this.K;
+    this.pending.clear();
+  };
+  Decoder.prototype.finish = function () {
+    if (this.known < this.K || this.blob) return;
+    var b = new Uint8Array(this.K * this.S);
+    for (var i = 0; i < this.K; i++) b.set(this.chunks[i], i * this.S);
+    var blob = unpackBlob(b.subarray(0, this.L));
+    if (!blob) { this.reset(); return; } // corrupted somehow: start over cleanly
+    this.blob = blob;
+  };
+  // 0..1. Counts useful packets, so it moves smoothly even before peeling cascades.
+  Decoder.prototype.progress = function () {
+    if (!this.K) return 0;
+    if (this.blob) return 1;
+    return Math.min(0.99, Math.max(this.known / this.K, this.useful / (this.K * 1.04)));
+  };
+
+  var Beam = {
+    LINK: LINK, HEADER: HEADER, TRAILER: TRAILER,
+    crc32: crc32, enc43: enc43, dec43: dec43, indicesFor: indicesFor,
+    packBlob: packBlob, unpackBlob: unpackBlob, capacity: capacity,
+    Encoder: Encoder, Decoder: Decoder, parse: parse
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = Beam;
+  else G.Beam = Beam;
+})(typeof self !== 'undefined' ? self : this);
