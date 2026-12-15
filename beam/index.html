@@ -209,7 +209,7 @@ footer a{color:var(--mute);text-decoration:none}
     <input type="file" id="file" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
     <b>Drop a file, or <u>choose one</u></b>
-    <small>Up to 25 MB. Turbo and Max move around 80–100 KB a second.</small>
+    <small>Up to 50 MB. The color modes (Turbo, Hyper, Ludicrous) move hundreds of KB a second.</small>
   </label>
   <div class="or"><button class="linkbtn" id="textToggle" type="button">Send text or a link instead</button></div>
   <div class="textbox" id="textBox" hidden>
@@ -226,10 +226,10 @@ footer a{color:var(--mute);text-decoration:none}
     <div class="fname"><b id="bName"></b><span id="bMeta"></span></div>
     <div class="seg" role="radiogroup" aria-label="Speed" id="speed">
       <button type="button" role="radio" data-mode="normal" aria-checked="true">Normal</button>
-      <button type="button" role="radio" data-mode="fast" aria-checked="false">Fast</button>
       <button type="button" role="radio" data-mode="ultra" aria-checked="false">Ultra</button>
       <button type="button" role="radio" data-mode="turbo" aria-checked="false">Turbo</button>
-      <button type="button" role="radio" data-mode="max" aria-checked="false">Max</button>
+      <button type="button" role="radio" data-mode="hyper" aria-checked="false">Hyper</button>
+      <button type="button" role="radio" data-mode="ludicrous" aria-checked="false">Ludicrous</button>
     </div>
     <button class="ib" id="fs" type="button" aria-label="Fullscreen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <button class="stop" id="stop" type="button">Stop</button>
@@ -282,7 +282,7 @@ const B = window.Beam;
 // Normal code: version 20 (97×97 modules, ~600 bytes a frame, medium error correction).
 // Ultra code: version 25 (117×117, ~1.2 KB a frame, light error correction). Twice the data, needs the phone closer.
 const CODES = { std: { v: 20, ecl: 'M' }, dense: { v: 25, ecl: 'L' } };
-const MAX_BYTES = 25 * 1024 * 1024;
+const MAX_BYTES = 50 * 1024 * 1024;
 const OVERHEAD = 1.08;                       // fountain codes need a few % more frames than chunks
 const mobile = matchMedia('(pointer:coarse)').matches;
 
@@ -402,7 +402,7 @@ addEventListener('paste', e => {
 
 async function sendFile(f) {
   show('vPick');
-  if (f.size > MAX_BYTES) { $('pickMsg').textContent = `That's ${fmtBytes(f.size)}. Beam tops out at 25 MB.`; return; }
+  if (f.size > MAX_BYTES) { $('pickMsg').textContent = `That's ${fmtBytes(f.size)}. Beam tops out at 50 MB.`; return; }
   if (f.size === 0) { $('pickMsg').textContent = 'That file is empty.'; return; }
   const bytes = new Uint8Array(await f.arrayBuffer());
   startBeam({ kind: 0, name: f.name || 'file', type: f.type || '' }, bytes);
@@ -418,15 +418,16 @@ function sendText(t) {
 // Speeds. The first three are standard QR codes any phone camera can read; Turbo and Max are
 // Beam's own color code (turbo.js): 3 bits a cell, many self-checking tiles a frame.
 const MODES = {
-  normal: { fps: 12, code: CODES.std },
-  fast:   { fps: 20, code: CODES.std },
-  ultra:  { fps: 24, code: CODES.dense, hint: 'Ultra packs twice the data per frame. <b>Hold your phone close so the code fills the square.</b>' },
-  turbo:  { fps: 30, tiles: 5, hint: 'Turbo is Beam\'s own color code. <b>Fill the square with it and hold steady.</b> Point your phone\'s camera at the small QR to open the receiver.' },
-  max:    { fps: 30, tiles: 6, hint: 'Max is the densest color code. <b>Get close so it fills the square, and hold very steady.</b>' }
+  normal:    { fps: 12, code: CODES.std },
+  ultra:     { fps: 24, code: CODES.dense, hint: 'Ultra packs twice the data per frame. <b>Hold your phone close so the code fills the square.</b>' },
+  turbo:     { fps: 60, tiles: 6, levels: 2, hint: 'Turbo is Beam\'s own 8-color code at 60 frames a second. <b>Fill the square with it and hold steady.</b> Scan the small QR with your phone\'s camera to open the receiver.' },
+  hyper:     { fps: 30, tiles: 6, levels: 4, hint: 'Hyper uses 64 colors, twice Turbo. <b>Get close so it fills the square, and hold steady.</b> Works best on newer phones.' },
+  ludicrous: { fps: 30, tiles: 8, levels: 4, hint: 'Ludicrous: 64 colors, 63 tiles a frame. <b>Needs a recent phone with a sharp camera. Fill the square and hold very steady.</b> If it stalls, use Hyper.' }
 };
 if (window.Turbo) Turbo.useQR(qrcode);
 const S = { enc: null, blob: null, mode: MODES.normal, id: 0, last: 0, tick: 0, frameMs: 16.7, raf: 0, small: document.createElement('canvas'), img: null, size: 0 };
-function encoderFor(mode) { return new B.Encoder(S.blob, mode.tiles ? Turbo.S : capacity(mode.code)); }
+function lay(mode) { return Turbo.layout(mode.tiles, mode.levels); }
+function encoderFor(mode) { return new B.Encoder(S.blob, mode.tiles ? lay(mode).S : capacity(mode.code)); }
 async function startBeam(meta, bytes) {
   const z = await squeeze(bytes);
   S.blob = B.packBlob({ kind: meta.kind, name: meta.name, type: meta.type, size: bytes.length, deflated: !!z }, z || bytes);
@@ -440,7 +441,7 @@ async function startBeam(meta, bytes) {
   cancelAnimationFrame(S.raf);
   S.raf = requestAnimationFrame(loop);
 }
-function perFrame() { return S.mode.tiles ? Turbo.layout(S.mode.tiles).PER_FRAME : 1; }
+function perFrame() { return S.mode.tiles ? lay(S.mode).PER_FRAME : 1; }
 function updateMeta(size) {
   if (!S.enc) return;
   if (size != null) S.size = size;
@@ -458,7 +459,7 @@ function loop(t) {
   const cv = $('qr'), ctx = cv.getContext('2d');
   let N;
   if (S.mode.tiles) {
-    const Ly = Turbo.layout(S.mode.tiles);
+    const Ly = lay(S.mode);
     N = Ly.N;
     if (S.small.width !== N) { S.small.width = S.small.height = N; S.img = null; }
     const sctx = S.small.getContext('2d');
@@ -473,7 +474,7 @@ function loop(t) {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(S.small, 0, 0, N, N, 0, 0, cv.width, cv.height);
 }
-function codeSize() { return S.mode.tiles ? Turbo.layout(S.mode.tiles).N : S.mode.code.v * 4 + 17 + 8; }
+function codeSize() { return S.mode.tiles ? lay(S.mode).N : S.mode.code.v * 4 + 17 + 8; }
 // Size the code as big as the screen allows, with every module a whole number of device pixels.
 function layout() {
   if ($('vBeam').hidden) return;
@@ -495,7 +496,7 @@ $('speed').addEventListener('click', e => {
   const mode = MODES[b.dataset.mode], old = S.mode;
   S.mode = mode;
   // A different code means a fresh stream; the phone notices within a few frames and starts over.
-  if (S.blob && (mode.code !== old.code || mode.tiles !== old.tiles)) { S.enc = encoderFor(mode); S.id = 0; layout(); }
+  if (S.blob && (mode.code !== old.code || mode.tiles !== old.tiles || mode.levels !== old.levels)) { S.enc = encoderFor(mode); S.id = 0; layout(); }
   $('bhint').innerHTML = mode.hint || HINT;
   updateMeta();
 });
@@ -517,7 +518,7 @@ const R = {
   stream: null, dec: new B.Decoder(), workers: [], busy: 0, seq: 0, on: false,
   grab: document.createElement('canvas'), bufs: [], t0: 0, lastHit: 0, lastFound: 0, started: 0, foreign: 0, vfc: 0
 };
-const WORKERS = Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 4) - 1));
+const WORKERS = Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 1));
 function makeWorkers() {
   if (R.workers.length) return;
   for (let i = 0; i < WORKERS; i++) {
@@ -532,7 +533,7 @@ function makeWorkers() {
 async function startRecv(firstPacket) {
   show('vRecv');
   $('rErr').hidden = true;
-  R.dec = new B.Decoder(); R.t0 = 0; R.lastHit = 0; R.lastFound = 0; R.foreign = 0; R.started = performance.now();
+  R.dec = new B.Decoder(); R.tuned = null; R.t0 = 0; R.lastHit = 0; R.lastFound = 0; R.foreign = 0; R.started = performance.now();
   setTitle(); setTip('Point at the code on the other screen');
   makeWorkers();
   const token = R.token = (R.token || 0) + 1;
@@ -588,14 +589,23 @@ function pump() {
   const w = R.workers.find(x => x.idle);
   if (!w || !v.videoWidth) { next(); return; }
   const crop = cropRect(v);
-  const D = Math.min(1280, Math.round(crop.s));
+  const D = Math.min(2160, Math.round(crop.s));
+  w.idle = false;
+  const seq = ++R.seq;
+  // Fast path: crop + scale on the GPU, hand the bitmap to the worker; the page never touches the pixels.
+  if (w.offscreen && !R.noBitmap && window.createImageBitmap) {
+    createImageBitmap(v, crop.x, crop.y, crop.s, crop.s, { resizeWidth: D, resizeHeight: D, resizeQuality: 'medium' })
+      .then(bmp => w.postMessage({ seq, w: D, h: D, bitmap: bmp }, [bmp]))
+      .catch(() => { R.noBitmap = true; w.idle = true; });
+    next();
+    return;
+  }
   const g = R.grab;
   if (g.width !== D) { g.width = D; g.height = D; }
   const ctx = g.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(v, crop.x, crop.y, crop.s, crop.s, 0, 0, D, D);
   const img = ctx.getImageData(0, 0, D, D);
-  w.idle = false;
-  w.postMessage({ seq: ++R.seq, w: D, h: D, buf: img.data.buffer }, [img.data.buffer]);
+  w.postMessage({ seq, w: D, h: D, buf: img.data.buffer }, [img.data.buffer]);
   next();
 }
 // The part of the camera image that sits under the on-screen square (video is object-fit: contain).
@@ -613,10 +623,15 @@ function cropRect(v) {
 }
 function onDecoded(w, m) {
   w.idle = true;
-  if (m.warm || !R.on) return;
+  if (m.warm) { w.offscreen = !!m.offscreen; return; }
+  if (m.bitmapFailed) { R.noBitmap = true; return; }
+  if (!R.on) return;
+  R.frames = (R.frames || 0) + 1; R.good = (R.good || 0) + (m.good || 0); R.tiles = (R.tiles || 0) + (m.tiles || 0);
+  window.beamFrames = R.frames + ' ' + R.good + '/' + R.tiles; // frames and tiles read, for testing
   const now = performance.now();
   if (m.found) R.lastFound = now;
   if (m.packets) {
+    if (m.levels) tuneCamera(m.levels);
     for (const buf of m.packets) { const pk = B.parseBytes(new Uint8Array(buf)); if (pk) take(pk); }
     if (!m.packets.length) setTip('Hold steady');
   } else if (m.text) {
@@ -646,6 +661,22 @@ function take(pk) {
   if (r === 'done') finish();
 }
 function setTip(t) { $('rTip').textContent = t; }
+// Each color mode wants something different from the camera: 8-color Turbo flashes at 60 fps and
+// wants frame rate; the 64-color modes want resolution. Once we know which one we're looking at,
+// ask the camera for it (once per kind; if the phone says no, nothing changes).
+async function tuneCamera(levels) {
+  const want = levels === 2 ? 'fps' : 'res';
+  if (!R.stream || R.tuned === want) return;
+  R.tuned = want;
+  const track = R.stream.getVideoTracks()[0], st = track.getSettings ? track.getSettings() : {};
+  try {
+    if (want === 'fps' && (st.frameRate || 30) < 50) {
+      await track.applyConstraints({ width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } });
+    } else if (want === 'res' && Math.min(st.width || 0, st.height || 0) < 2000) {
+      await track.applyConstraints({ width: { ideal: 3840 }, height: { ideal: 2160 }, frameRate: { ideal: 30 } });
+    }
+  } catch (_) {}
+}
 function setTitle() {
   const d = R.dec;
   if (!d.K) { $('rTitle').textContent = 'Looking for a code…'; $('rPct').textContent = ''; $('rBar').style.width = '0'; $('rMeta').textContent = ''; $('aim').classList.remove('lock'); return; }
