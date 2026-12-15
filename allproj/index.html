@@ -23,7 +23,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://api.fontshare.com/v2/css?f[]=panchang@500,600,700&f[]=supreme@400,500,700&f[]=tanker@400&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wdth,wght@75..112.5,300..500&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@125,800&family=Archivo:wght@500;800&family=Atkinson+Hyperlegible:wght@400;700&family=Courier+Prime&family=Fragment+Mono&family=Gochi+Hand&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;600&family=IM+Fell+English&family=Instrument+Sans:wght@500;700&family=Libre+Caslon+Text:wght@400;700&family=Nanum+Pen+Script&family=Plus+Jakarta+Sans:wght@500;800&family=Public+Sans:wght@400;800&family=Red+Hat+Mono:wght@500&family=Share+Tech+Mono&family=Tinos:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@125,800&family=Archivo:wght@500;800&family=Atkinson+Hyperlegible:wght@400;700&family=Azeret+Mono:wght@400;500&family=Courier+Prime&family=Fragment+Mono&family=Gochi+Hand&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;600&family=IM+Fell+English&family=Instrument+Sans:wght@500;700&family=Libre+Caslon+Text:wght@400;700&family=Nanum+Pen+Script&family=Plus+Jakarta+Sans:wght@500;800&family=Public+Sans:wght@400;800&family=Red+Hat+Mono:wght@500&family=Schibsted+Grotesk:wght@500;800&family=Share+Tech+Mono&family=Tinos:wght@400;700&display=swap" rel="stylesheet">
 <script>document.documentElement.classList.add('js')</script>
 <style>
 :root{
@@ -266,6 +266,29 @@ h1 .acc{color:var(--acc)}
 .am-note{position:absolute;left:63%;top:39%;font:400 max(16px,5.6cqw)/1 "Nanum Pen Script",cursive;color:#c8312b;transform:rotate(-8deg);opacity:0;animation:amNote 7s infinite}
 @keyframes amNote{0%,42%{opacity:0;transform:rotate(-8deg) scale(.8)}50%,92%{opacity:1;transform:rotate(-8deg)}100%{opacity:0;transform:rotate(-8deg)}}
 
+/* Room Mapper: night-blue sonar, aqua pings, coral echoes */
+.t-rm{--c-bg:#0b111b;--c-pv:radial-gradient(70% 85% at 40% 55%,#0e1a2a,#070b12 75%);--c-ink:#eaf2fb;--c-mute:#8d9cb2;--c-acc:#39e6d0;--c-on:#032420;--c-line:rgba(150,195,255,.12);--c-glow:rgba(57,230,208,.35);
+  --c-h:"Schibsted Grotesk",system-ui,sans-serif;--c-hw:800;--c-b:"Schibsted Grotesk",system-ui,sans-serif;--c-m:"Azeret Mono",ui-monospace,monospace}
+.t-rm h3{letter-spacing:-.025em}
+.rm{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:2cqw;padding:5cqw 6cqw;font-family:"Azeret Mono",ui-monospace,monospace}
+.rm-hd,.rm-ft{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:max(9px,1.6cqw);letter-spacing:.12em;text-transform:uppercase;color:#8d9cb2}
+.rm-hd b{font-weight:400;color:#39e6d0;animation:blink 1.6s steps(2) infinite}
+.rm svg{width:100%;height:100%;display:block;overflow:visible}
+.rm-room{fill:none;stroke:rgba(57,230,208,.5);stroke-width:1.3;stroke-dasharray:6 5}
+.rm-ping circle{fill:none;stroke:#39e6d0;stroke-width:1.5;vector-effect:non-scaling-stroke;transform-box:fill-box;transform-origin:center;animation:rmPing 3.3s linear infinite;animation-delay:calc(var(--i) * -1.1s)}
+@keyframes rmPing{0%{transform:scale(.04);opacity:.85}100%{transform:scale(1);opacity:0}}
+.rm-echo{fill:none;stroke:#ff6f61;stroke-width:2;stroke-dasharray:1;stroke-dashoffset:1;animation:rmEcho 6s var(--ease) infinite;animation-delay:calc(var(--i) * .3s)}
+@keyframes rmEcho{0%,12%{stroke-dashoffset:1;opacity:1}30%,92%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+.rm-lb{opacity:0;animation:rmLb 6s var(--ease) infinite;animation-delay:calc(var(--i) * .3s)}
+.rm-lb rect{fill:#0b111b;stroke:rgba(255,111,97,.7);stroke-width:1}
+.rm-lb text{font:500 8.5px "Azeret Mono",monospace;fill:#ffd0cb;text-anchor:middle;dominant-baseline:central}
+@keyframes rmLb{0%,30%{opacity:0}38%,92%{opacity:1}100%{opacity:0}}
+.rm-you{fill:#eaf2fb;filter:drop-shadow(0 0 4px #39e6d0)}
+.rm-ft{animation:rmFt 6s infinite}
+.rm-ft b{font-weight:500;color:#39e6d0}
+.rm-ft span+span b{color:#ff6f61}
+@keyframes rmFt{0%,40%{opacity:.2}50%,92%{opacity:1}100%{opacity:.2}}
+
 /* Above Board: casino felt, real dice, a verified hash */
 .t-ab{--c-bg:#0d2a1d;--c-pv:radial-gradient(90% 80% at 50% 40%,#2f5424,#1f3d2b 70%,#13261b);--c-ink:#e6f1df;--c-mute:#a9c39c;--c-acc:#cee4c3;--c-on:#0d2a1d;--c-line:rgba(230,241,223,.14);--c-glow:rgba(206,228,195,.3);
   --c-h:"IBM Plex Sans",system-ui,sans-serif;--c-hw:600;--c-b:"IBM Plex Sans",system-ui,sans-serif;--c-m:"IBM Plex Mono",ui-monospace,monospace}
@@ -400,7 +423,7 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
     <p class="lede">Machine learning, security, math, and tools for students. Click anything to open it.</p>
     <div class="find">
       <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span class="sr">Search projects</span><input id="q" type="search" placeholder="Search projects" autocomplete="off"></label>
-      <p class="mono" id="count" aria-live="polite">13 projects</p>
+      <p class="mono" id="count" aria-live="polite">14 projects</p>
     </div>
   </section>
 
@@ -493,6 +516,28 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
       <div class="tx">
         <h3><span>Argument Map</span></h3>
         <p class="desc">Paste a debate case, run it through any AI with the prompt it gives you, and see its skeleton: every claim, what holds it up, and the weak links an opponent will go after.</p>
+        <span class="go">Open <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
+      </div>
+    </a>
+    <a data-cursor="open" class="card t-rm feat rev" data-t="room mapper acoustics sound audio echo reverb rt60 reverberation impulse response sine sweep chirp sonar microphone web audio fft deconvolution physics sabine schroeder room size distance" href="/room/">
+      <div class="pv" aria-hidden="true"><div class="rm">
+  <div class="rm-hd"><span>Room Mapper</span><b>● listening</b></div>
+  <svg viewBox="0 0 300 170" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+    <rect class="rm-room" x="34" y="12" width="232" height="146" rx="4"/>
+    <g class="rm-ping"><circle cx="118" cy="96" r="150" style="--i:0"/><circle cx="118" cy="96" r="150" style="--i:1"/><circle cx="118" cy="96" r="150" style="--i:2"/></g>
+    <path class="rm-echo" pathLength="1" style="--i:0" d="M88 96a30 30 0 1 0 60 0a30 30 0 1 0-60 0"/>
+    <path class="rm-echo" pathLength="1" style="--i:1" d="M56 96a62 62 0 1 0 124 0a62 62 0 1 0-124 0"/>
+    <path class="rm-echo" pathLength="1" style="--i:2" d="M34 96a84 84 0 1 0 168 0a84 84 0 1 0-168 0"/>
+    <g class="rm-lb" style="--i:0"><rect x="120" y="66" width="34" height="14" rx="7"/><text x="137" y="73">0.7 m</text></g>
+    <g class="rm-lb" style="--i:1"><rect x="152" y="125" width="34" height="14" rx="7"/><text x="169" y="132">1.4 m</text></g>
+    <g class="rm-lb" style="--i:2"><rect x="37" y="35" width="34" height="14" rx="7"/><text x="54" y="42">1.9 m</text></g>
+    <circle class="rm-you" cx="118" cy="96" r="4.5"/>
+  </svg>
+  <div class="rm-ft"><span>reverb <b>0.42 s</b></span><span>nearest wall <b>1.4 m</b></span></div>
+</div><i class="wp"></i></div>
+      <div class="tx">
+        <h3><span>Room Mapper</span></h3>
+        <p class="desc">Play one chirp and your room answers. It measures how long the room echoes, estimates how big it is and finds how far away the walls are, all in your browser with one microphone.</p>
         <span class="go">Open <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
       </div>
     </a>

@@ -16,6 +16,7 @@ The source for my personal site, [joshkoppanalil.com](https://joshkoppanalil.com
 | Password Checker | Entropy-based strength checker that catches common patterns | `/password/` |
 | Sorting Library | 38 sorting algorithms, visualized and raced | `/sorting/` |
 | Tree Lab | Animated explainer of random forests and gradient boosting | `/treelab/` |
+| Room Mapper | Plays a chirp, then measures the room's reverb time, rough size and echo distances | `/room/` |
 
 All projects are listed at [joshkoppanalil.com/allproj](https://joshkoppanalil.com/allproj/).
 
