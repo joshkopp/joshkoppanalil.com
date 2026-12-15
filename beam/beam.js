@@ -19,6 +19,7 @@
   var HEADER = 11;   // ver u8, session u16, blob length u32, packet id u32
   var TRAILER = 4;   // crc32 of header + payload
   var LINK = 'https://joshkoppanalil.com/beam/#';
+  var UNIT_S = 284, UNIT = HEADER + UNIT_S + TRAILER; // the packet size every mode shares
 
   /* ---------- CRC32 ---------- */
   var CRC_T = new Uint32Array(256);
@@ -212,18 +213,35 @@
     return p;
   };
   Encoder.prototype.text = function (id) { return enc43(this.packet(id)); };
+  // n packets back to back (ids id..id+n-1) as one QR payload
+  Encoder.prototype.textUnits = function (id, n) {
+    var parts = [], len = 0, i;
+    for (i = 0; i < n; i++) { var p = this.packet(id + i); parts.push(p); len += p.length; }
+    var all = new Uint8Array(len), o = 0;
+    for (i = 0; i < n; i++) { all.set(parts[i], o); o += parts[i].length; }
+    return enc43(all);
+  };
 
   /* ---------- parse one scanned QR ---------- */
   function parse(text) {
     if (!text) return null;
     var h = text.indexOf('#');
     var s = h >= 0 ? text.slice(h + 1) : text;
-    return parseBytes(dec43(s));
+    var b = dec43(s);
+    if (!b) return null;
+    // one QR can carry several shared-size units (299 bytes each); otherwise it's a single packet
+    if (b.length >= UNIT && b.length % UNIT === 0) {
+      var out = [];
+      for (var i = 0; i < b.length; i += UNIT) { var pk = parseBytes(b.subarray(i, i + UNIT)); if (pk) out.push(pk); }
+      return out.length ? out : null;
+    }
+    var one = parseBytes(b);
+    return one ? [one] : null;
   }
   // A raw packet (header + body + crc32), from a QR frame or a Turbo tile.
   function parseBytes(p) {
     if (!p || p.length < HEADER + TRAILER + 1) return null;
-    var v = new DataView(p.buffer);
+    var v = new DataView(p.buffer, p.byteOffset, p.length);
     var S = p.length - HEADER - TRAILER;
     if (p[0] !== VERSION) return null;
     if (v.getUint32(HEADER + S) !== crc32(p, 0, HEADER + S)) return null;
@@ -362,7 +380,7 @@
   };
 
   var Beam = {
-    LINK: LINK, HEADER: HEADER, TRAILER: TRAILER,
+    LINK: LINK, HEADER: HEADER, TRAILER: TRAILER, UNIT: UNIT, UNIT_S: UNIT_S,
     crc32: crc32, enc43: enc43, dec43: dec43, indicesFor: indicesFor,
     packBlob: packBlob, unpackBlob: unpackBlob, capacity: capacity,
     Encoder: Encoder, Decoder: Decoder, parse: parse, parseBytes: parseBytes

@@ -45,7 +45,7 @@ self.onmessage = async function (e) {
   try { t = Turbo.decode(px, m.w, m.h); } catch (_) { t = null; }
   if (t && t.found && !t.far && !t.lost) { // a color frame: never needs the QR reader
     var bufs = t.packets.map(function (p) { return p.buffer; });
-    self.postMessage({ seq: m.seq, turbo: true, packets: bufs, good: t.good, tiles: t.tiles, layout: t.layout, levels: t.levels, found: true, buf: m.buf }, bufs.concat([m.buf]));
+    self.postMessage({ seq: m.seq, turbo: true, packets: bufs, good: t.good, tiles: t.tiles, layout: t.layout, levels: t.levels, tx: t.tx, ty: t.ty, found: true, buf: m.buf }, bufs.concat([m.buf]));
     return;
   }
   try {

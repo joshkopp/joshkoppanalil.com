@@ -117,13 +117,14 @@ textarea:focus{outline:none;border-color:var(--acc)}
 .recv{position:fixed;inset:0;z-index:20;background:#000;overflow:hidden}
 #cam{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .shade{position:absolute;inset:0;pointer-events:none}
-.aim{position:absolute;left:50%;top:46%;width:min(94vw,64vh,640px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:24px;box-shadow:0 0 0 200vmax rgba(0,0,0,.45);pointer-events:none}
+.aim{position:absolute;left:50%;top:46%;width:min(94vw,64vh,640px);aspect-ratio:1;max-height:80vh;transform:translate(-50%,-50%);border-radius:24px;box-shadow:0 0 0 200vmax rgba(0,0,0,.45);pointer-events:none}
 .aim i{position:absolute;width:34px;height:34px;border:3px solid #fff;transition:border-color .15s}
 .aim i:nth-child(1){left:-2px;top:-2px;border-right:0;border-bottom:0;border-top-left-radius:22px}
 .aim i:nth-child(2){right:-2px;top:-2px;border-left:0;border-bottom:0;border-top-right-radius:22px}
 .aim i:nth-child(3){left:-2px;bottom:-2px;border-right:0;border-top:0;border-bottom-left-radius:22px}
 .aim i:nth-child(4){right:-2px;bottom:-2px;border-left:0;border-top:0;border-bottom-right-radius:22px}
 .aim.hit i{border-color:var(--acc)}
+@media (orientation:landscape){.aim{width:min(92vw,calc(78vh * 16 / 9));aspect-ratio:16/9;top:48%}}
 .aim.lock{box-shadow:0 0 0 200vmax rgba(0,0,0,.55),0 0 0 1.5px rgba(255,225,77,.5)}
 .rtop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:12px;padding:max(14px,env(safe-area-inset-top)) 16px 14px}
 .rtop .ib{background:rgba(20,20,24,.7);border-color:rgba(255,255,255,.18);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
@@ -358,6 +359,8 @@ function capacity(code = CODES.std) {
   if (!CAP[k]) { CAP[k] = B.capacity(qrcode, code.v, code.ecl); CAP[k] -= CAP[k] % 4; }
   return CAP[k];
 }
+// how many shared 299-byte units fit in one QR code of this size
+function qrUnits(code = CODES.std) { return Math.max(1, Math.floor((B.capacity(qrcode, code.v, code.ecl) + B.HEADER + B.TRAILER) / B.UNIT)); }
 function qrFor(text, code = CODES.std) {
   const q = qrcode(code.v, code.ecl);
   q.addData(B.LINK, 'Byte');
@@ -385,9 +388,9 @@ const demo = (() => {
   function tick() {
     if (!enc) {
       const msg = new TextEncoder().encode('You just received this by light. Now open joshkoppanalil.com/beam on a computer and send yourself a file.');
-      enc = new B.Encoder(B.packBlob({ kind: 1, name: 'Message', type: 'text/plain', size: msg.length }, msg), capacity());
+      enc = new B.Encoder(B.packBlob({ kind: 1, name: 'Message', type: 'text/plain', size: msg.length }, msg), B.UNIT_S);
     }
-    paint(qrFor(enc.text(id++)), cv);
+    const n = qrUnits(); paint(qrFor(enc.textUnits(id, n)), cv); id += n;
   }
   return {
     start() { if (!timer) { tick(); timer = setInterval(tick, matchMedia('(prefers-reduced-motion: reduce)').matches ? 1500 : 250); } },
@@ -439,20 +442,21 @@ function sendText(t) {
 const MODES = {
   normal:    { fps: 12, code: CODES.std },
   ultra:     { fps: 24, code: CODES.dense, hint: 'Ultra packs twice the data per frame. <b>Hold your phone close so the code fills the square.</b>' },
-  turbo:     { fps: 60, tiles: 6, levels: 2, hint: 'Turbo is Beam\'s own 8-color code at 60 frames a second. <b>Fill the square with it and hold steady.</b> Scan the small QR with your phone\'s camera to open the receiver.' },
-  hyper:     { fps: 30, tiles: 6, levels: 4, hint: 'Hyper uses 64 colors, twice Turbo. <b>Get close so it fills the square, and hold steady.</b> Works best on newer phones.' },
-  ludicrous: { fps: 30, tiles: 8, levels: 4, hint: 'Ludicrous: 64 colors, 63 tiles a frame. <b>Needs a recent phone with a sharp camera. Fill the square and hold very steady.</b> If it stalls, use Hyper.' }
+  turbo:     { fps: 60, tiles: [10, 6], levels: 2, hint: 'Turbo is Beam\'s own 8-color code at 60 frames a second. <b>Hold your phone sideways, fill the box with it and hold steady.</b> Scan the small QR with your phone\'s camera to open the receiver.' },
+  hyper:     { fps: 30, tiles: [10, 6], levels: 4, hint: 'Hyper uses 64 colors, twice Turbo. <b>Phone sideways, close enough that it fills the box.</b> Works best on newer phones.' },
+  ludicrous: { fps: 30, tiles: [14, 8], levels: 4, hint: 'Ludicrous: 64 colors, 111 tiles a frame. <b>Needs a recent phone with a sharp camera. Phone sideways, fill the box, hold very steady.</b> If it stalls, use Hyper.' }
 };
 if (window.Turbo) Turbo.useQR(qrcode);
 const S = { enc: null, blob: null, mode: MODES.normal, id: 0, last: 0, tick: 0, frameMs: 16.7, raf: 0, small: document.createElement('canvas'), img: null, size: 0 };
-function lay(mode) { return Turbo.layout(mode.tiles, mode.levels); }
-function encoderFor(mode) { return new B.Encoder(S.blob, mode.tiles ? lay(mode).S : capacity(mode.code)); }
+function lay(mode) { return Turbo.layout(mode.tiles[0], mode.tiles[1], mode.levels); }
+// One encoder for the whole transfer: every mode speaks the same 299-byte unit, so switching modes keeps going.
+function encoderFor() { return new B.Encoder(S.blob, B.UNIT_S); }
 async function startBeam(meta, bytes) {
   if (bytes.length > 2 << 20) { $('pickMsg').classList.add('busy'); $('pickMsg').textContent = 'Packing…'; }
   const z = await squeeze(bytes);
   $('pickMsg').classList.remove('busy'); $('pickMsg').textContent = '';
   S.blob = B.packBlob({ kind: meta.kind, name: meta.name, type: meta.type, size: bytes.length, deflated: !!(z && z.deflated), zstd: !!(z && z.zstd) }, z ? z.data : bytes);
-  S.enc = encoderFor(S.mode);
+  S.enc = encoderFor();
   S.id = 0; S.last = 0; S.tick = 0;
   $('bName').textContent = meta.kind === 1 ? 'Text' : meta.name;
   show('vBeam');
@@ -462,7 +466,7 @@ async function startBeam(meta, bytes) {
   cancelAnimationFrame(S.raf);
   S.raf = requestAnimationFrame(loop);
 }
-function perFrame() { return S.mode.tiles ? lay(S.mode).PER_FRAME : 1; }
+function perFrame() { return S.mode.tiles ? lay(S.mode).PER_FRAME * lay(S.mode).UNITS : qrUnits(S.mode.code); }
 function updateMeta(size) {
   if (!S.enc) return;
   if (size != null) S.size = size;
@@ -478,34 +482,35 @@ function loop(t) {
   const hold = Math.max(1, Math.round(1000 / S.mode.fps / S.frameMs));
   if (S.tick++ % hold) return;
   const cv = $('qr'), ctx = cv.getContext('2d');
-  let N;
+  let NW, NH;
   if (S.mode.tiles) {
     const Ly = lay(S.mode);
-    N = Ly.N;
-    if (S.small.width !== N) { S.small.width = S.small.height = N; S.img = null; }
+    NW = Ly.NX; NH = Ly.NY;
+    if (S.small.width !== NW || S.small.height !== NH) { S.small.width = NW; S.small.height = NH; S.img = null; }
     const sctx = S.small.getContext('2d');
-    if (!S.img || S.img.width !== N) S.img = sctx.createImageData(N, N);
-    const pk = [];
-    for (let i = 0; i < Ly.PER_FRAME; i++) pk.push(S.enc.packet(S.id++));
-    Ly.render(S.img, pk, qrcode);
+    if (!S.img) S.img = sctx.createImageData(NW, NH);
+    const units = [];
+    for (let i = 0; i < Ly.PER_FRAME * Ly.UNITS; i++) units.push(S.enc.packet(S.id++));
+    Ly.render(S.img, units, qrcode);
     sctx.putImageData(S.img, 0, 0);
   } else {
-    N = paint(qrFor(S.enc.text(S.id++), S.mode.code), S.small);
+    const n = qrUnits(S.mode.code);
+    NW = NH = paint(qrFor(S.enc.textUnits(S.id, n), S.mode.code), S.small);
+    S.id += n;
   }
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(S.small, 0, 0, N, N, 0, 0, cv.width, cv.height);
+  ctx.drawImage(S.small, 0, 0, NW, NH, 0, 0, cv.width, cv.height);
 }
-function codeSize() { return S.mode.tiles ? lay(S.mode).N : S.mode.code.v * 4 + 17 + 8; }
+function codeSize() { if (S.mode.tiles) { const Ly = lay(S.mode); return [Ly.NX, Ly.NY]; } const n = S.mode.code.v * 4 + 17 + 8; return [n, n]; }
 // Size the code as big as the screen allows, with every module a whole number of device pixels.
 function layout() {
   if ($('vBeam').hidden) return;
   const box = $('qrbox').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  const N = codeSize();
-  const css = Math.max(120, Math.min(box.width, box.height) - 4);
-  const mod = Math.max(1, Math.floor(css * dpr / N));
+  const [NW, NH] = codeSize();
+  const mod = Math.max(1, Math.floor(Math.min((box.width - 4) * dpr / NW, (box.height - 4) * dpr / NH)));
   const cv = $('qr');
-  cv.width = cv.height = mod * N;
-  cv.style.width = cv.style.height = (mod * N / dpr) + 'px';
+  cv.width = mod * NW; cv.height = mod * NH;
+  cv.style.width = (mod * NW / dpr) + 'px'; cv.style.height = (mod * NH / dpr) + 'px';
   S.tick = 0;
 }
 addEventListener('resize', layout);
@@ -517,7 +522,8 @@ $('speed').addEventListener('click', e => {
   const mode = MODES[b.dataset.mode], old = S.mode;
   S.mode = mode;
   // A different code means a fresh stream; the phone notices within a few frames and starts over.
-  if (S.blob && (mode.code !== old.code || mode.tiles !== old.tiles || mode.levels !== old.levels)) { S.enc = encoderFor(mode); S.id = 0; layout(); }
+  // same packets in every mode, so the transfer just carries on in the new mode
+  if (mode !== old) layout();
   $('bhint').innerHTML = mode.hint || HINT;
   updateMeta();
 });
@@ -558,7 +564,7 @@ async function startRecv(firstPacket) {
   setTitle(); setTip('Point at the code on the other screen');
   makeWorkers();
   const token = R.token = (R.token || 0) + 1;
-  if (firstPacket) { take(firstPacket); if (R.dec.blob) return; }
+  if (firstPacket) { firstPacket.forEach(take); if (R.dec.blob) return; }
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     return camError('This browser can\'t use the camera here. Open joshkoppanalil.com/beam in Safari or Chrome.');
   }
@@ -610,37 +616,37 @@ function pump() {
   const w = R.workers.find(x => x.idle);
   if (!w || !v.videoWidth) { next(); return; }
   const crop = cropRect(v);
-  const D = Math.min(2160, Math.round(crop.s));
+  // decode at full camera resolution, up to 2880 px on the long side
+  const sc = Math.min(1, 2880 / Math.max(crop.w, crop.h)), DW = Math.round(crop.w * sc), DH = Math.round(crop.h * sc);
   w.idle = false;
   const seq = ++R.seq;
   // Fast path: crop + scale on the GPU, hand the bitmap to the worker; the page never touches the pixels.
   if (w.offscreen && !R.noBitmap && window.createImageBitmap) {
-    createImageBitmap(v, crop.x, crop.y, crop.s, crop.s, { resizeWidth: D, resizeHeight: D, resizeQuality: 'medium' })
-      .then(bmp => w.postMessage({ seq, w: D, h: D, bitmap: bmp }, [bmp]))
+    createImageBitmap(v, crop.x, crop.y, crop.w, crop.h, { resizeWidth: DW, resizeHeight: DH, resizeQuality: 'medium' })
+      .then(bmp => w.postMessage({ seq, w: DW, h: DH, bitmap: bmp }, [bmp]))
       .catch(() => { R.noBitmap = true; w.idle = true; });
     next();
     return;
   }
   const g = R.grab;
-  if (g.width !== D) { g.width = D; g.height = D; }
+  if (g.width !== DW || g.height !== DH) { g.width = DW; g.height = DH; }
   const ctx = g.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(v, crop.x, crop.y, crop.s, crop.s, 0, 0, D, D);
-  const img = ctx.getImageData(0, 0, D, D);
-  w.postMessage({ seq, w: D, h: D, buf: img.data.buffer }, [img.data.buffer]);
+  ctx.drawImage(v, crop.x, crop.y, crop.w, crop.h, 0, 0, DW, DH);
+  const img = ctx.getImageData(0, 0, DW, DH);
+  w.postMessage({ seq, w: DW, h: DH, buf: img.data.buffer }, [img.data.buffer]);
   next();
 }
-// The part of the camera image that sits under the on-screen square (video is object-fit: contain).
+// The part of the camera image under the on-screen box (video is object-fit: contain), plus a margin.
 function cropRect(v) {
   const vr = v.getBoundingClientRect(), ar = $('aim').getBoundingClientRect();
   const vw = v.videoWidth, vh = v.videoHeight;
   const k = Math.min(vr.width / vw, vr.height / vh);
   const ox = (vr.width - vw * k) / 2, oy = (vr.height - vh * k) / 2;
-  // a little margin around the square so a code touching the edge still reads
-  const pad = ar.width * 0.08;
-  let x = (ar.left - pad - vr.left - ox) / k, y = (ar.top - pad - vr.top - oy) / k, s = (ar.width + pad * 2) / k;
-  s = Math.min(s, vw, vh);
-  x = Math.max(0, Math.min(vw - s, x)); y = Math.max(0, Math.min(vh - s, y));
-  return { x, y, s };
+  const pad = Math.min(ar.width, ar.height) * 0.08;
+  let w = Math.min((ar.width + pad * 2) / k, vw), h = Math.min((ar.height + pad * 2) / k, vh);
+  let x = (ar.left - pad - vr.left - ox) / k, y = (ar.top - pad - vr.top - oy) / k;
+  x = Math.max(0, Math.min(vw - w, x)); y = Math.max(0, Math.min(vh - h, y));
+  return { x, y, w, h };
 }
 function onDecoded(w, m) {
   w.idle = true;
@@ -654,10 +660,12 @@ function onDecoded(w, m) {
   if (m.packets) {
     if (m.levels) tuneCamera(m.levels);
     for (const buf of m.packets) { const pk = B.parseBytes(new Uint8Array(buf)); if (pk) take(pk); }
+    // a widescreen frame read with the phone upright: suggest turning it (every few seconds at most)
+    if (m.tx && m.tx !== m.ty && innerHeight > innerWidth && performance.now() - (R.sidewaysTip || 0) > 4000) { R.sidewaysTip = performance.now(); setTip('Turn your phone sideways for full speed'); }
     if (!m.packets.length) setTip('Hold steady');
   } else if (m.text) {
-    const pk = B.parse(m.text);
-    if (pk) take(pk);
+    const pks = B.parse(m.text);
+    if (pks) pks.forEach(take);
     else if (!/JOSHKOPPANALIL\.COM\/B$/i.test(m.text) && ++R.foreign > 3 && !R.dec.K) setTip('That\'s a different QR code. Point at a Beam code.');
   } else if (m.far) setTip('Move closer so the code fills the square');
   else if (m.turboSeen) setTip('Hold steady');

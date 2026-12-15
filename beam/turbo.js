@@ -1,7 +1,7 @@
 /* Beam Turbo: a custom color barcode built for screen-to-camera speed.
  *
- * Frame layout (in cells, N×N):
- *   white margin (3) · black ring (2) · color reference ring of 2×2 blocks (2) · interior (T×T tiles)
+ * Frame layout (in cells, NX×NY, square or widescreen):
+ *   white margin (3) · black ring (2) · color reference ring of 2×2 blocks (2) · interior (TX×TY tiles)
  * The margin, rings and the top-left tile (a small QR link to the receiver) never change,
  * so the camera always has a steady edge to lock onto and known colors to calibrate against.
  * The other tiles flash. Each one is a whole fountain-code packet with its own Reed-Solomon
@@ -25,6 +25,12 @@
   var IN0 = M + 4;           // first interior cell (after the 2-cell black ring and the 2-cell reference ring)
   var RS_N = 180, RS_PAR = 30, RS_K = RS_N - RS_PAR; // RS(180,150) blocks: each fixes 15 bad bytes
   var LINK = 'HTTPS://JOSHKOPPANALIL.COM/B';     // QR alphanumeric mode; /B redirects to the receiver
+  // Every mode speaks the same packet unit: 11-byte header + 284 data bytes + CRC32 = 299 bytes.
+  // A frame or tile carries a whole number of units, so switching modes never restarts a transfer.
+  var UNIT_S = 284, UNIT = UNIT_S + 15;
+  var CRC_T = new Uint32Array(256);
+  (function () { for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; CRC_T[n] = c >>> 0; } })();
+  function crc32(b, s, e) { var c = 0xFFFFFFFF; for (var i = s; i < e; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
 
   /* ---------- Reed-Solomon over GF(256) ---------- */
   var EXP = new Uint8Array(512), LOG = new Uint8Array(256);
@@ -209,9 +215,10 @@
     // corners: top-left, top-right, bottom-right, bottom-left
     var oc = [meet(O[3], O[0]), meet(O[1], O[0]), meet(O[1], O[2]), meet(O[3], O[2])];
     var ic = [meet(I[3], I[0]), meet(I[1], I[0]), meet(I[1], I[2]), meet(I[3], I[2])];
-    var side = (Math.hypot(oc[1][0] - oc[0][0], oc[1][1] - oc[0][1]) + Math.hypot(oc[2][0] - oc[3][0], oc[2][1] - oc[3][1])) / 2;
+    var width = (Math.hypot(oc[1][0] - oc[0][0], oc[1][1] - oc[0][1]) + Math.hypot(oc[2][0] - oc[3][0], oc[2][1] - oc[3][1])) / 2;
+    var height = (Math.hypot(oc[3][0] - oc[0][0], oc[3][1] - oc[0][1]) + Math.hypot(oc[2][0] - oc[1][0], oc[2][1] - oc[1][1])) / 2, side = Math.max(width, height);
     var margin = (Math.hypot(ic[0][0] - oc[0][0], ic[0][1] - oc[0][1]) + Math.hypot(ic[2][0] - oc[2][0], ic[2][1] - oc[2][1])) / (2 * Math.SQRT2);
-    return { oc: oc, ic: ic, side: side, margin: margin };
+    return { oc: oc, ic: ic, side: side, width: width, height: height, margin: margin };
   }
   function project(H, u, v) {
     var z = H[6] * u + H[7] * v + 1;
@@ -230,16 +237,17 @@
     return WHITE[t];
   }
 
-  /* ---------- one layout = T×T tiles at L levels per channel ---------- */
+  /* ---------- one layout = TX×TY tiles at L levels per channel ---------- */
   var DBG = { v: null };
-  function make(T, L) {
+  function make(TX, TY, L) {
   var BITS = L === 4 ? 6 : 3, CMASK = (1 << BITS) - 1, NC = 1 << BITS;
   var RAW = Math.floor(TILE * TILE * BITS / 8);  // 360 or 720 bytes a tile
   var NB = RAW / RS_N;                           // RS blocks a tile: 2 or 4
   var PAYLOAD = NB * RS_K, PACKET = PAYLOAD - 1; // one Beam packet + 1 pad byte
-  var D = TILE * T, N = D + IN0 * 2;
+  var DX = TILE * TX, DY = TILE * TY, NX = DX + IN0 * 2, NY = DY + IN0 * 2, NN = DX * DY;
   var QR_TILE = 0, DATA_TILES = [];
-  for (var t = 0; t < T * T; t++) if (t !== QR_TILE) DATA_TILES.push(t);
+  for (var t = 0; t < TX * TY; t++) if (t !== QR_TILE) DATA_TILES.push(t);
+  var UNITS = Math.floor(PAYLOAD / UNIT);       // shared 299-byte packet units per tile: 1 or 2
   // screen value of each level, and of each color index c = (r*L + g)*L + b
   var LEVELS = L === 4 ? [0, 85, 170, 255] : [0, 255];
   var PAL = new Uint8Array(NC * 3), LVL = new Uint8Array(NC * 3);
@@ -311,23 +319,23 @@
   var REF = [], STATIC = null, QRMAP = null;
   function buildStatic(qrcode) {
     if (STATIC) return STATIC;
-    var s = new Uint8Array(N * N).fill(255), x, y;
-    for (y = 0; y < N; y++) for (x = 0; x < N; x++) {
-      var d = Math.min(x, y, N - 1 - x, N - 1 - y);
-      if (d < M) s[y * N + x] = WHITE_IDX;
-      else if (d <= M + 1) s[y * N + x] = 0;
+    var s = new Uint8Array(NX * NY).fill(255), x, y;
+    for (y = 0; y < NY; y++) for (x = 0; x < NX; x++) {
+      var d = Math.min(x, y, NX - 1 - x, NY - 1 - y);
+      if (d < M) s[y * NX + x] = WHITE_IDX;
+      else if (d <= M + 1) s[y * NX + x] = 0;
     }
     // reference ring: 2×2 blocks walked clockwise, stepping through every color.
     // Sampled at a block's center, a reference color stays pure even when the camera blurs.
-    var lo = M + 2, hi = N - M - 4, k = 0, pts = [], step = NC === 8 ? 3 : 23;
-    for (x = lo; x < hi; x += 2) pts.push([x, lo, 0]);
-    for (y = lo; y < hi; y += 2) pts.push([hi, y, 1]);
-    for (x = hi; x > lo; x -= 2) pts.push([x, hi, 2]);
-    for (y = hi; y > lo; y -= 2) pts.push([lo, y, 3]);
+    var lo = M + 2, hiX = NX - M - 4, hiY = NY - M - 4, k = 0, pts = [], step = NC === 8 ? 3 : 23;
+    for (x = lo; x < hiX; x += 2) pts.push([x, lo, 0]);
+    for (y = lo; y < hiY; y += 2) pts.push([hiX, y, 1]);
+    for (x = hiX; x > lo; x -= 2) pts.push([x, hiY, 2]);
+    for (y = hiY; y > lo; y -= 2) pts.push([lo, y, 3]);
     REF.length = 0;
     pts.forEach(function (p) {
       var c = (k++ * step) % NC;
-      for (var j = 0; j < 4; j++) s[(p[1] + (j >> 1)) * N + p[0] + (j & 1)] = c;
+      for (var j = 0; j < 4; j++) s[(p[1] + (j >> 1)) * NX + p[0] + (j & 1)] = c;
       REF.push({ x: p[0] + 0.5, y: p[1] + 0.5, c: c, side: p[2] });
     });
     // QR link in the top-left tile, 1 module per cell, centered with a light quiet zone
@@ -338,19 +346,20 @@
       var qy = y - off, qx = x - off;
       var dark = qy >= 0 && qx >= 0 && qy < n && qx < n && q.isDark(qy, qx);
       QRMAP[y * TILE + x] = dark ? 0 : 1;
-      s[(IN0 + y) * N + IN0 + x] = dark ? 0 : WHITE_IDX;
+      s[(IN0 + y) * NX + IN0 + x] = dark ? 0 : WHITE_IDX;
     }
     return (STATIC = s);
   }
-  function tileOrigin(t) { return [IN0 + (t % T) * TILE, IN0 + ((t / T) | 0) * TILE]; }
+  function tileOrigin(t) { return [IN0 + (t % TX) * TILE, IN0 + ((t / TX) | 0) * TILE]; }
 
   /* ---------- sender: draw a frame (1 px per cell) ---------- */
   var tmpCells = new Uint8Array(TILE * TILE), base = null;
-  function render(img, packets, qrcode) { // img: ImageData N×N; packets: one per data tile
+  // img: ImageData NX×NY; units: PER_FRAME·UNITS shared packet units, filled tile by tile
+  function render(img, units, qrcode) {
     var s = buildStatic(qrcode || qrLib), d = img.data, i, x, y;
     if (!base) {
-      base = new Uint8ClampedArray(N * N * 4);
-      for (i = 0; i < N * N; i++) {
+      base = new Uint8ClampedArray(NX * NY * 4);
+      for (i = 0; i < NX * NY; i++) {
         var c = s[i]; base[i * 4 + 3] = 255; if (c === 255) continue;
         base[i * 4] = PAL[c * 3]; base[i * 4 + 1] = PAL[c * 3 + 1]; base[i * 4 + 2] = PAL[c * 3 + 2];
       }
@@ -358,9 +367,11 @@
     d.set(base);
     for (var k = 0; k < DATA_TILES.length; k++) {
       var t = DATA_TILES[k], o = tileOrigin(t);
-      bytesToCells(tileBytes(packets[k], t), tmpCells);
+      var pk = new Uint8Array(PACKET);
+      for (var u = 0; u < UNITS; u++) pk.set(units[k * UNITS + u], u * UNIT);
+      bytesToCells(tileBytes(pk, t), tmpCells);
       for (y = 0; y < TILE; y++) {
-        var j = ((o[1] + y) * N + o[0]) * 4, r0 = y * TILE;
+        var j = ((o[1] + y) * NX + o[0]) * 4, r0 = y * TILE;
         for (x = 0; x < TILE; x++, j += 4) { var cc = tmpCells[r0 + x] * 3; d[j] = PAL[cc]; d[j + 1] = PAL[cc + 1]; d[j + 2] = PAL[cc + 2]; }
       }
     }
@@ -369,15 +380,17 @@
 
   /* ---------- receiver ---------- */
   // Sample one camera frame through homography H at rotation r. Returns what later steps need.
-  function sampler(d, w, h, geo) {
-    var src = [[0, 0], [N, 0], [N, N], [0, N], [M, M], [N - M, M], [N - M, N - M], [M, N - M]];
+  // Sample one camera frame through a homography. `swap`: the frame appears turned 90° in the image.
+  function sampler(d, w, h, geo, swap) {
+    var OW = swap ? NY : NX, OH = swap ? NX : NY;
+    var src = [[0, 0], [OW, 0], [OW, OH], [0, OH], [M, M], [OW - M, M], [OW - M, OH - M], [M, OH - M]];
     var H = homography(src, geo.oc.concat(geo.ic));
     if (!H) return null;
-    var cellPx = geo.side / N, rad = Math.max(0, Math.min(2, Math.floor(cellPx * 0.2)));
-    var H0 = H[0], H1 = H[1], H2 = H[2], H3 = H[3], H4 = H[4], H5 = H[5], H6 = H[6], H7 = H[7], HC = N / 2;
+    var cellPx = (geo.width / OW + geo.height / OH) / 2, rad = Math.max(0, Math.min(2, Math.floor(cellPx * 0.2)));
+    var H0 = H[0], H1 = H[1], H2 = H[2], H3 = H[3], H4 = H[4], H5 = H[5], H6 = H[6], H7 = H[7];
     function into(x, y, r, out, o) { // average RGB around the center of frame cell (x, y)
-      var dx = x + 0.5 - HC, dy = y + 0.5 - HC, u, v;
-      if (r === 0) { u = HC + dx; v = HC + dy; } else if (r === 1) { u = HC - dy; v = HC + dx; } else if (r === 2) { u = HC - dx; v = HC - dy; } else { u = HC + dy; v = HC - dx; }
+      var cx0 = x + 0.5, cy0 = y + 0.5, u, v;
+      if (r === 0) { u = cx0; v = cy0; } else if (r === 1) { u = NY - cy0; v = cx0; } else if (r === 2) { u = NX - cx0; v = NY - cy0; } else { u = cy0; v = NX - cx0; }
       var z = H6 * u + H7 * v + 1, cx = Math.round((H0 * u + H1 * v + H2) / z), cy = Math.round((H3 * u + H4 * v + H5) / z);
       var R = 0, Gr = 0, B = 0, n = 0;
       for (var yy = cy - rad; yy <= cy + rad; yy++) {
@@ -389,13 +402,14 @@
       }
       if (n) { out[o] = R / n; out[o + 1] = Gr / n; out[o + 2] = B / n; } else out[o] = out[o + 1] = out[o + 2] = 0;
     }
-    return { into: into, cellPx: cellPx };
+    return { into: into, cellPx: cellPx, swap: !!swap };
   }
   // Which way up is it? Correlate the QR tile's brightness with the known QR pattern at each rotation.
   function orient(S) {
     if (!STATIC) buildStatic(qrLib);
+    var rots = NX === NY ? [0, 1, 2, 3] : S.swap ? [1, 3] : [0, 2];
     var best = -1, score = -1, second = -1, tmp = new Float32Array(3);
-    for (var r = 0; r < 4; r++) {
+    rots.forEach(function (r) {
       var sl = 0, sp = 0, sll = 0, slp = 0, nq = 0;
       for (var y = 0; y < TILE; y += 1) for (var x = 0; x < TILE; x += 1) {
         S.into(IN0 + x, IN0 + y, r, tmp, 0);
@@ -405,7 +419,8 @@
       var cov = slp / nq - (sl / nq) * (sp / nq), vl = sll / nq - (sl / nq) * (sl / nq), vp = sp / nq - (sp / nq) * (sp / nq);
       var corr = vl > 0 && vp > 0 ? cov / Math.sqrt(vl * vp) : 0;
       if (corr > score) { second = score; score = corr; best = r; } else if (corr > second) second = corr;
-    }
+    });
+    // for 2 candidate rotations, how clearly the winner beats the loser; for 4, beats the runner-up
     return { r: best, score: score - Math.max(0, second) };
   }
   // Sample the reference blocks; fit how the camera maps screen colors: obs = A·v + b.
@@ -432,7 +447,7 @@
 
   // Decode one camera frame, given where the margin's corners are (and optionally the orientation).
   function decodeAt(d, w, h, geo, pre) {
-    var S = pre && pre.S || sampler(d, w, h, geo);
+    var S = pre && pre.S || sampler(d, w, h, geo, false);
     if (!S) return { found: false };
     if (S.cellPx < 2.4) return { found: true, far: true, packets: [] };
     var o0 = pre && pre.o || orient(S);
@@ -462,16 +477,17 @@
     }
 
     // Sample and un-mix every interior cell once.
-    var NI = D, W2 = NI + 2, U = new Float32Array(NI * NI * 3), tmp = new Float32Array(3);
-    var E = new Uint8Array(W2 * W2), isData = new Uint8Array(NI * NI);
-    for (y = -1; y <= NI; y++) for (x = -1; x <= NI; x++) {
-      var st = STATIC[(IN0 + y) * N + IN0 + x];
+    var W2 = DX + 2, U = new Float32Array(NN * 3), tmp = new Float32Array(3);
+    // isData: a cell carrying data (used in fits); isFixed: its value is known (static, or in a verified tile)
+    var E = new Uint8Array(W2 * (DY + 2)), isData = new Uint8Array(NN), isFixed = new Uint8Array(NN);
+    for (y = -1; y <= DY; y++) for (x = -1; x <= DX; x++) {
+      var st = STATIC[(IN0 + y) * NX + IN0 + x];
       E[(y + 1) * W2 + x + 1] = st === 255 ? 0 : st;
     }
-    for (y = 0; y < NI; y++) for (x = 0; x < NI; x++) {
-      q = y * NI + x;
+    for (y = 0; y < DY; y++) for (x = 0; x < DX; x++) {
+      q = y * DX + x;
       S.into(IN0 + x, IN0 + y, r, tmp, 0); unmix(tmp, 0, U, q * 3);
-      if (STATIC[(IN0 + y) * N + IN0 + x] === 255) isData[q] = 1;
+      if (STATIC[(IN0 + y) * NX + IN0 + x] === 255) isData[q] = 1; else isFixed[q] = 1;
     }
     // Where each color actually lands (un-mixed), measured on the reference ring. Falls back to the
     // per-channel levels for any color the ring didn't show. Measured centers absorb whatever
@@ -490,12 +506,13 @@
 
     // Regional gain per channel (glare, vignetting, tint across the frame). Start by matching each
     // region's spread of values to the spread the levels should have.
-    var RG = Math.max(4, T + 2), RS = NI / RG, gainA = new Float32Array(RG * RG * 3).fill(1), gainB = new Float32Array(RG * RG * 3);
-    var regionIdx = new Uint16Array(NI * NI);
-    for (y = 0; y < NI; y++) for (x = 0; x < NI; x++) regionIdx[y * NI + x] = Math.min(RG - 1, (y / RS) | 0) * RG + Math.min(RG - 1, (x / RS) | 0);
+    var RGX = Math.max(4, TX + 2), RGY = Math.max(4, TY + 2), NR = RGX * RGY, RSX = DX / RGX, RSY = DY / RGY;
+    var gainA = new Float32Array(NR * 3).fill(1), gainB = new Float32Array(NR * 3);
+    var regionIdx = new Uint16Array(NN);
+    for (y = 0; y < DY; y++) for (x = 0; x < DX; x++) regionIdx[y * DX + x] = Math.min(RGY - 1, (y / RSY) | 0) * RGX + Math.min(RGX - 1, (x / RSX) | 0);
     (function () {
-      var s1 = new Float64Array(RG * RG * 3), s2 = new Float64Array(RG * RG * 3), cnt = new Float64Array(RG * RG);
-      for (q = 0; q < NI * NI; q++) {
+      var s1 = new Float64Array(NR * 3), s2 = new Float64Array(NR * 3), cnt = new Float64Array(NR);
+      for (q = 0; q < NN; q++) {
         if (!isData[q]) continue;
         var rg = regionIdx[q]; cnt[rg]++;
         for (var c2 = 0; c2 < 3; c2++) { var v = U[q * 3 + c2]; s1[rg * 3 + c2] += v; s2[rg * 3 + c2] += v * v; }
@@ -504,7 +521,7 @@
         var em = 0, ev = 0;
         for (var l = 0; l < L; l++) em += LV[c3 * L + l] / L;
         for (l = 0; l < L; l++) ev += Math.pow(LV[c3 * L + l] - em, 2) / L;
-        for (var rg2 = 0; rg2 < RG * RG; rg2++) {
+        for (var rg2 = 0; rg2 < NR; rg2++) {
           var n2 = cnt[rg2]; if (n2 < 30) continue;
           var m = s1[rg2 * 3 + c3] / n2, vv = s2[rg2 * 3 + c3] / n2 - m * m;
           if (vv <= 0 || ev <= 0) continue;
@@ -514,15 +531,15 @@
         }
       }
     })();
-    var Z = new Float32Array(NI * NI * 3), GA = new Float32Array(NI * NI * 3), GB = new Float32Array(NI * NI * 3);
+    var Z = new Float32Array(NN * 3);
     function normalize() { // bilinear gains between region centers, then Z = (U - b) / a
-      for (y = 0; y < NI; y++) {
-        var vv = Math.max(0, Math.min(RG - 1.001, (y + 0.5) / RS - 0.5)), j0 = vv | 0, fv = vv - j0, j1 = j0 + 1;
-        for (x = 0; x < NI; x++) {
-          var uu = Math.max(0, Math.min(RG - 1.001, (x + 0.5) / RS - 0.5)), i0 = uu | 0, fu = uu - i0, i1 = i0 + 1;
-          q = y * NI + x;
+      for (y = 0; y < DY; y++) {
+        var vv = Math.max(0, Math.min(RGY - 1.001, (y + 0.5) / RSY - 0.5)), j0 = vv | 0, fv = vv - j0, j1 = j0 + 1;
+        for (x = 0; x < DX; x++) {
+          var uu = Math.max(0, Math.min(RGX - 1.001, (x + 0.5) / RSX - 0.5)), i0 = uu | 0, fu = uu - i0, i1 = i0 + 1;
+          q = y * DX + x;
           var w00 = (1 - fu) * (1 - fv), w10 = fu * (1 - fv), w01 = (1 - fu) * fv, w11 = fu * fv;
-          var r00 = (j0 * RG + i0) * 3, r10 = (j0 * RG + i1) * 3, r01 = (j1 * RG + i0) * 3, r11 = (j1 * RG + i1) * 3;
+          var r00 = (j0 * RGX + i0) * 3, r10 = (j0 * RGX + i1) * 3, r01 = (j1 * RGX + i0) * 3, r11 = (j1 * RGX + i1) * 3;
           for (var c4 = 0; c4 < 3; c4++) {
             var ga = gainA[r00 + c4] * w00 + gainA[r10 + c4] * w10 + gainA[r01 + c4] * w01 + gainA[r11 + c4] * w11;
             var gb = gainB[r00 + c4] * w00 + gainB[r10 + c4] * w10 + gainB[r01 + c4] * w01 + gainB[r11 + c4] * w11;
@@ -557,7 +574,7 @@
       return best;
     }
     normalize();
-    for (q = 0; q < NI * NI; q++) if (isData[q]) E[(((q / NI) | 0) + 1) * W2 + (q % NI) + 1] = decide(Z[q * 3], Z[q * 3 + 1], Z[q * 3 + 2]);
+    for (q = 0; q < NN; q++) if (isData[q]) E[(((q / DX) | 0) + 1) * W2 + (q % DX) + 1] = decide(Z[q * 3], Z[q * 3 + 1], Z[q * 3 + 2]);
 
     // Equalize, decision-directed. Blur is fitted in a brightness/color basis (an orthonormal
     // YCbCr-like rotation of RGB), with its own strength per component: cameras keep color at
@@ -566,14 +583,33 @@
     //  1. how much neighbours bleed in, per component (beta: edge neighbours, gamma: corners)
     //  2. regional gains refit against what each cell should look like given its neighbours
     //  3. subtract the bleed, decide every cell again
+    var DONE = new Array(DATA_TILES.length), cells = new Uint8Array(TILE * TILE), tconf = new Float32Array(TILE * TILE), locked = 0;
+    // Try every unverified tile; any that passes RS + CRC is locked: its exact cells are written back,
+    // so the next pass sees perfectly known neighbours, and it is never decided again.
+    function lockTiles() {
+      for (var ti2 = 0; ti2 < DATA_TILES.length; ti2++) {
+        if (DONE[ti2]) continue;
+        var t2 = DATA_TILES[ti2], o3 = tileOrigin(t2), ox2 = o3[0] - IN0, oy2 = o3[1] - IN0, yy, xx;
+        for (yy = 0; yy < TILE; yy++) for (xx = 0; xx < TILE; xx++) cells[yy * TILE + xx] = E[(oy2 + yy + 1) * W2 + ox2 + xx + 1];
+        var pk = tileDecode(cells, t2, null);
+        if (!pk || !unitsOk(pk)) continue;
+        DONE[ti2] = pk; locked++;
+        bytesToCells(tileBytes(pk, t2), cells);
+        for (yy = 0; yy < TILE; yy++) for (xx = 0; xx < TILE; xx++) {
+          E[(oy2 + yy + 1) * W2 + ox2 + xx + 1] = cells[yy * TILE + xx];
+          isFixed[(oy2 + yy) * DX + ox2 + xx] = 1;
+        }
+      }
+      return locked;
+    }
     var S3 = Math.sqrt(3), S2 = Math.sqrt(2), S6 = Math.sqrt(6);
     var TW = [1 / S3, 1 / S3, 1 / S3, 1 / S2, -1 / S2, 0, 1 / S6, 1 / S6, -2 / S6]; // rows: Y, C1, C2
     var CW = new Float32Array(NC * 3);
     for (c = 0; c < NC; c++) for (ch = 0; ch < 3; ch++) CW[c * 3 + ch] = TW[ch * 3] * CV[c * 3] + TW[ch * 3 + 1] * CV[c * 3 + 1] + TW[ch * 3 + 2] * CV[c * 3 + 2];
-    var ZW = new Float32Array(NI * NI * 3), NB4 = new Float32Array(NI * NI * 3), NBD = new Float32Array(NI * NI * 3);
+    var ZW = new Float32Array(NN * 3), NB4 = new Float32Array(NN * 3), NBD = new Float32Array(NN * 3);
     var beta = [0, 0, 0], gamma = [0, 0, 0], keep = [1, 1, 1];
     function toW() {
-      for (q = 0; q < NI * NI; q++) {
+      for (q = 0; q < NN; q++) {
         var z0 = Z[q * 3], z1 = Z[q * 3 + 1], z2 = Z[q * 3 + 2];
         ZW[q * 3] = TW[0] * z0 + TW[1] * z1 + TW[2] * z2; ZW[q * 3 + 1] = TW[3] * z0 + TW[4] * z1 + TW[5] * z2; ZW[q * 3 + 2] = TW[6] * z0 + TW[7] * z1 + TW[8] * z2;
       }
@@ -585,8 +621,8 @@
     var PASSES = L === 4 ? 4 : 3;
     for (var pass = 0; pass < PASSES; pass++) {
       toW();
-      for (y = 0; y < NI; y++) for (x = 0; x < NI; x++) {
-        q = y * NI + x; var e0 = (y + 1) * W2 + x + 1;
+      for (y = 0; y < DY; y++) for (x = 0; x < DX; x++) {
+        q = y * DX + x; var e0 = (y + 1) * W2 + x + 1;
         var c1 = E[e0 - 1] * 3, c2 = E[e0 + 1] * 3, c4 = E[e0 - W2] * 3, c5 = E[e0 + W2] * 3;
         var d1 = E[e0 - W2 - 1] * 3, d2 = E[e0 - W2 + 1] * 3, d4 = E[e0 + W2 - 1] * 3, d5 = E[e0 + W2 + 1] * 3;
         for (ch = 0; ch < 3; ch++) {
@@ -597,9 +633,9 @@
       // 1. blur, per component
       for (ch = 0; ch < 3; ch++) {
         var A11 = 0, A12 = 0, A22 = 0, b1 = 0, b2 = 0;
-        for (q = 0; q < NI * NI; q++) {
+        for (q = 0; q < NN; q++) {
           if (!isData[q]) continue;
-          var self = CW[E[(((q / NI) | 0) + 1) * W2 + (q % NI) + 1] * 3 + ch], yv = ZW[q * 3 + ch] - self, x1 = NB4[q * 3 + ch] - 4 * self, x2 = NBD[q * 3 + ch] - 4 * self;
+          var self = CW[E[(((q / DX) | 0) + 1) * W2 + (q % DX) + 1] * 3 + ch], yv = ZW[q * 3 + ch] - self, x1 = NB4[q * 3 + ch] - 4 * self, x2 = NBD[q * 3 + ch] - 4 * self;
           A11 += x1 * x1; A12 += x1 * x2; A22 += x2 * x2; b1 += x1 * yv; b2 += x2 * yv;
         }
         var det = A11 * A22 - A12 * A12, bt = 0, gm = 0;
@@ -608,16 +644,16 @@
         beta[ch] = bt; gamma[ch] = gm; keep[ch] = 1 - 4 * bt - 4 * gm;
       }
       // 2. regional gains: U = a * (blurred color, back in RGB) + b
-      var acc = new Float64Array(RG * RG * 15), pw = [0, 0, 0];
-      for (q = 0; q < NI * NI; q++) {
-        var rg3 = regionIdx[q] * 15, ob = E[(((q / NI) | 0) + 1) * W2 + (q % NI) + 1] * 3;
+      var acc = new Float64Array(NR * 15), pw = [0, 0, 0];
+      for (q = 0; q < NN; q++) {
+        var rg3 = regionIdx[q] * 15, ob = E[(((q / DX) | 0) + 1) * W2 + (q % DX) + 1] * 3;
         for (ch = 0; ch < 3; ch++) pw[ch] = keep[ch] * CW[ob + ch] + beta[ch] * NB4[q * 3 + ch] + gamma[ch] * NBD[q * 3 + ch];
         for (ch = 0; ch < 3; ch++) {
           var pr = TW[ch] * pw[0] + TW[3 + ch] * pw[1] + TW[6 + ch] * pw[2], ov = U[q * 3 + ch], A5 = rg3 + ch * 5;
           acc[A5] += pr; acc[A5 + 1] += ov; acc[A5 + 2] += pr * pr; acc[A5 + 3] += pr * ov; acc[A5 + 4]++;
         }
       }
-      for (i = 0; i < RG * RG * 3; i++) {
+      for (i = 0; i < NR * 3; i++) {
         var n5 = acc[i * 5 + 4], sx = acc[i * 5], sy = acc[i * 5 + 1], sxx = acc[i * 5 + 2], sxy = acc[i * 5 + 3], den5 = n5 * sxx - sx * sx;
         if (n5 < 20 || den5 <= 0) continue;
         var aa = (n5 * sxy - sx * sy) / den5;
@@ -627,9 +663,9 @@
       normalize(); toW();
       // 3. decide again
       var next = new Uint8Array(E), changed = 0;
-      for (q = 0; q < NI * NI; q++) {
-        if (!isData[q]) continue;
-        var eq = (((q / NI) | 0) + 1) * W2 + (q % NI) + 1;
+      for (q = 0; q < NN; q++) {
+        if (!isData[q] || isFixed[q]) continue;
+        var eq = (((q / DX) | 0) + 1) * W2 + (q % DX) + 1;
         next[eq] = decideW(
           (ZW[q * 3] - beta[0] * NB4[q * 3] - gamma[0] * NBD[q * 3]) / keep[0],
           (ZW[q * 3 + 1] - beta[1] * NB4[q * 3 + 1] - gamma[1] * NBD[q * 3 + 1]) / keep[1],
@@ -637,16 +673,18 @@
         if (next[eq] !== E[eq]) changed++;
       }
       E = next;
-      if (pass >= 1 && changed < NI * NI * 0.0005) break; // settled
+      // lock every tile that now passes its checks: its cells become exact for the next pass
+      if (lockTiles() === DATA_TILES.length) break;
+      if (pass >= 1 && changed < NN * 0.0005) break; // settled
     }
     if (DBG.v) { DBG.v.beta = beta; DBG.v.gamma = gamma; DBG.v.LV = Array.from(LV); }
 
     // How sure is each cell? Per channel: how much closer the value is to its chosen level than to
     // the next nearest level; the cell gets its least sure channel. Used for erasures.
-    var CONF = new Float32Array(NI * NI), zz = [0, 0, 0];
-    for (q = 0; q < NI * NI; q++) {
-      if (!isData[q]) continue;
-      var eqc = (((q / NI) | 0) + 1) * W2 + (q % NI) + 1, cd = E[eqc];
+    var CONF = new Float32Array(NN), zz = [0, 0, 0];
+    for (q = 0; q < NN; q++) {
+      if (!isData[q] || isFixed[q]) continue;
+      var eqc = (((q / DX) | 0) + 1) * W2 + (q % DX) + 1, cd = E[eqc];
       for (ch = 0; ch < 3; ch++) zz[ch] = (ZW[q * 3 + ch] - beta[ch] * NB4[q * 3 + ch] - gamma[ch] * NBD[q * 3 + ch]) / keep[ch];
       var r0 = TW[0] * zz[0] + TW[3] * zz[1] + TW[6] * zz[2], r1 = TW[1] * zz[0] + TW[4] * zz[1] + TW[7] * zz[2], r2 = TW[2] * zz[0] + TW[5] * zz[1] + TW[8] * zz[2];
       var rr = [r0, r1, r2], mc = 1e9;
@@ -657,18 +695,32 @@
       }
       CONF[q] = mc;
     }
-    var packets = [], good = 0, cells = new Uint8Array(TILE * TILE), tconf = new Float32Array(TILE * TILE);
     for (var ti = 0; ti < DATA_TILES.length; ti++) {
+      if (DONE[ti]) continue;
       var tt = DATA_TILES[ti], o2 = tileOrigin(tt), ox = o2[0] - IN0, oy = o2[1] - IN0;
-      for (y = 0; y < TILE; y++) for (x = 0; x < TILE; x++) { cells[y * TILE + x] = E[(oy + y + 1) * W2 + ox + x + 1]; tconf[y * TILE + x] = CONF[(oy + y) * NI + ox + x]; }
+      for (y = 0; y < TILE; y++) for (x = 0; x < TILE; x++) { cells[y * TILE + x] = E[(oy + y + 1) * W2 + ox + x + 1]; tconf[y * TILE + x] = CONF[(oy + y) * DX + ox + x]; }
       if (DBG.v) DBG.v[tt] = Uint8Array.from(cells);
       var p = tileDecode(cells, tt, tconf);
-      if (p) { packets.push(p); good++; }
+      if (p && unitsOk(p)) { DONE[ti] = p; }
+    }
+    var packets = [], good = 0;
+    for (ti = 0; ti < DATA_TILES.length; ti++) {
+      if (!DONE[ti]) continue;
+      good++;
+      for (var u = 0; u < UNITS; u++) packets.push(DONE[ti].slice(u * UNIT, (u + 1) * UNIT));
     }
     return { found: true, packets: packets, tiles: DATA_TILES.length, good: good };
   }
+  // every unit in a tile must carry a good CRC32 (catches the rare RS miscorrection)
+  function unitsOk(p) {
+    for (var u = 0; u < UNITS; u++) {
+      var o = u * UNIT, c = crc32(p, o, o + UNIT - 4);
+      if (((p[o + UNIT - 4] << 24) | (p[o + UNIT - 3] << 16) | (p[o + UNIT - 2] << 8) | p[o + UNIT - 1]) >>> 0 !== c) return false;
+    }
+    return true;
+  }
   return {
-    T: T, L: L, BITS: BITS, N: N, D: D, PER_FRAME: DATA_TILES.length, PACKET: PACKET, S: PACKET - 15,
+    TX: TX, TY: TY, L: L, BITS: BITS, NX: NX, NY: NY, N: Math.max(NX, NY), PER_FRAME: DATA_TILES.length, UNITS: UNITS, S: UNIT_S,
     build: buildStatic, render: render, decodeAt: decodeAt, sampler: sampler, orient: orient, calibrate: calibrate,
     tileBytes: tileBytes, tileDecode: tileDecode, bytesToCells: bytesToCells, cellsToBytes: cellsToBytes
   };
@@ -706,28 +758,37 @@
 
   var qrLib = (typeof qrcode !== 'undefined') ? qrcode : null;
   var LAYOUTS = {};
-  function layout(T, L) { var key = T + 'x' + (L || 2); return LAYOUTS[key] || (LAYOUTS[key] = make(T, L || 2)); }
-  // Every layout a sender may show: [tiles per side, levels per channel]
-  var KNOWN = [[5, 2], [6, 2], [6, 4], [8, 4]];
+  function layout(TX, TY, L) {
+    if (L === undefined) { L = TY; TY = TX; } // layout(T, L): square
+    var key = TX + 'x' + TY + 'x' + (L || 2);
+    return LAYOUTS[key] || (LAYOUTS[key] = make(TX, TY, L || 2));
+  }
+  // Every layout a sender may show: [tiles across, tiles down, levels per channel]
+  var KNOWN = [[10, 6, 2], [10, 6, 4], [14, 8, 4], [6, 6, 2], [6, 6, 4], [8, 8, 4]];
   // Decode one camera frame: find the margin, work out which layout it is, read every tile.
   function decode(d, w, h) {
     var geo = findCorners(d, w, h);
     if (!geo) return { found: false };
-    // The margin is M cells wide, so it tells us the cell size, and the side tells us how many cells.
-    var guess = geo.side / (geo.margin / M);
-    var Ts = [];
-    KNOWN.forEach(function (k) { if (Ts.indexOf(k[0]) < 0) Ts.push(k[0]); });
-    Ts.sort(function (a, b) { return Math.abs(TILE * a + IN0 * 2 - guess) - Math.abs(TILE * b + IN0 * 2 - guess); });
-    var cand = [Ts[0]];
-    if (Ts[1] && Math.abs(TILE * Ts[1] + IN0 * 2 - guess) < Math.abs(TILE * Ts[0] + IN0 * 2 - guess) + 12) cand.push(Ts[1]);
-    // geometry + orientation per candidate size; best QR correlation wins
+    // The margin is M cells wide, so it gives the cell size; width and height then give the grid.
+    var cell = geo.margin / M, gx = geo.width / cell, gy = geo.height / cell;
+    var shapes = [];
+    KNOWN.forEach(function (k) {
+      var key = k[0] + 'x' + k[1];
+      if (shapes.some(function (s2) { return s2.key === key; })) return;
+      var NXk = TILE * k[0] + IN0 * 2, NYk = TILE * k[1] + IN0 * 2;
+      shapes.push({ key: key, tx: k[0], ty: k[1], swap: false, err: Math.abs(NXk - gx) + Math.abs(NYk - gy) });
+      if (NXk !== NYk) shapes.push({ key: key + 's', tx: k[0], ty: k[1], swap: true, err: Math.abs(NYk - gx) + Math.abs(NXk - gy) });
+    });
+    shapes.sort(function (a2, b2) { return a2.err - b2.err; });
+    var cand = shapes.filter(function (s2) { return s2.err < shapes[0].err + 16; }).slice(0, 3);
+    // geometry + orientation per candidate shape; best QR correlation wins
     var best = null;
-    cand.forEach(function (Tn) {
-      var Ly = layout(Tn, 2), S = Ly.sampler(d, w, h, geo);
+    cand.forEach(function (c) {
+      var Ly = layout(c.tx, c.ty, 2), S = Ly.sampler(d, w, h, geo, c.swap);
       if (!S) return;
       if (S.cellPx < 2.4) { if (!best) best = { far: true }; return; }
       var o = Ly.orient(S);
-      if (!best || best.far || o.score > best.o.score) best = { T: Tn, S: S, o: o };
+      if (!best || best.far || o.score > best.o.score) best = { tx: c.tx, ty: c.ty, S: S, o: o };
     });
     if (!best) return { found: false };
     if (best.far) return { found: true, far: true, packets: [] };
@@ -735,17 +796,17 @@
     // 8 or 64 colors? The reference ring fits one color model far better than the other.
     var pick = null;
     KNOWN.forEach(function (k) {
-      if (k[0] !== best.T) return;
-      var Ly = layout(k[0], k[1]), cal = Ly.calibrate(best.S, best.o.r);
+      if (k[0] !== best.tx || k[1] !== best.ty) return;
+      var Ly = layout(k[0], k[1], k[2]), cal = Ly.calibrate(best.S, best.o.r);
       if (cal && (!pick || cal.err < pick.cal.err)) pick = { Ly: Ly, cal: cal };
     });
     if (!pick) return { found: true, packets: [], lost: true };
     var r = pick.Ly.decodeAt(d, w, h, geo, { S: best.S, o: best.o, cal: pick.cal });
-    r.layout = pick.Ly.T; r.levels = pick.Ly.L;
+    r.tx = pick.Ly.TX; r.ty = pick.Ly.TY; r.levels = pick.Ly.L; r.layout = pick.Ly.TX + 'x' + pick.Ly.TY;
     return r;
   }
   var Turbo = {
-    M: M, TILE: TILE, IN0: IN0, LINK: LINK,
+    M: M, TILE: TILE, IN0: IN0, LINK: LINK, UNIT: UNIT, UNIT_S: UNIT_S, KNOWN: KNOWN,
     layout: layout,
     useQR: function (q) { qrLib = q; },
     decode: decode,
