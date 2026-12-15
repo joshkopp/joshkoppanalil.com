@@ -228,10 +228,11 @@ footer a{color:var(--mute);text-decoration:none}
       <button type="button" role="radio" data-fps="6" aria-checked="false">Slow</button>
       <button type="button" role="radio" data-fps="12" aria-checked="true">Normal</button>
       <button type="button" role="radio" data-fps="20" aria-checked="false">Fast</button>
+      <button type="button" role="radio" data-fps="24" data-dense="1" aria-checked="false">Ultra</button>
     </div>
     <button class="ib" id="fs" type="button" aria-label="Fullscreen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <button class="stop" id="stop" type="button">Stop</button>
-    <p class="bhint">On your phone, <b>open the camera, point it here and tap the link.</b> Keep the whole code in view.</p>
+    <p class="bhint" id="bhint">On your phone, <b>open the camera, point it here and tap the link.</b> Keep the whole code in view.</p>
   </div>
 </section>
 
@@ -276,7 +277,9 @@ footer a{color:var(--mute);text-decoration:none}
 'use strict';
 const $ = id => document.getElementById(id);
 const B = window.Beam;
-const QR_VERSION = 20, QR_ECL = 'M';        // 97×97 modules, ~600 bytes a frame
+// Normal code: version 20 (97×97 modules, ~600 bytes a frame, medium error correction).
+// Ultra code: version 25 (117×117, ~1.2 KB a frame, light error correction). Twice the data, needs the phone closer.
+const CODES = { std: { v: 20, ecl: 'M' }, dense: { v: 25, ecl: 'L' } };
 const MAX_BYTES = 10 * 1024 * 1024;
 const OVERHEAD = 1.08;                       // fountain codes need a few % more frames than chunks
 const mobile = matchMedia('(pointer:coarse)').matches;
@@ -327,11 +330,15 @@ async function unsqueeze(bytes) {
 }
 
 /* ---------- drawing a QR frame ---------- */
-let CAP = 0;
+const CAP = {};
 // bytes per frame, rounded to a multiple of 4 so the XORs run on 32-bit words
-function capacity() { if (!CAP) { CAP = B.capacity(qrcode, QR_VERSION, QR_ECL); CAP -= CAP % 4; } return CAP; }
-function qrFor(text) {
-  const q = qrcode(QR_VERSION, QR_ECL);
+function capacity(code = CODES.std) {
+  const k = code.v + code.ecl;
+  if (!CAP[k]) { CAP[k] = B.capacity(qrcode, code.v, code.ecl); CAP[k] -= CAP[k] % 4; }
+  return CAP[k];
+}
+function qrFor(text, code = CODES.std) {
+  const q = qrcode(code.v, code.ecl);
   q.addData(B.LINK, 'Byte');
   q.addData(text, 'Alphanumeric');
   q.make();
@@ -406,11 +413,12 @@ function sendText(t) {
   startBeam({ kind: 1, name: 'Text', type: 'text/plain' }, bytes);
 }
 
-const S = { enc: null, id: 0, fps: 12, last: 0, raf: 0, small: document.createElement('canvas'), size: 0 };
+const S = { enc: null, blob: null, code: CODES.std, id: 0, fps: 12, last: 0, raf: 0, small: document.createElement('canvas'), size: 0 };
 async function startBeam(meta, bytes) {
   const z = await squeeze(bytes);
   const blob = B.packBlob({ kind: meta.kind, name: meta.name, type: meta.type, size: bytes.length, deflated: !!z }, z || bytes);
-  S.enc = new B.Encoder(blob, capacity());
+  S.blob = blob;
+  S.enc = new B.Encoder(blob, capacity(S.code));
   S.id = 0; S.last = 0;
   $('bName').textContent = meta.kind === 1 ? 'Text' : meta.name;
   show('vBeam');
@@ -430,7 +438,7 @@ function loop(t) {
   S.raf = requestAnimationFrame(loop);
   if (t - S.last < 1000 / S.fps - 4) return;
   S.last = t;
-  const N = paint(qrFor(S.enc.text(S.id++)), S.small);
+  const N = paint(qrFor(S.enc.text(S.id++), S.code), S.small);
   const cv = $('qr'), ctx = cv.getContext('2d');
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(S.small, 0, 0, N, N, 0, 0, cv.width, cv.height);
@@ -439,7 +447,7 @@ function loop(t) {
 function layout() {
   if ($('vBeam').hidden) return;
   const box = $('qrbox').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  const N = QR_VERSION * 4 + 17 + 8;
+  const N = S.code.v * 4 + 17 + 8;
   const css = Math.max(120, Math.min(box.width, box.height) - 4);
   const mod = Math.max(1, Math.floor(css * dpr / N));
   const cv = $('qr');
@@ -449,10 +457,21 @@ function layout() {
 }
 addEventListener('resize', layout);
 document.addEventListener('fullscreenchange', () => setTimeout(layout, 60));
+const HINT = $('bhint').innerHTML;
 $('speed').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   $('speed').querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', x === b));
-  S.fps = +b.dataset.fps; updateMeta();
+  S.fps = +b.dataset.fps;
+  const code = b.dataset.dense ? CODES.dense : CODES.std;
+  if (code !== S.code) {
+    // A different code size means a fresh stream; the phone notices within a few frames and starts over.
+    S.code = code;
+    if (S.blob) { S.enc = new B.Encoder(S.blob, capacity(code)); S.id = 0; layout(); }
+  }
+  $('bhint').innerHTML = code === CODES.dense
+    ? 'Ultra packs twice the data per frame. <b>Hold your phone close so the code fills the square.</b> Pick it before you start scanning.'
+    : HINT;
+  updateMeta();
 });
 $('fs').addEventListener('click', () => {
   const el = $('vBeam');
@@ -462,7 +481,7 @@ $('fs').addEventListener('click', () => {
 });
 $('stop').addEventListener('click', () => { stopBeam(); show('vPick'); });
 function stopBeam() {
-  cancelAnimationFrame(S.raf); S.raf = 0; S.enc = null;
+  cancelAnimationFrame(S.raf); S.raf = 0; S.enc = null; S.blob = null;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   keepAwake(false);
 }
@@ -543,7 +562,7 @@ function pump() {
   const w = R.workers.find(x => x.idle);
   if (!w || !v.videoWidth) { next(); return; }
   const crop = cropRect(v);
-  const D = Math.min(1000, Math.round(crop.s));
+  const D = Math.min(1280, Math.round(crop.s));
   const g = R.grab;
   if (g.width !== D) { g.width = D; g.height = D; }
   const ctx = g.getContext('2d', { willReadFrequently: true });
