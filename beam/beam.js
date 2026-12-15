@@ -203,7 +203,7 @@
   }
   Encoder.prototype.packet = function (id) {
     var S = this.S, p = new Uint8Array(HEADER + S + TRAILER), v = new DataView(p.buffer);
-    p[0] = VERSION;
+    p[0] = VERSION | (this.listening ? 0x80 : 0); // top bit: the sender is listening for the phone (Auto)
     v.setUint16(1, this.session);
     v.setUint32(3, this.L);
     v.setUint32(7, id >>> 0);
@@ -243,11 +243,11 @@
     if (!p || p.length < HEADER + TRAILER + 1) return null;
     var v = new DataView(p.buffer, p.byteOffset, p.length);
     var S = p.length - HEADER - TRAILER;
-    if (p[0] !== VERSION) return null;
+    if ((p[0] & 0x7F) !== VERSION) return null;
     if (v.getUint32(HEADER + S) !== crc32(p, 0, HEADER + S)) return null;
     var L = v.getUint32(3);
     if (L < 13 || L > 64 * 1024 * 1024) return null;
-    return { session: v.getUint16(1), L: L, S: S, K: Math.max(1, Math.ceil(L / S)), id: v.getUint32(7), body: p.subarray(HEADER, HEADER + S) };
+    return { session: v.getUint16(1), L: L, S: S, K: Math.max(1, Math.ceil(L / S)), id: v.getUint32(7), body: p.subarray(HEADER, HEADER + S), listening: !!(p[0] & 0x80) };
   }
 
   /* ---------- Decoder ---------- */

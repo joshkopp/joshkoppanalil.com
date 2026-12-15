@@ -225,6 +225,90 @@
     return [(H[0] * u + H[1] * v + H[2]) / z, (H[3] * u + H[4] * v + H[5]) / z];
   }
 
+  /* LDPC (irregular repeat-accumulate) for Beam tiles.
+   * Every info bit joins DV random checks; check j also links parity bits p[j-1] and p[j]
+   * (the "accumulator"), so encoding is linear-time: p[j] = p[j-1] ^ xor(info bits in check j).
+   * Decoding: layered normalized min-sum on log-likelihood ratios (positive = bit 0), stopping as soon
+   * as every check is satisfied. */
+  function makeLdpc(n, k, seed) {
+    var m = n - k, DV = 3, i, j;
+    // deterministic PRNG
+    var s = seed >>> 0 || 1;
+    function rnd() { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; }
+    // spread info-bit edges evenly over checks: DV copies of each info bit, shuffled, dealt to checks
+    var slots = new Int32Array(k * DV);
+    for (i = 0; i < k * DV; i++) slots[i] = i % k;
+    for (i = slots.length - 1; i > 0; i--) { j = (rnd() * (i + 1)) | 0; var t = slots[i]; slots[i] = slots[j]; slots[j] = t; }
+    var chkInfo = []; for (j = 0; j < m; j++) chkInfo.push([]);
+    for (i = 0; i < slots.length; i++) {
+      var c = i % m, v = slots[i], tries = 0;
+      while (chkInfo[c].indexOf(v) >= 0 && tries++ < m) c = (c + 1) % m; // no repeated bit in one check
+      chkInfo[c].push(v);
+    }
+    // CSR: for check j, variables = its info bits, then parity j-1 (if j>0) and parity j. Parity bit j is variable k + j.
+    var start = new Int32Array(m + 1), edges = [];
+    for (j = 0; j < m; j++) {
+      start[j] = edges.length;
+      for (i = 0; i < chkInfo[j].length; i++) edges.push(chkInfo[j][i]);
+      if (j > 0) edges.push(k + j - 1);
+      edges.push(k + j);
+    }
+    start[m] = edges.length;
+    var EV = Int32Array.from(edges), E = EV.length;
+    var infoChecks = chkInfo.map(function (a) { return Int32Array.from(a); });
+
+    function encode(u) { // u: Uint8Array(k) of 0/1 -> codeword Uint8Array(n)
+      var cw = new Uint8Array(n); cw.set(u);
+      var p = 0;
+      for (var j2 = 0; j2 < m; j2++) {
+        var x = p, a = infoChecks[j2];
+        for (var q = 0; q < a.length; q++) x ^= u[a[q]];
+        cw[k + j2] = x; p = x;
+      }
+      return cw;
+    }
+    function checksOk(bits) {
+      for (var j2 = 0; j2 < m; j2++) { var x = 0; for (var e = start[j2]; e < start[j2 + 1]; e++) x ^= bits[EV[e]]; if (x) return false; }
+      return true;
+    }
+    var Lp = new Float32Array(n), R = new Float32Array(E), Q = new Float32Array(64), hard = new Uint8Array(n);
+    // llr: Float32Array(n), positive means "bit is 0". Returns the k info bits, or null.
+    // maxUnsat: give up straight away if more than this share of checks fail on the raw guesses
+    // (past about a third, the tile is too damaged for LDPC to recover, so don't spend time on it).
+    function decode(llr, maxIter, maxUnsat) {
+      for (var v = 0; v < n; v++) { Lp[v] = llr[v]; hard[v] = llr[v] < 0 ? 1 : 0; }
+      var bad = 0;
+      for (var j3 = 0; j3 < m; j3++) { var x3 = 0; for (var e3 = start[j3]; e3 < start[j3 + 1]; e3++) x3 ^= hard[EV[e3]]; bad += x3; }
+      if (!bad) return hard.slice(0, k);
+      if (maxUnsat && bad > m * maxUnsat) return null;
+      R.fill(0);
+      for (var it = 0; it < maxIter; it++) {
+        for (var j2 = 0; j2 < m; j2++) {
+          var e0 = start[j2], e1 = start[j2 + 1], min1 = 1e9, min2 = 1e9, idx = -1, sgn = 0, d;
+          for (var e = e0, q = 0; e < e1; e++, q++) {
+            var qv = Lp[EV[e]] - R[e]; Q[q] = qv;
+            if (qv < 0) { sgn ^= 1; qv = -qv; }
+            if (qv < min1) { min2 = min1; min1 = qv; idx = q; } else if (qv < min2) min2 = qv;
+          }
+          for (e = e0, q = 0; e < e1; e++, q++) {
+            var qq = Q[q], mag = (q === idx ? min2 : min1) * 0.8, neg = sgn ^ (qq < 0 ? 1 : 0);
+            var r = neg ? -mag : mag;
+            R[e] = r; Lp[EV[e]] = qq + r;
+          }
+        }
+        for (v = 0; v < n; v++) hard[v] = Lp[v] < 0 ? 1 : 0;
+        if (checksOk(hard)) return hard.slice(0, k);
+      }
+      return null;
+    }
+    function unsatisfied(bits) {
+      var bad = 0;
+      for (var j2 = 0; j2 < m; j2++) { var x = 0; for (var e = start[j2]; e < start[j2 + 1]; e++) x ^= bits[EV[e]]; bad += x; }
+      return bad;
+    }
+    return { n: n, k: k, m: m, edges: E, start: start, ev: EV, encode: encode, decode: decode, unsatisfied: unsatisfied };
+  }
+
   /* ---------- whitening, so no tile ever shows big flat areas ---------- */
   var WHITE = [], WHITE_LEN = 1024;
   function white(t) {
@@ -241,13 +325,20 @@
   var DBG = { v: null };
   function make(TX, TY, L) {
   var BITS = L === 4 ? 6 : 3, CMASK = (1 << BITS) - 1, NC = 1 << BITS;
-  var RAW = Math.floor(TILE * TILE * BITS / 8);  // 360 or 720 bytes a tile
-  var NB = RAW / RS_N;                           // RS blocks a tile: 2 or 4
-  var PAYLOAD = NB * RS_K, PACKET = PAYLOAD - 1; // one Beam packet + 1 pad byte
+  // Each tile is one LDPC codeword: TILE²·BITS bits, carrying 1 (8 colors) or 2 (64 colors) shared units
+  // at about rate 0.83, with soft decisions from every cell's measured color.
+  var NBITS = TILE * TILE * BITS, UNITS = L === 4 ? 2 : 1, PACKET = UNITS * UNIT, KBITS = PACKET * 8;
+  var LD = makeLdpc(NBITS, KBITS, 0x5EED ^ (NBITS * 2654435761));
+  // a fixed shuffle of codeword bits across the tile's cells, so one bad cell hits many different checks
+  var PERM = (function () {
+    var p = new Int32Array(NBITS), s2 = 0x13572468 ^ NBITS, i2, j2;
+    for (i2 = 0; i2 < NBITS; i2++) p[i2] = i2;
+    for (i2 = NBITS - 1; i2 > 0; i2--) { s2 ^= s2 << 13; s2 ^= s2 >>> 17; s2 ^= s2 << 5; j2 = ((s2 >>> 0) % (i2 + 1)); var tq = p[i2]; p[i2] = p[j2]; p[j2] = tq; }
+    return p;
+  })();
   var DX = TILE * TX, DY = TILE * TY, NX = DX + IN0 * 2, NY = DY + IN0 * 2, NN = DX * DY;
   var QR_TILE = 0, DATA_TILES = [];
   for (var t = 0; t < TX * TY; t++) if (t !== QR_TILE) DATA_TILES.push(t);
-  var UNITS = Math.floor(PAYLOAD / UNIT);       // shared 299-byte packet units per tile: 1 or 2
   // screen value of each level, and of each color index c = (r*L + g)*L + b
   var LEVELS = L === 4 ? [0, 85, 170, 255] : [0, 255];
   var PAL = new Uint8Array(NC * 3), LVL = new Uint8Array(NC * 3);
@@ -259,60 +350,39 @@
   var WHITE_IDX = NC - 1;
 
   /* ---------- tile <-> cells ---------- */
-  function tileBytes(packet, t) { // packet -> RAW bytes: NB interleaved RS codewords, whitened
-    var pay = new Uint8Array(PAYLOAD); pay.set(packet.subarray(0, PAYLOAD));
-    var raw = new Uint8Array(RAW), msg = new Uint8Array(RS_K), b, i;
-    for (b = 0; b < NB; b++) {
-      for (i = 0; i < RS_K; i++) msg[i] = pay[i * NB + b];
-      var cw = rsEncode(msg);
-      for (i = 0; i < RS_N; i++) raw[i * NB + b] = cw[i];
-    }
-    var w = white(t);
-    for (i = 0; i < RAW; i++) raw[i] ^= w[i];
-    return raw;
-  }
-  function bytesToCells(raw, out) {
-    var acc = 0, n = 0, bi = 0;
-    for (var c = 0; c < TILE * TILE; c++) {
-      if (n < BITS) { acc = (acc << 8) | (bi < raw.length ? raw[bi++] : 0); n += 8; }
-      out[c] = (acc >> (n - BITS)) & CMASK; n -= BITS; acc &= (1 << n) - 1;
+  // Bits in a cell: per channel, its level as a Gray code (8 colors: 1 bit; 64 colors: 2 bits),
+  // so a level read one step off flips only one bit.
+  function wbit(t, i) { var w = white(t); return (w[i >> 3] >> (7 - (i & 7))) & 1; }
+  // packet bytes -> the tile's cells (color indexes)
+  function tileCells(packet, t, out) {
+    var u = new Uint8Array(KBITS), i, c, ch;
+    for (i = 0; i < KBITS; i++) u[i] = (packet[i >> 3] >> (7 - (i & 7))) & 1;
+    var cw = LD.encode(u), cellBits = new Uint8Array(NBITS), w = white(t);
+    for (i = 0; i < NBITS; i++) cellBits[PERM[i]] = cw[i] ^ ((w[i >> 3] >> (7 - (i & 7))) & 1);
+    for (c = 0; c < TILE * TILE; c++) {
+      var col = 0, o = c * BITS;
+      if (L === 2) col = (cellBits[o] << 2) | (cellBits[o + 1] << 1) | cellBits[o + 2];
+      else for (ch = 0; ch < 3; ch++) { var g = (cellBits[o + ch * 2] << 1) | cellBits[o + ch * 2 + 1]; col = col * 4 + (g ^ (g >> 1)); }
+      out[c] = col;
     }
     return out;
   }
-  function cellsToBytes(cells) {
-    var raw = new Uint8Array(RAW), acc = 0, n = 0, o = 0;
-    for (var c = 0; c < cells.length && o < RAW; c++) {
-      acc = (acc << BITS) | cells[c]; n += BITS;
-      if (n >= 8) { raw[o++] = (acc >> (n - 8)) & 255; n -= 8; acc &= (1 << n) - 1; }
-    }
-    return raw;
+  // per-bit confidences for one tile (cellLlr: TILE²·BITS values, positive = bit 0) -> packet, or null
+  var LLR = new Float32Array(NBITS);
+  // a tile's cell confidences -> its codeword's bit confidences (undo the shuffle and whitening)
+  function codewordLlr(cellLlr, t, out) {
+    var w = white(t);
+    for (var i = 0; i < NBITS; i++) { var v = cellLlr[PERM[i]]; out[i] = ((w[i >> 3] >> (7 - (i & 7))) & 1) ? -v : v; }
+    return out;
   }
-  // conf (optional): how sure the decoder was of each cell. If a block has too many errors,
-  // retry treating the least certain bytes as erasures.
-  function tileDecode(cells, t, conf) {
-    var raw = cellsToBytes(cells), w = white(t), i, b;
-    for (i = 0; i < RAW; i++) raw[i] ^= w[i];
-    var p = new Uint8Array(PACKET), cw = new Uint8Array(RS_N), bconf = null;
-    for (b = 0; b < NB; b++) {
-      for (i = 0; i < RS_N; i++) cw[i] = raw[i * NB + b];
-      var dm = rsDecode(cw);
-      if (!dm && conf) {
-        if (!bconf) { // a byte is as sure as its least sure cell
-          bconf = new Float32Array(RAW).fill(1e9);
-          for (var c = 0; c < TILE * TILE; c++) {
-            var b0 = (c * BITS) >> 3, b1 = ((c + 1) * BITS - 1) >> 3;
-            for (var bb = b0; bb <= b1 && bb < RAW; bb++) if (conf[c] < bconf[bb]) bconf[bb] = conf[c];
-          }
-        }
-        var order = [];
-        for (i = 0; i < RS_N; i++) order.push(i);
-        order.sort(function (x, y) { return bconf[x * NB + b] - bconf[y * NB + b]; });
-        for (var ne = 6; ne <= 24 && !dm; ne += 6) dm = rsDecode(cw, order.slice(0, ne));
-      }
-      if (!dm) return null;
-      for (i = 0; i < RS_K; i++) { var at = i * NB + b; if (at < PACKET) p[at] = dm[i]; }
-    }
+  function bitsToPacket(u) {
+    var p = new Uint8Array(PACKET);
+    for (var i = 0; i < KBITS; i++) if (u[i]) p[i >> 3] |= 1 << (7 - (i & 7));
     return p;
+  }
+  function tileSoftDecode(cellLlr, t, iters) {
+    var u = LD.decode(codewordLlr(cellLlr, t, LLR), iters, iters > 10 ? 0.42 : 0.3);
+    return u ? bitsToPacket(u) : null;
   }
 
   /* ---------- the static part of the frame ---------- */
@@ -369,7 +439,7 @@
       var t = DATA_TILES[k], o = tileOrigin(t);
       var pk = new Uint8Array(PACKET);
       for (var u = 0; u < UNITS; u++) pk.set(units[k * UNITS + u], u * UNIT);
-      bytesToCells(tileBytes(pk, t), tmpCells);
+      tileCells(pk, t, tmpCells);
       for (y = 0; y < TILE; y++) {
         var j = ((o[1] + y) * NX + o[0]) * 4, r0 = y * TILE;
         for (x = 0; x < TILE; x++, j += 4) { var cc = tmpCells[r0 + x] * 3; d[j] = PAL[cc]; d[j + 1] = PAL[cc + 1]; d[j + 2] = PAL[cc + 2]; }
@@ -446,7 +516,11 @@
   }
 
   // Decode one camera frame, given where the margin's corners are (and optionally the orientation).
-  function decodeAt(d, w, h, geo, pre) {
+  // A generator: each time it needs a batch of tiles LDPC-decoded it yields the request
+  // { ld, iters, maxUnsat, llrs } and expects back an array of decoded bits (or null) per tile,
+  // so the same code can run the LDPC on the CPU (runSync) or on the GPU (async).
+  function decodeAt(d, w, h, geo, pre) { return runSync(decodeAtGen(d, w, h, geo, pre)); }
+  function* decodeAtGen(d, w, h, geo, pre) {
     var S = pre && pre.S || sampler(d, w, h, geo, false);
     if (!S) return { found: false };
     if (S.cellPx < 2.4) return { found: true, far: true, packets: [] };
@@ -583,18 +657,62 @@
     //  1. how much neighbours bleed in, per component (beta: edge neighbours, gamma: corners)
     //  2. regional gains refit against what each cell should look like given its neighbours
     //  3. subtract the bleed, decide every cell again
-    var DONE = new Array(DATA_TILES.length), cells = new Uint8Array(TILE * TILE), tconf = new Float32Array(TILE * TILE), locked = 0;
-    // Try every unverified tile; any that passes RS + CRC is locked: its exact cells are written back,
-    // so the next pass sees perfectly known neighbours, and it is never decided again.
-    function lockTiles() {
+    var DONE = new Array(DATA_TILES.length), cells = new Uint8Array(TILE * TILE), locked = 0;
+    var RR = new Float32Array(NN * 3), SIG2 = [1, 1, 1], CLLR = new Float32Array(TILE * TILE * BITS);
+    // Each cell's value per RGB channel with the current bleed removed, and the noise left over
+    // (how far values sit from their chosen level), so values can become per-bit confidences.
+    function softValues() {
+      var se = [0, 0, 0], n = 0;
+      for (var q2 = 0; q2 < NN; q2++) {
+        if (!isData[q2]) continue;
+        var z0 = (ZW[q2 * 3] - beta[0] * NB4[q2 * 3] - gamma[0] * NBD[q2 * 3]) / keep[0];
+        var z1 = (ZW[q2 * 3 + 1] - beta[1] * NB4[q2 * 3 + 1] - gamma[1] * NBD[q2 * 3 + 1]) / keep[1];
+        var z2 = (ZW[q2 * 3 + 2] - beta[2] * NB4[q2 * 3 + 2] - gamma[2] * NBD[q2 * 3 + 2]) / keep[2];
+        var v0 = TW[0] * z0 + TW[3] * z1 + TW[6] * z2, v1 = TW[1] * z0 + TW[4] * z1 + TW[7] * z2, v2 = TW[2] * z0 + TW[5] * z1 + TW[8] * z2;
+        RR[q2 * 3] = v0; RR[q2 * 3 + 1] = v1; RR[q2 * 3 + 2] = v2;
+        var cd = E[(((q2 / DX) | 0) + 1) * W2 + (q2 % DX) + 1];
+        se[0] += Math.pow(v0 - LV[LVL[cd * 3]], 2); se[1] += Math.pow(v1 - LV[L + LVL[cd * 3 + 1]], 2); se[2] += Math.pow(v2 - LV[2 * L + LVL[cd * 3 + 2]], 2); n++;
+      }
+      for (var c6 = 0; c6 < 3; c6++) { var spread = Math.abs(LV[c6 * L + L - 1] - LV[c6 * L]); SIG2[c6] = Math.max(se[c6] / Math.max(1, n), Math.pow(spread * 0.02, 2)); }
+    }
+    // per-bit log-likelihood ratios for one tile's cells (positive = bit 0); Gray-coded levels
+    function tileLlr(ox2, oy2) {
+      for (var yy = 0; yy < TILE; yy++) for (var xx = 0; xx < TILE; xx++) {
+        var q3 = (oy2 + yy) * DX + ox2 + xx, ob = (yy * TILE + xx) * BITS;
+        for (var c7 = 0; c7 < 3; c7++) {
+          var v = RR[q3 * 3 + c7], s2 = 2 * SIG2[c7], o4 = c7 * L;
+          if (L === 2) {
+            var d0 = v - LV[o4], d1 = v - LV[o4 + 1];
+            CLLR[ob + c7] = Math.max(-30, Math.min(30, (d1 * d1 - d0 * d0) / s2));
+          } else {
+            var e0 = Math.pow(v - LV[o4], 2), e1 = Math.pow(v - LV[o4 + 1], 2), e2 = Math.pow(v - LV[o4 + 2], 2), e3 = Math.pow(v - LV[o4 + 3], 2);
+            // Gray codes: level 0=00, 1=01, 2=11, 3=10. high bit is 1 for levels 2,3; low bit is 1 for levels 1,2
+            CLLR[ob + c7 * 2] = Math.max(-30, Math.min(30, (Math.min(e2, e3) - Math.min(e0, e1)) / s2));
+            CLLR[ob + c7 * 2 + 1] = Math.max(-30, Math.min(30, (Math.min(e1, e2) - Math.min(e0, e3)) / s2));
+          }
+        }
+      }
+    }
+    // Try every unverified tile with soft LDPC decoding; any that passes LDPC + CRC is locked:
+    // its exact cells are written back, so the next pass sees perfectly known neighbours.
+    function* lockTiles(iters) {
+      softValues();
+      var todo = [], llrs = [];
       for (var ti2 = 0; ti2 < DATA_TILES.length; ti2++) {
         if (DONE[ti2]) continue;
-        var t2 = DATA_TILES[ti2], o3 = tileOrigin(t2), ox2 = o3[0] - IN0, oy2 = o3[1] - IN0, yy, xx;
-        for (yy = 0; yy < TILE; yy++) for (xx = 0; xx < TILE; xx++) cells[yy * TILE + xx] = E[(oy2 + yy + 1) * W2 + ox2 + xx + 1];
-        var pk = tileDecode(cells, t2, null);
-        if (!pk || !unitsOk(pk)) continue;
+        var t2 = DATA_TILES[ti2], o3 = tileOrigin(t2);
+        tileLlr(o3[0] - IN0, o3[1] - IN0);
+        todo.push(ti2); llrs.push(codewordLlr(CLLR, t2, new Float32Array(NBITS)));
+      }
+      if (!todo.length) return locked;
+      var outs = yield { ld: LD, iters: iters, maxUnsat: iters > 10 ? 0.42 : 0.3, llrs: llrs };
+      for (var r2 = 0; r2 < todo.length; r2++) {
+        if (!outs[r2]) continue;
+        ti2 = todo[r2]; t2 = DATA_TILES[ti2]; o3 = tileOrigin(t2);
+        var ox2 = o3[0] - IN0, oy2 = o3[1] - IN0, yy, xx, pk = bitsToPacket(outs[r2]);
+        if (!unitsOk(pk)) continue;
         DONE[ti2] = pk; locked++;
-        bytesToCells(tileBytes(pk, t2), cells);
+        tileCells(pk, t2, cells);
         for (yy = 0; yy < TILE; yy++) for (xx = 0; xx < TILE; xx++) {
           E[(oy2 + yy + 1) * W2 + ox2 + xx + 1] = cells[yy * TILE + xx];
           isFixed[(oy2 + yy) * DX + ox2 + xx] = 1;
@@ -674,44 +792,27 @@
       }
       E = next;
       // lock every tile that now passes its checks: its cells become exact for the next pass
-      if (lockTiles() === DATA_TILES.length) break;
+      if ((yield* lockTiles(8)) === DATA_TILES.length) break;
       if (pass >= 1 && changed < NN * 0.0005) break; // settled
     }
     if (DBG.v) { DBG.v.beta = beta; DBG.v.gamma = gamma; DBG.v.LV = Array.from(LV); }
 
-    // How sure is each cell? Per channel: how much closer the value is to its chosen level than to
-    // the next nearest level; the cell gets its least sure channel. Used for erasures.
-    var CONF = new Float32Array(NN), zz = [0, 0, 0];
-    for (q = 0; q < NN; q++) {
-      if (!isData[q] || isFixed[q]) continue;
-      var eqc = (((q / DX) | 0) + 1) * W2 + (q % DX) + 1, cd = E[eqc];
-      for (ch = 0; ch < 3; ch++) zz[ch] = (ZW[q * 3 + ch] - beta[ch] * NB4[q * 3 + ch] - gamma[ch] * NBD[q * 3 + ch]) / keep[ch];
-      var r0 = TW[0] * zz[0] + TW[3] * zz[1] + TW[6] * zz[2], r1 = TW[1] * zz[0] + TW[4] * zz[1] + TW[7] * zz[2], r2 = TW[2] * zz[0] + TW[5] * zz[1] + TW[8] * zz[2];
-      var rr = [r0, r1, r2], mc = 1e9;
-      for (ch = 0; ch < 3; ch++) {
-        var lvl = LVL[cd * 3 + ch], dsel = Math.abs(rr[ch] - LV[ch * L + lvl]), dalt = 1e9;
-        for (var l3 = 0; l3 < L; l3++) if (l3 !== lvl) dalt = Math.min(dalt, Math.abs(rr[ch] - LV[ch * L + l3]));
-        var mg = dalt - dsel; if (mg < mc) mc = mg;
-      }
-      CONF[q] = mc;
-    }
-    for (var ti = 0; ti < DATA_TILES.length; ti++) {
-      if (DONE[ti]) continue;
-      var tt = DATA_TILES[ti], o2 = tileOrigin(tt), ox = o2[0] - IN0, oy = o2[1] - IN0;
-      for (y = 0; y < TILE; y++) for (x = 0; x < TILE; x++) { cells[y * TILE + x] = E[(oy + y + 1) * W2 + ox + x + 1]; tconf[y * TILE + x] = CONF[(oy + y) * DX + ox + x]; }
-      if (DBG.v) DBG.v[tt] = Uint8Array.from(cells);
-      var p = tileDecode(cells, tt, tconf);
-      if (p && unitsOk(p)) { DONE[ti] = p; }
+    // last chance for the rest: full-strength LDPC
+    if (locked < DATA_TILES.length) yield* lockTiles(30);
+    if (DBG.v) for (var ti = 0; ti < DATA_TILES.length; ti++) {
+      var tt = DATA_TILES[ti], o2 = tileOrigin(tt), ox = o2[0] - IN0, oy = o2[1] - IN0, cc = new Uint8Array(TILE * TILE);
+      for (y = 0; y < TILE; y++) for (x = 0; x < TILE; x++) cc[y * TILE + x] = E[(oy + y + 1) * W2 + ox + x + 1];
+      DBG.v[tt] = cc;
     }
     var packets = [], good = 0;
-    for (ti = 0; ti < DATA_TILES.length; ti++) {
+    for (var ti = 0; ti < DATA_TILES.length; ti++) {
       if (!DONE[ti]) continue;
       good++;
       for (var u = 0; u < UNITS; u++) packets.push(DONE[ti].slice(u * UNIT, (u + 1) * UNIT));
     }
     return { found: true, packets: packets, tiles: DATA_TILES.length, good: good };
   }
-  // every unit in a tile must carry a good CRC32 (catches the rare RS miscorrection)
+  // every unit in a tile must carry a good CRC32 (catches the rare wrong LDPC result)
   function unitsOk(p) {
     for (var u = 0; u < UNITS; u++) {
       var o = u * UNIT, c = crc32(p, o, o + UNIT - 4);
@@ -721,8 +822,8 @@
   }
   return {
     TX: TX, TY: TY, L: L, BITS: BITS, NX: NX, NY: NY, N: Math.max(NX, NY), PER_FRAME: DATA_TILES.length, UNITS: UNITS, S: UNIT_S,
-    build: buildStatic, render: render, decodeAt: decodeAt, sampler: sampler, orient: orient, calibrate: calibrate,
-    tileBytes: tileBytes, tileDecode: tileDecode, bytesToCells: bytesToCells, cellsToBytes: cellsToBytes
+    build: buildStatic, render: render, decodeAt: decodeAt, decodeAtGen: decodeAtGen, sampler: sampler, orient: orient, calibrate: calibrate,
+    tileCells: tileCells, tileSoftDecode: tileSoftDecode, NBITS: NBITS, KBITS: KBITS
   };
   }
 
@@ -765,8 +866,25 @@
   }
   // Every layout a sender may show: [tiles across, tiles down, levels per channel]
   var KNOWN = [[10, 6, 2], [10, 6, 4], [14, 8, 4], [6, 6, 2], [6, 6, 4], [8, 8, 4]];
+  // Run a decode generator with the LDPC on the CPU.
+  function cpuLdpc(req) {
+    return req.llrs.map(function (l) { return req.ld.decode(l, req.iters, req.maxUnsat); });
+  }
+  function runSync(g) {
+    var st = g.next();
+    while (!st.done) st = g.next(cpuLdpc(st.value));
+    return st.value;
+  }
+  // Same, with LDPC batches handed to `ldpc` (returns a promise of the results), e.g. the GPU.
+  async function runAsync(g, ldpc) {
+    var st = g.next();
+    while (!st.done) st = g.next(await ldpc(st.value));
+    return st.value;
+  }
   // Decode one camera frame: find the margin, work out which layout it is, read every tile.
-  function decode(d, w, h) {
+  function decode(d, w, h) { return runSync(decodeGen(d, w, h)); }
+  function decodeWith(d, w, h, ldpc) { return runAsync(decodeGen(d, w, h), ldpc); }
+  function* decodeGen(d, w, h) {
     var geo = findCorners(d, w, h);
     if (!geo) return { found: false };
     // The margin is M cells wide, so it gives the cell size; width and height then give the grid.
@@ -801,7 +919,7 @@
       if (cal && (!pick || cal.err < pick.cal.err)) pick = { Ly: Ly, cal: cal };
     });
     if (!pick) return { found: true, packets: [], lost: true };
-    var r = pick.Ly.decodeAt(d, w, h, geo, { S: best.S, o: best.o, cal: pick.cal });
+    var r = yield* pick.Ly.decodeAtGen(d, w, h, geo, { S: best.S, o: best.o, cal: pick.cal });
     r.tx = pick.Ly.TX; r.ty = pick.Ly.TY; r.levels = pick.Ly.L; r.layout = pick.Ly.TX + 'x' + pick.Ly.TY;
     return r;
   }
@@ -810,6 +928,7 @@
     layout: layout,
     useQR: function (q) { qrLib = q; },
     decode: decode,
+    decodeWith: decodeWith, // async: decodeWith(pixels, w, h, ldpc) with ldpc(req) -> Promise<bits[]>
     debug: DBG,
     rsEncode: rsEncode, rsDecode: rsDecode, findCorners: findCorners
   };

@@ -1,7 +1,7 @@
 /* Beam receiver: reads one camera frame at a time, off the main thread.
  * Turbo/Max frames go through Beam's own color-code decoder (turbo.js).
  * QR frames use ZXing-C++ compiled to WebAssembly (zxing-wasm, MIT / Apache-2.0), vendored in ./vendor. */
-importScripts('vendor/zxing-reader.js', 'vendor/qrcode.js', 'turbo.js');
+importScripts('vendor/zxing-reader.js', 'vendor/qrcode.js', 'turbo.js', 'gpu.js');
 Turbo.useQR(qrcode);
 
 ZXingWASM.prepareZXingModule({
@@ -23,10 +23,36 @@ var OPTS = {
   textMode: 'Plain'
 };
 
+// The color modes' error correction can run on the GPU (WebGPU). Whether that's faster depends on
+// the phone, so the first color frames take turns between GPU and CPU and the quicker one stays.
+var GPU = { dev: null, ready: null, times: { gpu: [], cpu: [] }, use: null };
+function gpuWarm() {
+  if (!GPU.ready) GPU.ready = BeamGPU.create().then(function (g) { GPU.dev = g; if (!g) GPU.use = 'cpu'; }).catch(function () { GPU.use = 'cpu'; });
+  return GPU.ready;
+}
+async function colorDecode(px, w, h) {
+  var which = GPU.use;
+  if (!which) { // still comparing: alternate, 4 frames each
+    var tg = GPU.times.gpu, tc = GPU.times.cpu;
+    if (tg.length >= 4 && tc.length >= 4) {
+      var mean = function (a) { return a.reduce(function (x, y) { return x + y; }, 0) / a.length; };
+      which = GPU.use = mean(tg) < mean(tc) * 0.9 ? 'gpu' : 'cpu';
+    } else which = tg.length <= tc.length ? 'gpu' : 'cpu';
+  }
+  if (which === 'gpu' && GPU.dev && GPU.dev.lost) which = GPU.use = 'cpu';
+  if (which === 'gpu' && !GPU.dev) return Turbo.decode(px, w, h); // GPU not ready yet
+  var t0 = performance.now(), t;
+  t = which === 'gpu' ? await Turbo.decodeWith(px, w, h, GPU.dev.ldpc) : Turbo.decode(px, w, h);
+  // only frames that went as far as error correction say anything about which is faster
+  if (!GPU.use && t && t.tiles) GPU.times[which].push(performance.now() - t0);
+  return t;
+}
+
 self.onmessage = async function (e) {
   var m = e.data, text = null, found = false;
   if (m.warm) {
     try { await ZXingWASM.readBarcodes(new ImageData(8, 8), OPTS); } catch (_) {}
+    try { gpuWarm(); } catch (_) { GPU.use = 'cpu'; } // in the background; CPU until it's ready
     self.postMessage({ warm: true, offscreen: typeof OffscreenCanvas !== 'undefined' });
     return;
   }
@@ -42,10 +68,10 @@ self.onmessage = async function (e) {
     } catch (_) { self.postMessage({ seq: m.seq, text: null, found: false, bitmapFailed: true }); return; }
   } else px = new Uint8ClampedArray(m.buf);
   // Turbo first: finding its frame takes ~2 ms, so trying it on every frame is cheap.
-  try { t = Turbo.decode(px, m.w, m.h); } catch (_) { t = null; }
+  try { t = await colorDecode(px, m.w, m.h); } catch (_) { try { t = Turbo.decode(px, m.w, m.h); } catch (_2) { t = null; } }
   if (t && t.found && !t.far && !t.lost) { // a color frame: never needs the QR reader
     var bufs = t.packets.map(function (p) { return p.buffer; });
-    self.postMessage({ seq: m.seq, turbo: true, packets: bufs, good: t.good, tiles: t.tiles, layout: t.layout, levels: t.levels, tx: t.tx, ty: t.ty, found: true, buf: m.buf }, bufs.concat([m.buf]));
+    self.postMessage({ seq: m.seq, turbo: true, packets: bufs, good: t.good, tiles: t.tiles, layout: t.layout, levels: t.levels, tx: t.tx, ty: t.ty, found: true, ldpc: GPU.use, buf: m.buf }, bufs.concat([m.buf]));
     return;
   }
   try {
