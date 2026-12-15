@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#06090f">
-<title>Room Mapper: measure your room with one chirp · Josh Koppanalil</title>
-<meta name="description" content="Play one chirp and your room answers. Room Mapper measures how long your room echoes (RT60), estimates its size and finds how far away the walls are, right in your browser. Built by Josh Koppanalil.">
+<meta name="theme-color" content="#050608">
+<title>Room Mapper: map a room with sound · Josh Koppanalil</title>
+<meta name="description" content="Map a room with sound. One phone measures how long the room echoes and how big it is; two stacked phones draw where the walls are. Runs in your browser. Built by Josh Koppanalil.">
 <link rel="canonical" href="https://joshkoppanalil.com/room/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Room Mapper: measure your room with one chirp">
-<meta property="og:description" content="Play one chirp. The echo tells how long your room rings, how big it is and how far away the walls are.">
+<meta property="og:title" content="Room Mapper: map a room with sound">
+<meta property="og:description" content="One chirp tells how long your room echoes and how big it is. Two stacked phones draw where the walls are.">
 <meta property="og:url" content="https://joshkoppanalil.com/room/">
 <meta property="og:image" content="https://joshkoppanalil.com/og.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -22,9 +22,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Azeret+Mono:wght@400;500&family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#06090f;--panel:#0b111b;--panel2:#0f1724;--line:rgba(150,195,255,.10);--line2:rgba(150,195,255,.2);
-  --ink:#eaf2fb;--mute:#8d9cb2;--dim:#56637a;
-  --aqua:#39e6d0;--aqua2:#9ef5e8;--coral:#ff6f61;--sun:#ffcf5c;
+  --bg:#050608;--ink:#eef2f7;--mute:#8790a0;--dim:#4c5463;--line:rgba(255,255,255,.09);
+  --aqua:#39e6d0;--coral:#ff6f61;--sun:#ffcf5c;
   --body:"Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"Azeret Mono",ui-monospace,Menlo,Consolas,monospace;
   --ease:cubic-bezier(.16,1,.3,1);
@@ -32,172 +31,89 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;background:var(--bg)}
-body{margin:0;background:radial-gradient(90% 60% at 30% -10%,rgba(57,230,208,.07),transparent 60%),var(--bg);color:var(--ink);font:16px/1.55 var(--body);-webkit-font-smoothing:antialiased;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);-webkit-font-smoothing:antialiased;overflow-x:clip}
 a{color:inherit}
 button,input{font:inherit;color:inherit}
-h1,h2,h3,p{margin:0}
-:focus-visible{outline:2px solid var(--aqua);outline-offset:3px;border-radius:6px}
-.mono{font-family:var(--mono)}
-.wrap{width:min(1140px,calc(100% - 32px));margin:0 auto}
+h1,p{margin:0}
+:focus-visible{outline:2px solid var(--aqua);outline-offset:3px;border-radius:8px}
+.wrap{width:min(640px,calc(100% - 40px));margin:0 auto}
 
-.bar{display:flex;align-items:center;gap:14px;height:62px;width:min(1140px,calc(100% - 32px));margin:0 auto}
-.brand{display:flex;align-items:center;gap:9px;text-decoration:none;font-weight:800;font-size:14px;letter-spacing:.06em}
-.brand svg{width:28px;height:26px}
+.bar{display:flex;align-items:center;height:64px;width:min(640px,calc(100% - 40px));margin:0 auto}
+.brand{display:flex;align-items:center;gap:9px;text-decoration:none;font-weight:800;font-size:13px;letter-spacing:.08em}
+.brand svg{width:26px;height:24px}
 .brand b{color:var(--aqua)}
 .bar a.all{margin-left:auto;font-size:14px;color:var(--mute);text-decoration:none}
 .bar a.all:hover{color:var(--ink)}
 
-.hero{padding:34px 0 26px;display:grid;gap:12px}
-.kick{font:500 11px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--aqua)}
-h1{font:800 clamp(38px,6.4vw,76px)/.98 var(--body);letter-spacing:-.03em}
-.sub{max-width:52ch;color:var(--mute);font-size:clamp(16px,1.5vw,19px)}
+.hero{padding:28px 0 18px}
+h1{font:800 clamp(36px,8vw,56px)/1 var(--body);letter-spacing:-.03em}
+.sub{margin-top:10px;color:var(--mute);font-size:17px}
 
-/* the instrument: sonar on the left, controls on the right */
-.stage{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);background:var(--panel);border:1px solid var(--line);border-radius:20px;overflow:hidden}
-.scope{position:relative;background:radial-gradient(circle at 50% 50%,#0c1624,#070b12 70%);border-right:1px solid var(--line);min-height:300px}
-#sonar{display:block;width:100%;aspect-ratio:1;max-height:560px}
-.legend{position:absolute;left:14px;right:14px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px 16px;font:400 11px/1.4 var(--mono);color:var(--mute);pointer-events:none}
-.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:-1px}
-.legend .you{background:var(--ink);box-shadow:0 0 8px var(--aqua)}
-.legend .ec{border:1.5px solid var(--coral)}
-.legend .bx{border:1.5px dashed var(--aqua);border-radius:2px}
-.ctrl{display:flex;flex-direction:column;gap:20px;padding:clamp(22px,3vw,36px)}
-.steps{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:s}
-.steps li{display:grid;grid-template-columns:30px 1fr;gap:12px;align-items:start;color:var(--ink)}
-.steps li::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:rgba(57,230,208,.1);box-shadow:inset 0 0 0 1px rgba(57,230,208,.45);font:500 13px var(--mono);color:var(--aqua)}
-.steps small{display:block;color:var(--mute);font-size:14px;line-height:1.45}
-.go{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:62px;border:0;border-radius:16px;background:var(--aqua);color:#032420;font:800 19px var(--body);letter-spacing:.01em;cursor:pointer;box-shadow:0 14px 40px -18px rgba(57,230,208,.7);transition:transform .2s var(--ease),box-shadow .3s,background .2s}
-.go:hover{background:#5df0dc;transform:translateY(-1px)}
+.modes{display:inline-flex;margin-top:22px;padding:3px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line)}
+.modes button,.units button{border:0;background:none;border-radius:999px;padding:8px 16px;font:500 14px var(--body);color:var(--mute);cursor:pointer}
+.modes button[aria-checked="true"],.units button[aria-checked="true"]{background:var(--ink);color:var(--bg)}
+
+.view{margin:18px auto 0;max-width:520px}
+#view{display:block;width:100%;aspect-ratio:1}
+
+.go{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:58px;margin-top:10px;border:0;border-radius:14px;background:var(--aqua);color:#032420;font:800 18px var(--body);cursor:pointer;transition:background .2s,transform .2s var(--ease)}
+.go:hover{background:#5df0dc}
 .go:active{transform:translateY(1px)}
-.go:disabled{cursor:default;background:#15322f;color:var(--aqua2);box-shadow:none;transform:none}
-.go svg{width:22px;height:22px}
-.status{min-height:48px;color:var(--mute);font-size:15px}
+.go:disabled{cursor:default;background:#123a35;color:#8ef3e4}
+.ghost{border:0;background:none;color:var(--mute);font:500 15px var(--body);padding:10px 4px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--dim)}
+.ghost:hover{color:var(--ink)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row .go{flex:1;min-width:150px}
+.go.alt{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+.go.alt:hover{box-shadow:inset 0 0 0 1.5px var(--mute)}
+.prog{height:3px;margin-top:12px;border-radius:3px;background:var(--line);overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--aqua);transition:width .25s linear}
+.status{min-height:26px;margin-top:12px;color:var(--mute);font-size:15px;text-align:center}
+.status b{color:var(--ink);font-weight:500}
 .status.err{color:#ffb1a9}
 .status.warn{color:var(--sun)}
-.status b{color:var(--ink)}
-.tl{display:flex;gap:4px;height:34px}
-.tl .seg.q{min-width:62px}
-.tl .seg{position:relative;display:flex;align-items:flex-end;border-radius:6px;background:rgba(150,195,255,.07);overflow:hidden}
-.tl .seg i{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(57,230,208,.28)}
-.tl .seg.c i{background:rgba(57,230,208,.55)}
-.tl .seg.e i{background:rgba(255,111,97,.4)}
-.tl .seg span{position:relative;padding:0 8px 6px;font:500 10.5px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mute);white-space:nowrap}
-.tl .seg.on span{color:var(--ink)}
-.priv{font-size:13px;color:var(--dim);margin-top:auto}
 
-/* results */
-.results{padding-top:34px;display:grid;gap:18px}
-.rhead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.rhead h2{font:800 clamp(26px,3vw,36px)/1.1 var(--body);letter-spacing:-.02em}
-.seg-ctl{display:inline-flex;padding:3px;border-radius:999px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line2)}
-.seg-ctl button{border:0;background:none;border-radius:999px;padding:7px 14px;font:500 13px var(--body);color:var(--mute);cursor:pointer}
-.seg-ctl button[aria-checked="true"]{background:var(--ink);color:#06090f}
-.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-.card{display:flex;flex-direction:column;gap:10px;padding:22px;background:var(--panel);border:1px solid var(--line);border-radius:18px;min-width:0}
-.k{font:500 11px/1.3 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
-.card strong{font:800 clamp(40px,4.4vw,56px)/1 var(--body);letter-spacing:-.03em}
-.card strong small{font-size:.45em;font-weight:700;letter-spacing:0;color:var(--mute);margin-left:4px}
-.rtc strong{color:var(--aqua)}
-.szc strong{color:var(--ink)}
-.nrc strong{color:var(--coral)}
-.say{font-size:17px;font-weight:500;line-height:1.35}
-.fine{font-size:13.5px;color:var(--mute);line-height:1.45}
-.meter{position:relative;height:46px;margin-top:4px}
-.meter .track{position:absolute;left:0;right:0;top:8px;height:8px;border-radius:99px;background:linear-gradient(90deg,#1f6b63,var(--aqua) 35%,var(--sun) 70%,var(--coral))}
-.meter .pin{position:absolute;top:0;width:3px;height:24px;margin-left:-1.5px;border-radius:2px;background:var(--ink);box-shadow:0 0 0 3px rgba(6,9,15,.8);transition:left .9s var(--ease)}
-.meter .lab{position:absolute;top:26px;transform:translateX(-50%);font:400 10.5px/1.2 var(--mono);color:var(--mute);white-space:nowrap}
-.meter .lab:first-of-type{transform:none}
-.meter .lab.end{transform:translateX(-100%)}
-.mats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.mats button{border:0;cursor:pointer;padding:8px 10px;border-radius:10px;min-width:0;background:var(--panel2);box-shadow:inset 0 0 0 1px var(--line2);color:var(--mute);font:500 13.5px/1.2 var(--body);text-align:left}
-.mats button b{display:block;color:var(--ink);font-weight:700}
-.mats button[aria-checked="true"]{background:rgba(57,230,208,.12);box-shadow:inset 0 0 0 1.5px var(--aqua);color:var(--aqua2)}
-.mats button[aria-checked="true"] b{color:var(--aqua)}
-.elist{list-style:none;margin:0;padding:0;display:grid;gap:7px}
-.elist li{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;font-size:14.5px}
-.elist .d{font:500 14px var(--mono);color:var(--ink);min-width:62px}
-.elist .eb{height:6px;border-radius:99px;background:rgba(255,111,97,.15);overflow:hidden}
-.elist .eb i{display:block;height:100%;background:var(--coral);border-radius:99px}
-.elist .s{font:400 12px var(--mono);color:var(--mute)}
-.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-figure{margin:0;padding:20px 20px 16px;background:var(--panel);border:1px solid var(--line);border-radius:18px;min-width:0}
-figcaption{display:grid;gap:4px;margin-bottom:12px}
-figcaption b{font-size:17px}
-figcaption span{font-size:14px;color:var(--mute);line-height:1.45}
-.chart{display:block;width:100%;height:240px}
-.bands{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;align-items:end;height:200px;padding-top:8px}
-.bands .b{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;height:100%;min-width:0}
-.bands .col{width:min(46px,80%);border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,var(--aqua),rgba(57,230,208,.25));transition:height .9s var(--ease);min-height:3px}
-.bands .v{font:500 13px var(--mono)}
-.bands .n{font:400 11px/1.3 var(--mono);color:var(--mute);text-align:center}
-.bands .b.na .col{background:rgba(150,195,255,.12)}
-.wide{grid-column:1/-1}
-.acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.btn{display:inline-flex;align-items:center;gap:9px;border:0;border-radius:12px;padding:12px 16px;font:700 15px var(--body);cursor:pointer;background:var(--panel2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line2)}
-.btn:hover{box-shadow:inset 0 0 0 1px var(--mute)}
-.btn.pri{background:var(--coral);color:#2a0703;box-shadow:none}
-.btn.pri:hover{background:#ff8679}
-.btn svg{width:16px;height:16px}
-.save{display:flex;gap:8px;align-items:center;margin-left:auto}
-.save input{width:150px;height:44px;border-radius:12px;border:0;background:var(--panel2);box-shadow:inset 0 0 0 1px var(--line2);padding:0 12px;font-size:15px}
-.save input:focus{outline:none;box-shadow:inset 0 0 0 1.5px var(--aqua)}
-.qual{font-size:13.5px;color:var(--mute)}
-.qual b{color:var(--ink)}
+.step{text-align:center}
+.step p{color:var(--mute);font-size:15.5px;max-width:44ch;margin:0 auto}
+.step p b{color:var(--ink);font-weight:500}
+.code{margin:6px 0 4px;font:500 46px/1.1 var(--mono);letter-spacing:.18em;color:var(--ink)}
+.codein{width:100%;max-width:240px;height:58px;margin:14px auto 0;display:block;text-align:center;border:0;border-radius:14px;background:transparent;box-shadow:inset 0 0 0 1.5px var(--line);font:500 28px var(--mono);letter-spacing:.3em;text-transform:uppercase}
+.codein:focus{outline:none;box-shadow:inset 0 0 0 1.5px var(--aqua)}
+.who{display:flex;justify-content:center;gap:22px;margin:12px 0 2px;font:400 13px var(--mono);color:var(--dim)}
+.who .on{color:var(--aqua)}
 
-.saved{padding-top:30px}
-.saved h2,.how h2,.tips h2{font:800 clamp(24px,2.6vw,32px)/1.1 var(--body);letter-spacing:-.02em;margin-bottom:14px}
-.rooms{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.rooms li{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,1fr)) 36px;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);font-size:15px}
-.rooms li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rooms .nm{font-weight:700}
-.rooms .rt{color:var(--aqua);font-family:var(--mono);font-size:14px}
-.rooms .sz,.rooms .nr{color:var(--mute);font-family:var(--mono);font-size:13.5px}
-.rooms button{border:0;background:none;color:var(--dim);font-size:20px;line-height:1;cursor:pointer;width:36px;height:36px;border-radius:10px}
-.rooms button:hover{color:var(--coral);background:rgba(255,111,97,.1)}
+.results{margin-top:28px;border-top:1px solid var(--line);padding-top:22px}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0;text-align:center}
+.nums dt{font:400 12px var(--mono);letter-spacing:.06em;color:var(--mute);order:2}
+.nums div{display:flex;flex-direction:column;gap:6px}
+.nums dd{margin:0;font:800 clamp(24px,6vw,34px)/1 var(--body);letter-spacing:-.02em;white-space:nowrap}
+.nums dd small{font-size:.5em;font-weight:700;color:var(--mute);margin-left:2px}
+#rtVal{color:var(--aqua)}
+#nVal{color:var(--coral)}
+.say{margin-top:16px;text-align:center;color:var(--mute);font-size:15.5px}
+.feel{display:flex;justify-content:center;align-items:center;gap:4px;margin-top:12px;font-size:14px;color:var(--dim)}
+.feel button{border:0;background:none;padding:6px 8px;border-radius:8px;color:var(--mute);font:500 14px var(--body);cursor:pointer}
+.feel button[aria-checked="true"]{color:var(--ink);box-shadow:inset 0 -2px 0 var(--aqua);border-radius:0}
 
-.how{padding-top:60px}
-.flow{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;counter-reset:f}
-.flow li{position:relative;min-width:0;padding:18px;border-radius:16px;background:var(--panel);border:1px solid var(--line);display:grid;gap:8px;align-content:start}
-.flow li::before{counter-increment:f;content:"0" counter(f);font:500 11px var(--mono);color:var(--aqua);letter-spacing:.1em}
-.flow svg{width:100%;height:54px;display:block}
-.flow b{font-size:16px}
-.flow p{font-size:14px;color:var(--mute);line-height:1.5}
-.flow code{font:500 12.5px var(--mono);color:var(--ink);background:rgba(150,195,255,.08);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere;-webkit-box-decoration-break:clone;box-decoration-break:clone}
-.tips{padding-top:44px}
-.tips ul{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 28px}
-.tips li{position:relative;padding-left:20px;color:var(--mute);font-size:15px}
-.tips li::before{content:"";position:absolute;left:0;top:.62em;width:8px;height:8px;border-radius:50%;border:1.5px solid var(--aqua)}
-.tips li b{color:var(--ink)}
-.acc{margin-top:22px;padding:16px 18px;border-radius:14px;border:1px dashed var(--line2);font-size:14.5px;color:var(--mute)}
-.acc b{color:var(--ink)}
+details{margin-top:24px;border-top:1px solid var(--line)}
+summary{cursor:pointer;list-style:none;padding:16px 0;color:var(--mute);font-size:15px;display:flex;justify-content:space-between;align-items:center}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font:400 20px var(--mono);color:var(--dim)}
+details[open] summary::after{content:"–"}
+.chart{display:block;width:100%;height:200px;margin:6px 0 18px}
+.lbl{font:400 12px var(--mono);color:var(--mute);letter-spacing:.04em}
+.bands{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;align-items:end;height:130px;margin:8px 0 18px}
+.bands .b{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;height:100%}
+.bands .col{width:min(30px,70%);border-radius:5px 5px 2px 2px;background:var(--aqua);opacity:.8;min-height:2px}
+.bands .v{font:400 12px var(--mono)}
+.bands .n{font:400 11px var(--mono);color:var(--dim)}
+.how{color:var(--mute);font-size:14.5px;line-height:1.65;margin:4px 0 14px}
+.how b{color:var(--ink);font-weight:500}
+.units{display:inline-flex;padding:3px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line)}
+.units button{padding:6px 12px;font-size:13px}
 
-footer{width:min(1140px,calc(100% - 32px));margin:56px auto 28px;display:flex;justify-content:space-between;font-size:13px;color:var(--dim)}
+footer{width:min(640px,calc(100% - 40px));margin:56px auto 28px;display:flex;justify-content:space-between;font-size:13px;color:var(--dim)}
 footer a{text-decoration:none}
-
-@media (max-width:980px){
-  .flow{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .flow li:last-child{grid-column:1/-1}
-}
-@media (max-width:860px){
-  .stage{grid-template-columns:1fr}
-  .scope{order:2;border-right:0;border-top:1px solid var(--line)}
-  .ctrl{gap:16px}
-  .steps{gap:10px}
-  #sonar{max-height:none}
-  .hero{padding:22px 0 20px}
-  .cards,.charts{grid-template-columns:1fr}
-  .tips ul{grid-template-columns:1fr}
-  .save{margin-left:0;width:100%}
-  .save input{flex:1}
-  .rooms li{grid-template-columns:minmax(0,1fr) auto 36px;grid-template-areas:"nm rt x" "sz nr x"}
-  .rooms .nm{grid-area:nm}.rooms .rt{grid-area:rt;text-align:right}.rooms .sz{grid-area:sz}.rooms .nr{grid-area:nr;text-align:right}.rooms button{grid-area:x}
-}
-@media (max-width:520px){
-  .flow{grid-template-columns:1fr}
-  .chart{height:210px}
-  .bands{height:170px}
-  .btn{flex:1;justify-content:center}
-}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <link rel="stylesheet" href="/assets/bw.css">
@@ -211,128 +127,52 @@ footer a{text-decoration:none}
 
 <main class="wrap">
   <section class="hero">
-    <p class="kick">Acoustics · runs in your browser</p>
     <h1>Room Mapper</h1>
-    <p class="sub">Play one chirp and listen to the room answer. The echo tells you how long your room rings, roughly how big it is, and how far away the walls are.</p>
+    <p class="sub">Map a room with sound.</p>
+    <div class="modes" role="radiogroup" aria-label="How many phones" id="modes">
+      <button type="button" role="radio" data-m="solo" aria-checked="true">One phone</button><button type="button" role="radio" data-m="duo" aria-checked="false">Two phones</button>
+    </div>
   </section>
 
-  <section class="stage" aria-label="Measure a room">
-    <div class="scope">
-      <canvas id="sonar" role="img" aria-label="Map of the echoes around your device"></canvas>
-      <div class="legend" id="legend" hidden><span><i class="you"></i>you</span><span><i class="ec"></i>an echo, at its distance</span><span><i class="bx"></i>estimated room size</span></div>
-    </div>
-    <div class="ctrl">
-      <ol class="steps">
-        <li><span>Turn your volume up<small>Use your phone's or laptop's own speaker. Headphones won't work, the sound has to fill the room.</small></span></li>
-        <li><span>Put your device near the middle of the room<small>Away from walls, on a table or held still at chest height.</small></span></li>
-        <li><span>Press start and stay quiet<small>It plays a 3-second whistle, then listens. About 7 seconds in all.</small></span></li>
-      </ol>
-      <button class="go" id="go" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h1.5M9 7v10M12.5 4v16M16 8v8M19.5 11v2"/></svg><span id="goTxt">Start measuring</span></button>
-      <div class="tl" id="tl" aria-hidden="true">
-        <div class="seg q" style="flex:.6"><i></i><span>Quiet</span></div>
-        <div class="seg c" style="flex:3"><i></i><span>Chirp</span></div>
-        <div class="seg e" style="flex:2.75"><i></i><span>Echoes</span></div>
-      </div>
-      <p class="status" id="status" aria-live="polite">Your browser will ask to use the microphone. Say yes. The recording never leaves your device.</p>
-      <p class="priv">Works best in a quiet room. Chrome, Safari, Edge and Firefox all work.</p>
-    </div>
+  <div class="view"><canvas id="view" role="img" aria-label="Map of the room"></canvas></div>
+
+  <section id="solo">
+    <button class="go" id="go" type="button">Start</button>
+    <div class="prog" aria-hidden="true"><i id="bar"></i></div>
+    <p class="status" id="status" aria-live="polite">Volume up, phone near the middle of the room, then quiet for 7 seconds.</p>
+  </section>
+
+  <section id="duo" hidden>
+    <div class="step" id="dstep"></div>
+    <div class="prog" aria-hidden="true"><i id="dbar"></i></div>
+    <p class="status" id="dstatus" aria-live="polite"></p>
   </section>
 
   <section class="results" id="results" hidden aria-live="polite">
-    <div class="rhead">
-      <h2 id="rTitle">This room</h2>
-      <div class="seg-ctl" role="radiogroup" aria-label="Units" id="units">
-        <button type="button" role="radio" data-u="m">Meters</button><button type="button" role="radio" data-u="ft">Feet</button>
-      </div>
+    <dl class="nums">
+      <div><dt id="k1">reverb</dt><dd id="rtVal">–</dd></div>
+      <div><dt id="k2">room size</dt><dd id="vVal">–</dd></div>
+      <div><dt id="k3">nearest echo</dt><dd id="nVal">–</dd></div>
+    </dl>
+    <p class="say" id="say"></p>
+    <div class="feel" id="feel" role="radiogroup" aria-label="What the room is like"><span>Room feels</span>
+      <button type="button" role="radio" data-m="furnished">soft</button><button type="button" role="radio" data-m="bare">mixed</button><button type="button" role="radio" data-m="hard">hard</button>
     </div>
-    <div class="cards">
-      <div class="card rtc">
-        <span class="k">Reverb time (RT60)</span>
-        <strong id="rtVal">–</strong>
-        <p class="say" id="rtSay"></p>
-        <div class="meter" id="meter" aria-hidden="true"><div class="track"></div><div class="pin" id="pin"></div></div>
-        <p class="fine">How long a clap takes to fade away, until it's 60 dB quieter (a millionth of the energy).</p>
-      </div>
-      <div class="card szc">
-        <span class="k">Room size (estimate)</span>
-        <strong id="vVal">–</strong>
-        <p class="say" id="vSay"></p>
-        <div class="mats" role="radiogroup" aria-label="What is the room like?" id="mats">
-          <button type="button" role="radio" data-m="furnished"><b>Furnished</b>bed, couch, rug</button>
-          <button type="button" role="radio" data-m="bare"><b>A bit bare</b>hard floors</button>
-          <button type="button" role="radio" data-m="hard"><b>Hard &amp; empty</b>tile, glass</button>
-        </div>
-        <p class="fine" id="vFine">Worked out from the reverb. Soft stuff soaks up sound, so tell it what the room is like.</p>
-      </div>
-      <div class="card nrc">
-        <span class="k">Nearest surface</span>
-        <strong id="nVal">–</strong>
-        <ul class="elist" id="elist"></ul>
-        <p class="fine">Echoes that came back clearly, by distance. One mic can't tell direction, so each shows up as a ring on the map.</p>
-      </div>
-    </div>
-    <div class="charts">
-      <figure>
-        <figcaption><b>The room's fingerprint</b><span>The recording, unscrambled into a single click. The first spike is your speaker; every spike after it is an echo off something in the room.</span></figcaption>
-        <canvas class="chart" id="irC" role="img" aria-label="Impulse response chart"></canvas>
-      </figure>
-      <figure>
-        <figcaption><b>How fast it fades</b><span>Sound energy after the chirp, in the mid pitches. The straight line is the fit, carried down to 60 dB quieter.</span></figcaption>
-        <canvas class="chart" id="decC" role="img" aria-label="Decay curve chart"></canvas>
-      </figure>
-      <figure class="wide">
-        <figcaption><b>Reverb by pitch</b><span>Low sounds usually ring longer: soft things soak up the highs first.</span></figcaption>
+    <details id="more">
+      <summary>Details</summary>
+      <div id="soloMore">
+        <p class="lbl">The room's fingerprint: the chirp unscrambled into one click. Spikes after the first are echoes.</p>
+        <canvas class="chart" id="irC" role="img" aria-label="Impulse response"></canvas>
+        <p class="lbl">How fast it fades, with the line it's measured by.</p>
+        <canvas class="chart" id="decC" role="img" aria-label="Decay curve"></canvas>
+        <p class="lbl">Reverb by pitch.</p>
         <div class="bands" id="bands"></div>
-      </figure>
-    </div>
-    <div class="acts">
-      <button class="btn pri" id="clap" type="button"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg>Hear a clap in this room</button>
-      <button class="btn" id="again" type="button">Measure again</button>
-      <form class="save" id="saveF"><label class="mono" for="rname" style="font-size:12px;color:var(--mute)">Save as</label><input id="rname" maxlength="40" autocomplete="off"><button class="btn" type="submit">Save</button></form>
-    </div>
-    <p class="qual" id="qual"></p>
-  </section>
-
-  <section class="saved" id="saved" hidden>
-    <h2>Your rooms</h2>
-    <ul class="rooms" id="rooms"></ul>
-  </section>
-
-  <section class="how" id="how">
-    <h2>How it works</h2>
-    <ol class="flow">
-      <li>
-        <svg viewBox="0 0 200 54" aria-hidden="true"><path d="M0 27 C6 7 12 7 18 27 S28 47 33 27 S41 9 45 27 S52 43 55 27 S60 13 63 27 S67 39 69 27 S72 17 74 27 S77 35 78 27 S80 21 81 27 S83 32 84 27 S85.5 23 86.5 27 S88 30 89 27 S90 25 91 27 S92 29 93 27 S94 26 95 27 L200 27" fill="none" stroke="#39e6d0" stroke-width="2"/></svg>
-        <b>Chirp</b><p>Your speaker plays a sweep from low to high pitch. A sweep packs in far more energy than a clap, so it rises well above background noise.</p>
-      </li>
-      <li>
-        <svg viewBox="0 0 200 54" aria-hidden="true"><path d="M0 44 H40 V6 H44 V44 H70 V30 H72 V44 H95 V35 H97 V44 H118 V38 H120 V44 H200" fill="none" stroke="#39e6d0" stroke-width="2"/></svg>
-        <b>Unscramble</b><p>Deconvolution divides the recording by the sweep (in the frequency domain, with an FFT). What's left is the room's answer to one instant click: its <code>impulse response</code>.</p>
-      </li>
-      <li>
-        <svg viewBox="0 0 200 54" aria-hidden="true"><circle cx="30" cy="27" r="5" fill="#eaf2fb"/><path d="M30 27 H176" stroke="#56637a" stroke-dasharray="3 4"/><path d="M180 6 V48" stroke="#ff6f61" stroke-width="3"/><path d="M48 14 q8 13 0 26 M64 9 q12 18 0 36" fill="none" stroke="#39e6d0" stroke-width="2"/></svg>
-        <b>Echoes → distance</b><p>Each spike after the first is a bounce. Sound goes there and back, so <code>distance = 343 m/s × delay ÷ 2</code>. A spike 10 ms late means a surface 1.7 m away.</p>
-      </li>
-      <li>
-        <svg viewBox="0 0 200 54" aria-hidden="true"><path d="M4 8 C40 14 70 30 120 40 S180 47 196 48" fill="none" stroke="#39e6d0" stroke-width="2.5"/><path d="M4 6 L170 50" stroke="#ffcf5c" stroke-width="1.5" stroke-dasharray="5 4"/></svg>
-        <b>Fade → reverb time</b><p>Squaring the click and summing it backwards from the end (Schroeder's method) gives a smooth fade curve. Its slope, carried down 60 dB, is the <code>RT60</code>.</p>
-      </li>
-      <li>
-        <svg viewBox="0 0 200 54" aria-hidden="true"><rect x="20" y="10" width="50" height="34" rx="3" fill="none" stroke="#39e6d0" stroke-width="2"/><rect x="100" y="4" width="84" height="46" rx="3" fill="none" stroke="#39e6d0" stroke-width="2" stroke-dasharray="5 4"/><path d="M76 27 H94" stroke="#56637a" stroke-width="2"/><path d="M90 23 L95 27 L90 31" fill="none" stroke="#56637a" stroke-width="2"/></svg>
-        <b>Reverb → size</b><p>Big rooms ring longer, soft rooms shorter. Sabine's formula <code>RT60 = 0.161·V / A</code> turns the reverb into a volume, once you say how soft the room is.</p>
-      </li>
-    </ol>
-    <p class="acc"><b>How accurate is it?</b> The reverb time is the solid number, usually within about 10%. Echo distances are good to a few centimetres, for surfaces that send back a clean echo. The size is an educated guess: a big soft room and a small hard one can ring for the same time, which is why it asks what the room is like.</p>
-  </section>
-
-  <section class="tips">
-    <h2>If it doesn't work</h2>
-    <ul>
-      <li><b>"Couldn't hear the chirp"</b>: turn the volume all the way up and unplug headphones or Bluetooth speakers.</li>
-      <li><b>Mic blocked</b>: click the lock or mic icon in the address bar, allow the microphone, then try again.</li>
-      <li><b>Rough result</b>: something was noisy (a fan, a TV, talking). Try again when it's quiet.</li>
-      <li><b>No echoes listed</b>: in very soft or very echoey rooms the bounces blur together. The reverb time still works.</li>
-    </ul>
+        <div class="row" style="margin-bottom:18px"><button class="go alt" id="clap" type="button">Hear a clap in this room</button></div>
+      </div>
+      <p class="how" id="howSolo"><b>How it works.</b> Your speaker plays a sweep from low to high pitch while the mic records. Dividing the recording by the sweep (deconvolution) turns it into the room's answer to one instant click. Each spike after the first is a bounce: distance = 343 m/s × delay ÷ 2. How fast the click fades gives the reverb time (RT60, Schroeder's method), and Sabine's formula turns that into a rough size.</p>
+      <p class="how" id="howDuo" hidden><b>How two phones see direction.</b> Stacked head to tail, the phones' speakers and mics sit about 15 cm apart. A wall off to one side is a little closer to one end than the other, so each phone hears its echo at a slightly different distance. That difference gives the angle, and the quarter turn tells left from right. The phones never share a clock: each one times both chirps on its own, and the gap between them falls out of the timings (BeepBeep, 2007). Walls up to about 2.5 m away come back clearly enough to place.</p>
+      <div class="row" style="justify-content:space-between;padding-bottom:6px"><span class="lbl">Units</span><div class="units" role="radiogroup" aria-label="Units" id="units"><button type="button" role="radio" data-u="m">m</button><button type="button" role="radio" data-u="ft">ft</button></div></div>
+    </details>
   </section>
 </main>
 
@@ -350,13 +190,10 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
 };
 const nf = new Intl.NumberFormat('en-US');
-
 let units = store.get('rm:units', /-(US|LR|MM)$/i.test(navigator.language || '') ? 'ft' : 'm');
 let material = store.get('rm:mat', 'furnished');
 if (!DSP.MATERIALS[material]) material = 'furnished';
-let rooms = store.get('rm:rooms', []);
-if (!Array.isArray(rooms)) rooms = [];
-let state = 'idle', last = null, ctx = null, analyser = null, scopeBuf = null, tl = null, chirpPeak = 0, hinted = false;
+let mode = 'solo', state = 'idle', last = null, ctx = null, analyser = null, scopeBuf = null, chirpPeak = 0;
 
 /* ---------- formatting ---------- */
 const FT = 3.28084;
@@ -365,21 +202,18 @@ const lenU = (m, dp) => len(m, dp) + (units === 'ft' ? ' ft' : ' m');
 const sig = v => { if (!(v > 0)) return 0; const p = Math.pow(10, Math.floor(Math.log10(v)) - 1); return Math.round(v / p) * p; };
 const volU = v => units === 'ft' ? nf.format(sig(v * 35.3147)) + ' ft³' : nf.format(sig(v)) + ' m³';
 const secs = s => s < 2 ? s.toFixed(2) : s.toFixed(1);
-
+const unitSmall = u => `<small>${u}</small>`;
 const RT_WORDS = [
-  [0.22, 'Almost no echo', 'like a closet full of clothes or a recording booth'],
-  [0.38, 'Very soft', 'like a bedroom with carpet and curtains'],
-  [0.55, 'Soft', 'like a furnished living room'],
-  [0.8, 'Lively', 'like a classroom or an office'],
-  [1.2, 'Echoey', 'like a kitchen, a bare room or a small bathroom'],
-  [1.8, 'Very echoey', 'like a tiled bathroom, a stairwell or an empty hall'],
-  [3, 'Huge echo', 'like a gym or a big church'],
-  [1e9, 'Cathedral', 'like a cathedral or a parking garage']
+  [0.22, 'Almost no echo', 'like a closet full of clothes'], [0.38, 'Very soft', 'like a bedroom with carpet and curtains'],
+  [0.55, 'Soft', 'like a furnished living room'], [0.8, 'Lively', 'like a classroom or an office'],
+  [1.2, 'Echoey', 'like a kitchen or a bare room'], [1.8, 'Very echoey', 'like a tiled bathroom or a stairwell'],
+  [3, 'Huge echo', 'like a gym or a big church'], [1e9, 'Cathedral', 'like a cathedral']
 ];
-const SIZE_WORDS = [[7, 'closet'], [20, 'bathroom'], [60, 'bedroom'], [130, 'living room'], [400, 'classroom'], [1500, 'hall'], [9000, 'gym'], [1e12, 'cathedral']];
 const word = (list, v) => list.find(w => v < w[0]);
+const midRT = r => r.rt.mid || r.rt.broad;
 
-/* ---------- canvas helper ---------- */
+/* ---------- canvas ---------- */
+const view = $('view');
 function fit(c) {
   const r = c.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
   const w = Math.max(1, Math.round(r.width * d)), h = Math.max(1, Math.round(r.height * d));
@@ -388,141 +222,145 @@ function fit(c) {
   g.setTransform(d, 0, 0, d, 0, 0);
   return { g, w: r.width, h: r.height };
 }
-
-/* ---------- the sonar ---------- */
-const sonar = $('sonar');
+function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function pill(g, x, y, txt, col) {
+  g.font = '400 11px "Azeret Mono",monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const tw = g.measureText(txt).width + 12;
+  g.fillStyle = 'rgba(5,6,8,.9)'; roundRect(g, x - tw / 2, y - 10, tw, 20, 10); g.fill();
+  g.fillStyle = col; g.fillText(txt, x, y + 0.5);
+}
 const T0 = performance.now();
-function midRT(r) { return r.rt.mid || r.rt.broad; }
-function drawSonar(now) {
-  const { g, w, h } = fit(sonar);
+function niceStep(maxM) {
+  if (units === 'ft') { const f = maxM * FT, s = f <= 8 ? 2 : f <= 20 ? 5 : f <= 45 ? 10 : 20; return s / FT; }
+  return maxM <= 2.5 ? 0.5 : maxM <= 6 ? 1 : maxM <= 14 ? 2 : 5;
+}
+function you(g, cx, cy) {
+  const glow = g.createRadialGradient(cx, cy, 0, cx, cy, 20);
+  glow.addColorStop(0, 'rgba(57,230,208,.45)'); glow.addColorStop(1, 'rgba(57,230,208,0)');
+  g.fillStyle = glow; g.beginPath(); g.arc(cx, cy, 20, 0, 7); g.fill();
+  g.fillStyle = '#eef2f7'; g.beginPath(); g.arc(cx, cy, 4.5, 0, 7); g.fill();
+}
+function draw(now) {
+  const { g, w, h } = fit(view);
   g.clearRect(0, 0, w, h);
-  const cx = w / 2, cy = h / 2 - (state === 'done' ? 10 : 0), R = Math.min(w, h) / 2 - (state === 'done' ? 30 : 18);
-  if (state === 'done' && last) drawMap(g, cx, cy, R, now);
+  const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 24;
+  if (mode === 'duo' && duo.plan) drawPlan(g, cx, cy, R, now);
+  else if (mode === 'solo' && state === 'done' && last) drawSonar(g, cx, cy, R, now);
   else drawLive(g, cx, cy, R, now);
-  // you
-  const glow = g.createRadialGradient(cx, cy, 0, cx, cy, 22);
-  glow.addColorStop(0, 'rgba(57,230,208,.55)'); glow.addColorStop(1, 'rgba(57,230,208,0)');
-  g.fillStyle = glow; g.beginPath(); g.arc(cx, cy, 22, 0, 7); g.fill();
-  g.fillStyle = '#eaf2fb'; g.beginPath(); g.arc(cx, cy, 5, 0, 7); g.fill();
 }
 function drawLive(g, cx, cy, R, now) {
-  const t = now - T0, live = state === 'quiet' || state === 'chirp' || state === 'listen';
-  // faint range rings
-  g.strokeStyle = 'rgba(150,195,255,.07)'; g.lineWidth = 1;
+  const t = now - T0, live = analyser && (mode === 'duo' ? duo.busy : (state === 'quiet' || state === 'chirp' || state === 'listen'));
+  g.strokeStyle = 'rgba(255,255,255,.05)'; g.lineWidth = 1;
   for (let i = 1; i <= 4; i++) { g.beginPath(); g.arc(cx, cy, R * i / 4, 0, 7); g.stroke(); }
-  // expanding pings: slow when idle, fast while chirping
   if (!RM) {
-    const per = state === 'chirp' ? 700 : 2600;
+    const fast = state === 'chirp' || (mode === 'duo' && duo.busy), per = fast ? 700 : 2800;
     for (let j = 0; j < 3; j++) {
-      const ph = ((t / per) + j / 3) % 1, r = 14 + ph * (R - 14);
-      g.strokeStyle = `rgba(57,230,208,${(1 - ph) * (state === 'chirp' ? 0.55 : 0.28)})`;
-      g.lineWidth = state === 'chirp' ? 2 : 1.4;
-      g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke();
+      const ph = ((t / per) + j / 3) % 1;
+      g.strokeStyle = `rgba(57,230,208,${(1 - ph) * (fast ? 0.5 : 0.22)})`; g.lineWidth = fast ? 2 : 1.3;
+      g.beginPath(); g.arc(cx, cy, 12 + ph * (R - 12), 0, 7); g.stroke();
     }
   }
-  // the live microphone as a ring
-  if (live && analyser) {
+  if (live) {
     analyser.getFloatTimeDomainData(scopeBuf);
     let pk = 0;
     for (let i = 0; i < scopeBuf.length; i++) pk = Math.max(pk, Math.abs(scopeBuf[i]));
     if (state === 'chirp') chirpPeak = Math.max(chirpPeak, pk);
-    const gain = Math.min(60, 0.35 / Math.max(pk, 0.004)), r0 = R * 0.46, n = 256, step = scopeBuf.length / n;
+    const gain = Math.min(60, 0.35 / Math.max(pk, 0.004)), r0 = R * 0.46, n = 220, step = scopeBuf.length / n;
     g.beginPath();
     for (let i = 0; i <= n; i++) {
       const a = i / n * Math.PI * 2 - Math.PI / 2, v = scopeBuf[Math.floor((i % n) * step)] * gain, r = r0 * (1 + Math.max(-0.6, Math.min(0.6, v)));
-      const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
-      i ? g.lineTo(x, y) : g.moveTo(x, y);
+      i ? g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r) : g.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
     }
-    g.strokeStyle = state === 'listen' ? 'rgba(255,111,97,.85)' : 'rgba(57,230,208,.9)';
-    g.lineWidth = 1.6; g.stroke();
+    g.strokeStyle = state === 'listen' ? 'rgba(255,111,97,.85)' : 'rgba(57,230,208,.9)'; g.lineWidth = 1.5; g.stroke();
   }
   if (state === 'crunch') {
     const a = (t / 420) % (Math.PI * 2);
     g.strokeStyle = 'rgba(57,230,208,.9)'; g.lineWidth = 3; g.lineCap = 'round';
     g.beginPath(); g.arc(cx, cy, R * 0.46, a, a + 1.3); g.stroke(); g.lineCap = 'butt';
   }
+  if (mode === 'duo') {
+    const big = duo.step === 'stack' || duo.step === 'turn';
+    drawStack(g, cx, cy, duo.step === 'turn' ? Math.PI / 2 : 0, big ? 2.4 : 1);
+    if (duo.step === 'turn' && !RM) {   // a clockwise arrow round the stack
+      const r = R * 0.62, a0 = -Math.PI * 0.85, a1 = -Math.PI * 0.2;
+      g.strokeStyle = 'rgba(57,230,208,.9)'; g.lineWidth = 2.5; g.beginPath(); g.arc(cx, cy, r, a0, a1); g.stroke();
+      const ex = cx + Math.cos(a1) * r, ey = cy + Math.sin(a1) * r;
+      g.save(); g.translate(ex, ey); g.rotate(a1 + Math.PI / 2); g.fillStyle = '#39e6d0'; g.beginPath(); g.moveTo(8, 0); g.lineTo(-6, -7); g.lineTo(-6, 7); g.closePath(); g.fill(); g.restore();
+    }
+  } else you(g, cx, cy);
 }
-function niceStep(maxM) {
-  if (units === 'ft') { const f = maxM * FT, s = f <= 8 ? 2 : f <= 20 ? 5 : f <= 45 ? 10 : f <= 90 ? 20 : 50; return s / FT; }
-  return maxM <= 2.5 ? 0.5 : maxM <= 6 ? 1 : maxM <= 14 ? 2 : maxM <= 30 ? 5 : 10;
-}
-function drawMap(g, cx, cy, R, now) {
+function drawSonar(g, cx, cy, R, now) {
   const ech = last.echoes.filter(e => e.m <= 12), sz = DSP.estimateSize(midRT(last), material);
-  const half = Math.min(Math.hypot(sz.box.w, sz.box.l) / 2, 16);
-  const maxD = Math.max(1.2, half, ...ech.map(e => e.m)) * 1.06, k = R / maxD, step = niceStep(maxD);
+  const half = Math.min(Math.hypot(sz.box.w, sz.box.l) / 2, 16), maxD = Math.max(1.2, half, ...ech.map(e => e.m)) * 1.06, k = R / maxD, step = niceStep(maxD);
   g.font = '400 10.5px "Azeret Mono",monospace'; g.textBaseline = 'middle';
-  // distance rings
-  for (let d = step, i = 1; d <= maxD + 1e-9; d += step, i++) {
-    g.strokeStyle = 'rgba(150,195,255,.09)'; g.lineWidth = 1;
-    g.beginPath(); g.arc(cx, cy, d * k, 0, 7); g.stroke();
-    g.fillStyle = 'rgba(141,156,178,.75)'; g.textAlign = 'left';
+  for (let d = step; d <= maxD + 1e-9; d += step) {
+    g.strokeStyle = 'rgba(255,255,255,.06)'; g.lineWidth = 1; g.beginPath(); g.arc(cx, cy, d * k, 0, 7); g.stroke();
+    g.fillStyle = 'rgba(135,144,160,.7)'; g.textAlign = 'left';
     g.fillText(lenU(d, units === 'ft' ? 0 : step < 1 ? 1 : 0), cx + d * k * 0.707 + 4, cy + d * k * 0.707 + 2);
   }
-  // estimated room, centred on you (one mic can't tell which way the walls are)
-  g.setLineDash([7, 6]); g.strokeStyle = 'rgba(57,230,208,.55)'; g.lineWidth = 1.5;
-  g.strokeRect(cx - sz.box.l * k / 2, cy - sz.box.w * k / 2, sz.box.l * k, sz.box.w * k);
-  g.setLineDash([]);
-  // a ping that lights each echo ring as it passes
+  g.setLineDash([6, 6]); g.strokeStyle = 'rgba(57,230,208,.4)'; g.lineWidth = 1.2;
+  g.strokeRect(cx - sz.box.l * k / 2, cy - sz.box.w * k / 2, sz.box.l * k, sz.box.w * k); g.setLineDash([]);
   const per = 2800, ph = RM ? 1 : ((now - T0) % per) / per, pr = ph * R;
-  if (!RM) {
-    g.strokeStyle = `rgba(57,230,208,${0.5 * (1 - ph)})`; g.lineWidth = 2;
-    g.beginPath(); g.arc(cx, cy, pr, 0, 7); g.stroke();
-  }
+  if (!RM) { g.strokeStyle = `rgba(57,230,208,${0.45 * (1 - ph)})`; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, pr, 0, 7); g.stroke(); }
   ech.forEach((e, i) => {
     const r = e.m * k, base = e.db > -24 ? 0.95 : e.db > -32 ? 0.7 : 0.45, flash = RM ? 0 : Math.max(0, 1 - Math.abs(pr - r) / 22) * (pr >= r ? 1 : 0.4);
-    g.strokeStyle = `rgba(255,111,97,${Math.min(1, base * 0.75 + flash * 0.5)})`;
-    g.lineWidth = (e.db > -24 ? 2.4 : 1.5) + flash * 2;
+    g.strokeStyle = `rgba(255,111,97,${Math.min(1, base * 0.75 + flash * 0.5)})`; g.lineWidth = (e.db > -24 ? 2.2 : 1.4) + flash * 2;
     g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke();
-    const a = -Math.PI / 2 - 0.55 + i * (Math.PI * 2 / Math.max(5, ech.length)), lx = cx + Math.cos(a) * r, ly = cy + Math.sin(a) * r, txt = lenU(e.m, 1);
-    const tw = g.measureText(txt).width + 12;
-    g.fillStyle = 'rgba(11,17,27,.92)'; roundRect(g, lx - tw / 2, ly - 10, tw, 20, 10); g.fill();
-    g.strokeStyle = 'rgba(255,111,97,.6)'; g.lineWidth = 1; g.stroke();
-    g.fillStyle = '#ffd0cb'; g.textAlign = 'center'; g.fillText(txt, lx, ly + 0.5);
+    const a = -Math.PI / 2 - 0.55 + i * (Math.PI * 2 / Math.max(5, ech.length));
+    pill(g, cx + Math.cos(a) * r, cy + Math.sin(a) * r, lenU(e.m, 1), '#ffd0cb');
   });
+  you(g, cx, cy);
 }
-function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
-
+/* the two phones, stacked head to tail, seen from above; rot = 0 means phone A's bottom edge points up */
+function drawStack(g, cx, cy, rot, sc) {
+  sc = sc || 1;
+  g.save(); g.translate(cx, cy); g.rotate(rot); g.scale(sc, sc);
+  const pw = 18, ph = 34, dots = (y, c) => { g.fillStyle = c; for (let i = -1; i <= 1; i++) { g.beginPath(); g.arc(i * 3.2, y, 0.9, 0, 7); g.fill(); } };
+  g.lineWidth = 1.5 / sc;
+  g.strokeStyle = 'rgba(238,242,247,.9)'; g.fillStyle = '#0b0d12';
+  roundRect(g, -pw / 2 - 2, -ph / 2 + 2, pw, ph, 4); g.fill(); g.stroke();
+  g.strokeStyle = 'rgba(57,230,208,.95)'; g.fillStyle = '#0b0d12';
+  roundRect(g, -pw / 2 + 2, -ph / 2 - 2, pw, ph, 4); g.fill(); g.stroke();
+  if (sc > 1) { dots(-ph / 2 - 4.5, '#39e6d0'); dots(ph / 2 + 4.5, '#eef2f7'); }   // speaker grilles on each bottom edge
+  g.fillStyle = '#39e6d0'; g.beginPath(); g.moveTo(0, -ph / 2 - 16); g.lineTo(-5, -ph / 2 - 9); g.lineTo(5, -ph / 2 - 9); g.closePath(); g.fill();
+  g.restore();
+  if (sc > 1) {   // which phone is which, kept upright whichever way the stack is turned
+    const at = (x, y) => [cx + (x * Math.cos(rot) - y * Math.sin(rot)) * sc, cy + (x * Math.sin(rot) + y * Math.cos(rot)) * sc];
+    g.font = '500 15px "Azeret Mono",monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const a = at(pw / 2 + 9, -ph / 2 + 5), b = at(pw / 2 + 9, ph / 2 - 5);
+    g.fillStyle = '#39e6d0'; g.fillText('A', a[0], a[1]); g.fillStyle = '#8790a0'; g.fillText('B', b[0], b[1]);
+  }
+}
+function drawPlan(g, cx, cy, R, now) {
+  const P = duo.plan, walls = P.walls, sides = P.sides;
+  const maxD = Math.max(1.4, ...walls.map(w => w.D)) * 1.22, k = R / maxD, step = niceStep(maxD);
+  // plan coordinates: x = ahead (up on screen), y = right
+  const S = (x, y) => [cx + y * k, cy - x * k];
+  for (let d = step; d <= maxD + 1e-9; d += step) { g.strokeStyle = 'rgba(255,255,255,.05)'; g.lineWidth = 1; g.beginPath(); g.arc(cx, cy, d * k, 0, 7); g.stroke(); }
+  if (!RM) { const ph = ((now - T0) % 3200) / 3200; g.strokeStyle = `rgba(57,230,208,${0.35 * (1 - ph)})`; g.lineWidth = 1.5; g.beginPath(); g.arc(cx, cy, ph * R, 0, 7); g.stroke(); }
+  const dir = a => [Math.cos(a), Math.sin(a)];
+  walls.forEach(w => {
+    const ki = sides.indexOf(w), ang = ki >= 0 ? P.alpha + ki * Math.PI / 2 : w.ang, n = dir(ang), F = [n[0] * w.D, n[1] * w.D];
+    // each wall runs until it meets its neighbours; where a neighbour wasn't found it fades out
+    const ext = j => { const s = ki >= 0 ? sides[(ki + j + 4) % 4] : null; return s ? { d: s.D, known: true } : { d: Math.max(1.0, w.D * 0.8), known: false }; };
+    const e1 = ext(1), e3 = ext(-1), u1 = dir(ang + Math.PI / 2), u3 = dir(ang - Math.PI / 2);
+    const a = S(F[0] + u1[0] * e1.d, F[1] + u1[1] * e1.d), b = S(F[0] + u3[0] * e3.d, F[1] + u3[1] * e3.d), f = S(F[0], F[1]);
+    const grad = g.createLinearGradient(b[0], b[1], a[0], a[1]);
+    grad.addColorStop(0, e3.known ? 'rgba(255,111,97,1)' : 'rgba(255,111,97,0)'); grad.addColorStop(0.3, 'rgba(255,111,97,1)');
+    grad.addColorStop(0.7, 'rgba(255,111,97,1)'); grad.addColorStop(1, e1.known ? 'rgba(255,111,97,1)' : 'rgba(255,111,97,0)');
+    g.strokeStyle = grad; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(b[0], b[1]); g.lineTo(a[0], a[1]); g.stroke(); g.lineCap = 'butt';
+    g.setLineDash([2, 5]); g.strokeStyle = 'rgba(255,111,97,.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx, cy); g.lineTo(f[0], f[1]); g.stroke(); g.setLineDash([]);
+    const mid = S(F[0] * 0.6, F[1] * 0.6);
+    pill(g, mid[0], mid[1], lenU(w.D, 1), '#ffd0cb');
+  });
+  drawStack(g, cx, cy, 0);
+}
 let rafOn = true;
-function loop(now) {
-  if (rafOn) drawSonar(now);
-  if (tl && ctx) progress();
-  requestAnimationFrame(loop);
-}
+function loop(now) { if (rafOn) draw(now); progress(); requestAnimationFrame(loop); }
 requestAnimationFrame(loop);
-if ('IntersectionObserver' in window) new IntersectionObserver(es => { rafOn = es[0].isIntersecting; }).observe(sonar);
+if ('IntersectionObserver' in window) new IntersectionObserver(es => { rafOn = es[0].isIntersecting; }).observe(view);
 
-/* ---------- status + timeline ---------- */
-const go = $('go'), goTxt = $('goTxt'), statusEl = $('status'), segs = [...document.querySelectorAll('#tl .seg')];
-function say(html, cls) { statusEl.innerHTML = html; statusEl.className = 'status' + (cls ? ' ' + cls : ''); }
-function setState(s) {
-  state = s;
-  const busy = s === 'starting' || s === 'quiet' || s === 'chirp' || s === 'listen' || s === 'crunch';
-  go.disabled = busy;
-  goTxt.textContent = busy ? 'Measuring…' : last ? 'Measure again' : 'Start measuring';
-  $('legend').hidden = s !== 'done';
-}
-function progress() {
-  const t = ctx.currentTime, { t0, T, tEnd } = tl;
-  const parts = [[t0 - tl.pre, t0], [t0, t0 + T], [t0 + T, tEnd]];
-  parts.forEach(([a, b], i) => {
-    const p = Math.max(0, Math.min(1, (t - a) / (b - a)));
-    segs[i].firstElementChild.style.width = (p * 100) + '%';
-    segs[i].classList.toggle('on', t >= a && t < b);
-  });
-  let s = t < t0 ? 'quiet' : t < t0 + T ? 'chirp' : t < tEnd ? 'listen' : state;
-  if (s !== state && (state === 'quiet' || state === 'chirp' || state === 'listen')) {
-    setState(s);
-    if (s === 'chirp') say('<b>Chirping…</b> keep still and quiet.');
-    if (s === 'listen') say('<b>Listening for echoes…</b> almost done.');
-  }
-  if (s === 'chirp' && !hinted && t > t0 + T * 0.5 && chirpPeak < 0.002) {
-    hinted = true;
-    say('<b>I can barely hear the chirp.</b> Is your volume up? Headphones unplugged?', 'warn');
-  }
-}
-function resetTimeline() { segs.forEach(s => { s.firstElementChild.style.width = '0'; s.classList.remove('on'); }); }
-
-/* ---------- recording ---------- */
+/* ---------- audio: recording + chirps ---------- */
 const WORKLET = `class RmRec extends AudioWorkletProcessor{
   constructor(){super();this.on=false;this.b=new Float32Array(8192);this.n=0;this.f0=-1;
     this.port.onmessage=e=>{if(e.data==='start'){this.on=true}else if(e.data==='stop'){this.flush();this.on=false;this.port.postMessage({done:true})}}}
@@ -533,14 +371,14 @@ const WORKLET = `class RmRec extends AudioWorkletProcessor{
     if(ch)this.b.set(ch,this.n);else this.b.fill(0,this.n,this.n+L);
     this.n+=L;return true}}
 registerProcessor('rm-rec',RmRec);`;
+let workletReady = null, workletCtx = null;
 async function makeRecorder(ac, src) {
   const sink = ac.createGain(); sink.gain.value = 0; sink.connect(ac.destination);
   const chunks = []; let first = null;
   if (ac.audioWorklet && window.AudioWorkletNode) {
     try {
-      const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
-      await ac.audioWorklet.addModule(url);
-      URL.revokeObjectURL(url);
+      if (!workletReady || workletCtx !== ac) { const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' })); workletReady = ac.audioWorklet.addModule(url); workletCtx = ac; }
+      await workletReady;
       const node = new AudioWorkletNode(ac, 'rm-rec', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit', outputChannelCount: [1] });
       src.connect(node); node.connect(sink);
       let done = null;
@@ -549,7 +387,7 @@ async function makeRecorder(ac, src) {
         start() { node.port.postMessage('start'); },
         stop() { return new Promise(res => { done = () => { done = null; try { src.disconnect(node); node.disconnect(); sink.disconnect(); } catch (_) {} res({ data: join(chunks), first }); }; node.port.postMessage('stop'); setTimeout(() => done && done(), 1500); }); }
       };
-    } catch (_) { /* fall through to the old way */ }
+    } catch (_) { workletReady = null; }
   }
   const sp = ac.createScriptProcessor(4096, 1, 1); let on = false;
   sp.onaudioprocess = e => { if (on) chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
@@ -559,239 +397,188 @@ async function makeRecorder(ac, src) {
 function join(chunks) { let n = 0; chunks.forEach(c => n += c.length); const out = new Float32Array(n); let o = 0; chunks.forEach(c => { out.set(c, o); o += c.length; }); return out; }
 // waits on the audio clock, with a wall-clock backstop in case the browser pauses audio (a call, a locked phone)
 const sleepUntil = t => new Promise(res => { const wall = performance.now() + (t - ctx.currentTime) * 1000 + 4000; const tick = () => { const left = t - ctx.currentTime; if (left <= 0 || performance.now() > wall) res(); else setTimeout(tick, Math.min(250, left * 1000 + 15)); }; tick(); });
-
-function analyzeAsync(rec, fs, opt) {
+const AC = window.AudioContext || window.webkitAudioContext;
+function audioOn() {   // call inside a tap: iPhones only start audio from one
+  if (!ctx || ctx.state === 'closed') ctx = new AC({ latencyHint: 'interactive' });
+  const p = ctx.resume();
+  try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (_) {}
+  return p;
+}
+function openMic() { return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } }); }
+function micError(e) {
+  if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) return '<b>The microphone is blocked.</b> Allow it from the lock icon in the address bar, then try again.';
+  if (e && e.name === 'NotFoundError') return '<b>No microphone found.</b>';
+  return '<b>Couldn\'t open the microphone.</b> Close other apps using it and try again.';
+}
+/* record `total` seconds from now, playing the chirp `at` seconds in */
+let clock = null;
+async function record(stream, total, at) {
+  const fs = ctx.sampleRate, plan = DSP.plan(fs), chirp = DSP.makeChirp(fs, plan.chirp);
+  const src = ctx.createMediaStreamSource(stream);
+  analyser = ctx.createAnalyser(); analyser.fftSize = 2048; scopeBuf = new Float32Array(analyser.fftSize); src.connect(analyser);
+  const rec = await makeRecorder(ctx, src);
+  const buf = ctx.createBuffer(1, chirp.length, fs); buf.getChannelData(0).set(chirp);
+  const player = ctx.createBufferSource(); player.buffer = buf; player.connect(ctx.destination);
+  rec.start();
+  const t0 = ctx.currentTime, tc = t0 + at, tEnd = t0 + total;
+  player.start(tc);
+  clock = { t0, tc, T: plan.chirp.T, tEnd };
+  await sleepUntil(tEnd);
+  const got = await rec.stop();
+  try { src.disconnect(); player.disconnect(); } catch (_) {}
+  analyser = null; clock = null;
+  return { data: got.data, fs, plan, chirpAt: got.first != null ? Math.round(tc * fs) - got.first : null };
+}
+function analyzeAsync(rec, fs, opt, role) {
   return new Promise(res => {
     let w;
     try { w = new Worker('/room/dsp.js'); } catch (_) { w = null; }
-    const local = () => setTimeout(() => { try { res(DSP.analyze(rec, fs, opt)); } catch (e) { res({ ok: false, reason: 'error', message: String(e.message || e) }); } }, 30);
+    const local = () => setTimeout(() => { try { res(role ? DSP.analyzeTwo(rec, fs, role, opt) : DSP.analyze(rec, fs, opt)); } catch (e) { res({ ok: false, reason: 'error', message: String(e.message || e) }); } }, 30);
     if (!w) return local();
-    const keep = rec.slice(0);   // in case the worker fails after the transfer
+    const keep = rec.slice(0);
     let settled = false;
     w.onmessage = e => { settled = true; w.terminate(); res(e.data); };
     w.onerror = ev => { ev.preventDefault && ev.preventDefault(); if (settled) return; settled = true; w.terminate(); rec = keep; local(); };
-    w.postMessage({ rec, fs, opt }, [rec.buffer]);
+    w.postMessage({ rec, fs, opt, role }, [rec.buffer]);
   });
 }
 
-/* ---------- one measurement ---------- */
-async function measure() {
-  if (go.disabled) return;
-  hinted = false; chirpPeak = 0; resetTimeline();
-  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    say('<b>This browser won\'t share the microphone here.</b> Open the page over https in an up-to-date browser.', 'err'); return;
+/* ---------- one phone ---------- */
+const go = $('go'), statusEl = $('status');
+function say(el, html, cls) { el.innerHTML = html; el.className = 'status' + (cls ? ' ' + cls : ''); }
+function progress() {
+  if (!clock || !ctx) return;
+  const t = ctx.currentTime, p = Math.max(0, Math.min(1, (t - clock.t0) / (clock.tEnd - clock.t0)));
+  (mode === 'solo' ? $('bar') : $('dbar')).style.width = (p * 100) + '%';
+  if (mode !== 'solo') return;
+  const s = t < clock.tc ? 'quiet' : t < clock.tc + clock.T ? 'chirp' : 'listen';
+  if (s !== state && (state === 'quiet' || state === 'chirp' || state === 'listen')) {
+    state = s;
+    if (s === 'chirp') say(statusEl, '<b>Chirping…</b> stay quiet.');
+    if (s === 'listen') say(statusEl, '<b>Listening for echoes…</b>');
   }
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) { say('<b>This browser can\'t play and record audio.</b> Try Chrome, Safari, Edge or Firefox.', 'err'); return; }
-  setState('starting');
-  say('Waiting for the microphone…');
+  if (s === 'chirp' && t > clock.tc + clock.T * 0.5 && chirpPeak < 0.002 && !progress.hinted) { progress.hinted = true; say(statusEl, '<b>I can barely hear the chirp.</b> Volume up? Headphones out?', 'warn'); }
+}
+function setSolo(s) {
+  state = s;
+  const busy = ['starting', 'quiet', 'chirp', 'listen', 'crunch'].includes(s);
+  go.disabled = busy;
+  go.textContent = busy ? 'Measuring…' : last ? 'Measure again' : 'Start';
+}
+async function measureSolo() {
+  if (go.disabled) return;
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !AC) { say(statusEl, '<b>This browser can\'t use the microphone here.</b> Try an up-to-date Chrome, Safari or Firefox.', 'err'); return; }
+  progress.hinted = false; chirpPeak = 0; $('bar').style.width = '0';
+  setSolo('starting'); say(statusEl, 'Waiting for the microphone…');
+  let stream;
   try {
-    if (!ctx || ctx.state === 'closed') ctx = new AC({ latencyHint: 'interactive' });
-    const resumed = ctx.resume();            // inside the click, for iPhone
-    try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (_) {}
-    let stream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
-    } catch (e) {
-      setState(last ? 'done' : 'idle');
-      if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) say('<b>The microphone is blocked.</b> Allow it from the lock or mic icon in the address bar, then press start again.', 'err');
-      else if (e && e.name === 'NotFoundError') say('<b>No microphone found.</b> Plug one in or try on your phone.', 'err');
-      else say('<b>Couldn\'t open the microphone.</b> Close other apps using it and try again.', 'err');
-      return;
-    }
+    const resumed = audioOn();
+    try { stream = await openMic(); } catch (e) { setSolo(last ? 'done' : 'idle'); say(statusEl, micError(e), 'err'); return; }
     await resumed;
     if (ctx.state !== 'running') { try { await ctx.resume(); } catch (_) {} }
-    if (matchMedia('(max-width: 860px)').matches) go.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'start' });
-    const fs = ctx.sampleRate, plan = DSP.plan(fs), chirp = DSP.makeChirp(fs, plan.chirp);
-    const src = ctx.createMediaStreamSource(stream);
-    analyser = ctx.createAnalyser(); analyser.fftSize = 2048; scopeBuf = new Float32Array(analyser.fftSize);
-    src.connect(analyser);
-    const rec = await makeRecorder(ctx, src);
-    const buf = ctx.createBuffer(1, chirp.length, fs);
-    buf.getChannelData(0).set(chirp);
-    const player = ctx.createBufferSource(); player.buffer = buf; player.connect(ctx.destination);
-    rec.start();
-    const t0 = ctx.currentTime + plan.pre + 0.1, T = plan.chirp.T, tEnd = t0 + T + plan.tail + 0.15;
-    player.start(t0);
-    tl = { t0, T, tEnd, pre: plan.pre + 0.1 };
-    setState('quiet');
-    say('<b>Shh…</b> listening to the room first.');
-    await sleepUntil(tEnd);
-    const got = await rec.stop();
+    setSolo('quiet'); say(statusEl, '<b>Shh…</b> listening to the room first.');
+    const plan = DSP.plan(ctx.sampleRate);
+    const got = await record(stream, plan.pre + 0.1 + plan.chirp.T + plan.tail + 0.15, plan.pre + 0.1);
     stream.getTracks().forEach(t => t.stop());
-    try { src.disconnect(); player.disconnect(); } catch (_) {}
-    analyser = null; tl = null;
-    segs.forEach(s => { s.firstElementChild.style.width = '100%'; s.classList.remove('on'); });
-    setState('crunch');
-    say('<b>Working it out…</b> unscrambling the chirp.');
-    const chirpAt = got.first != null ? Math.round(t0 * fs) - got.first : null;
-    const r = await analyzeAsync(got.data, fs, { chirp: plan.chirp, chirpAt });
+    setSolo('crunch'); say(statusEl, '<b>Working it out…</b>');
+    const r = await analyzeAsync(got.data, got.fs, { chirp: got.plan.chirp, chirpAt: got.chirpAt });
     ctx.suspend && ctx.suspend().catch(() => {});
     if (!r.ok || !midRT(r)) {
-      setState(last ? 'done' : 'idle');
-      const why = {
-        quiet: '<b>Couldn\'t hear the chirp clearly.</b> Turn the volume all the way up, unplug headphones or Bluetooth, and try again somewhere quieter.',
-        silent: '<b>The microphone sent silence.</b> Check it isn\'t muted, or try another browser.',
+      setSolo(last ? 'done' : 'idle'); $('bar').style.width = '0';
+      say(statusEl, {
+        quiet: '<b>Couldn\'t hear the chirp clearly.</b> Turn the volume all the way up, unplug headphones, and try somewhere quieter.',
+        silent: '<b>The microphone sent silence.</b> Check it isn\'t muted.',
         short: '<b>The recording got cut short.</b> Keep this tab open until it finishes.'
-      }[r.reason] || '<b>Something went wrong working it out.</b> Try once more.';
-      say(why, 'err'); resetTimeline(); return;
+      }[r.reason] || '<b>Something went wrong.</b> Try once more.', 'err');
+      return;
     }
-    last = r;
-    setState('done');
-    show(true);
-    const warn = r.quality.clip > 0.002 ? ' The mic was overloaded, so <b>turn the volume down a notch</b> for a cleaner result.' : '';
-    say('<b>Done.</b> Results are below.' + warn, warn ? 'warn' : '');
+    last = r; setSolo('done'); showSolo(true);
+    say(statusEl, r.quality.clip > 0.002 ? 'Done. The mic was overloaded, so <b>turn the volume down a notch</b> next time.' : 'Done.', r.quality.clip > 0.002 ? 'warn' : '');
   } catch (e) {
-    setState(last ? 'done' : 'idle');
-    say('<b>Something went wrong.</b> ' + String(e && e.message || e).replace(/</g, '&lt;'), 'err');
-    resetTimeline();
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    setSolo(last ? 'done' : 'idle'); say(statusEl, '<b>Something went wrong.</b> ' + String(e && e.message || e).replace(/</g, '&lt;'), 'err');
   }
 }
-go.addEventListener('click', measure);
-$('again').addEventListener('click', () => { $('go').scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'center' }); measure(); });
+go.addEventListener('click', measureSolo);
 
 /* ---------- results ---------- */
-function show(scroll) {
+function setNums(a, b, c) { $('rtVal').innerHTML = a; $('vVal').innerHTML = b; $('nVal').innerHTML = c; }
+function showSolo(scroll) {
   const r = last, rt = midRT(r), res = $('results');
-  res.hidden = false;
-  document.querySelectorAll('#units button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.u === units)));
-  document.querySelectorAll('#mats button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.m === material)));
-  // reverb
-  const rw = word(RT_WORDS, rt);
-  $('rtVal').innerHTML = secs(rt) + '<small>s</small>';
-  $('rtSay').textContent = rw[1] + ', ' + rw[2] + '.';
-  meter(rt);
-  // size
-  const sz = DSP.estimateSize(rt, material), b = sz.box;
-  $('vVal').innerHTML = '~' + volU(sz.v).replace(/ (m³|ft³)$/, '<small>$1</small>');
-  const odd = sz.v < 4 ? ' That\'s smaller than a closet, so the room is probably softer than you picked.' : sz.v > 60000 ? ' That\'s bigger than a cathedral, so the room is probably harder than you picked.' : '';
-  $('vSay').textContent = 'About ' + len(b.w) + ' × ' + len(b.l) + (units === 'ft' ? ' ft' : ' m') + ' of floor, ' + word(SIZE_WORDS, sz.v)[1] + '-sized.' + odd;
-  $('vFine').textContent = 'Likely between ' + volU(sz.lo) + ' and ' + volU(sz.hi) + '. Worked out from the reverb, so tell it what the room is like.';
-  // echoes
-  const ech = r.echoes.slice().sort((a, b) => a.m - b.m), el = $('elist');
+  res.hidden = false; $('feel').hidden = false; $('soloMore').hidden = false; $('howSolo').hidden = false; $('howDuo').hidden = true;
+  $('k1').textContent = 'reverb'; $('k2').textContent = 'room size'; $('k3').textContent = 'nearest echo';
+  const sz = DSP.estimateSize(rt, material), ech = r.echoes.slice().sort((a, b) => a.m - b.m);
+  setNums(secs(rt) + unitSmall('s'), '~' + volU(sz.v).replace(/ (m³|ft³)$/, (m, u) => unitSmall(u)), ech.length ? len(ech[0].m, 1) + unitSmall(units === 'ft' ? 'ft' : 'm') : '–');
+  const w = word(RT_WORDS, rt);
+  $('say').textContent = `${w[1]}, ${w[2]}. About ${len(sz.box.w)} × ${len(sz.box.l)} ${units === 'ft' ? 'ft' : 'm'} of floor, give or take.`;
+  document.querySelectorAll('#feel button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.m === material)));
+  syncUnits();
+  bandsUI(r); if ($('more').open) drawCharts();
+  if (scroll && !RM) setTimeout(() => res.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 300);
+}
+function syncUnits() { document.querySelectorAll('#units button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.u === units))); }
+function bandsUI(r) {
+  const names = { 250: 'bass', 500: '500', 1000: '1k', 2000: '2k', 4000: 'treble' }, mx = Math.max(0.1, ...r.rt.bands.map(x => x.rt || 0)), el = $('bands');
   el.innerHTML = '';
-  if (!ech.length) { $('nVal').textContent = '–'; el.innerHTML = '<li class="fine" style="display:block">No clean echoes this time. The bounces blurred into the reverb.</li>'; }
-  else {
-    $('nVal').innerHTML = len(ech[0].m, 1) + '<small>' + (units === 'ft' ? 'ft' : 'm') + '</small>';
-    ech.slice(0, 6).forEach(e => {
-      const li = document.createElement('li'), s = Math.max(0.08, Math.min(1, (e.db + 45) / 30));
-      li.innerHTML = `<span class="d">${lenU(e.m, 1)}</span><span class="eb"><i style="width:${(s * 100).toFixed(0)}%"></i></span><span class="s">${e.db > -24 ? 'strong' : e.db > -32 ? 'clear' : 'faint'}</span>`;
-      el.appendChild(li);
-    });
-  }
-  // bands
-  const bandsEl = $('bands'), names = { 250: 'Bass', 500: 'Low mid', 1000: 'Mid', 2000: 'High mid', 4000: 'Treble' };
-  const mx = Math.max(0.1, ...r.rt.bands.map(x => x.rt || 0));
-  bandsEl.innerHTML = '';
   r.rt.bands.forEach(x => {
-    const d = document.createElement('div');
-    d.className = 'b' + (x.rt ? '' : ' na');
-    d.innerHTML = `<span class="v">${x.rt ? secs(x.rt) + ' s' : '–'}</span><div class="col" style="height:calc((100% - 58px) * ${x.rt ? (x.rt / mx).toFixed(3) : 0.02})"></div><span class="n">${names[x.fc] || ''}<br>${x.fc >= 1000 ? x.fc / 1000 + ' kHz' : x.fc + ' Hz'}</span>`;
-    bandsEl.appendChild(d);
+    const d = document.createElement('div'); d.className = 'b';
+    d.innerHTML = `<span class="v">${x.rt ? secs(x.rt) : '–'}</span><div class="col" style="height:calc((100% - 44px) * ${x.rt ? (x.rt / mx).toFixed(3) : 0.02})"></div><span class="n">${names[x.fc] || x.fc}</span>`;
+    el.appendChild(d);
   });
-  // quality line
-  const dr = r.rt.midDr || r.quality.dr, q = dr >= 45 ? 'great' : dr >= 35 ? 'good' : dr >= 25 ? 'rough' : 'poor';
-  $('qual').innerHTML = `Measurement quality: <b>${q}</b>. The decay rose ${dr.toFixed(0)} dB above the background noise and was fitted over ${r.rt.midMethod === 'T30' ? '30' : r.rt.midMethod === 'T20' ? '20' : '10'} dB (${r.rt.midMethod || 'broadband'}).${q === 'rough' || q === 'poor' ? ' Try again when it\'s quieter for a steadier number.' : ''}`;
-  if (!$('rname').value) $('rname').value = 'Room ' + (rooms.length + 1);
-  drawCharts();
-  if (scroll && !RM) setTimeout(() => res.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
 }
-function meter(rt) {
-  const m = $('meter'), lo = Math.log(0.1), hi = Math.log(5), pos = v => Math.max(0, Math.min(1, (Math.log(v) - lo) / (hi - lo))) * 100;
-  m.querySelectorAll('.lab').forEach(n => n.remove());
-  [[0.1, 'dead', ''], [0.4, 'bedroom', ''], [1.2, 'bathroom', ''], [5, 'cathedral', 'end']].forEach(([v, t, c]) => {
-    const s = document.createElement('span'); s.className = 'lab ' + c; s.style.left = pos(v) + '%'; s.textContent = t; m.appendChild(s);
-  });
-  $('pin').style.left = pos(rt) + '%';
-}
-
-/* charts */
 function axes(g, w, h, pad, xs, ys, fx, fy, xl) {
-  g.font = '400 10.5px "Azeret Mono",monospace'; g.fillStyle = '#8d9cb2'; g.strokeStyle = 'rgba(150,195,255,.08)'; g.lineWidth = 1;
+  g.font = '400 10px "Azeret Mono",monospace'; g.fillStyle = '#4c5463'; g.strokeStyle = 'rgba(255,255,255,.05)'; g.lineWidth = 1;
   ys.forEach(v => { const y = fy(v); g.beginPath(); g.moveTo(pad.l, y); g.lineTo(w - pad.r, y); g.stroke(); g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(v + ' dB', pad.l - 6, y); });
-  xs.forEach(v => { const x = fx(v); g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(xl(v), x, h - pad.b + 7); });
+  xs.forEach(v => { g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(xl(v), fx(v), h - pad.b + 6); });
 }
 function drawCharts() {
-  if (!last) return;
-  drawIR(); drawDecay();
+  if (!last || mode !== 'solo') return;
+  { const { g, w, h } = fit($('irC')), P = last.plots.ir, pad = { l: 46, r: 8, t: 18, b: 22 };
+    g.clearRect(0, 0, w, h);
+    const x0 = P.t0, x1 = P.t1, fx = t => pad.l + (t - x0) / (x1 - x0) * (w - pad.l - pad.r), fy = d => pad.t + (Math.min(0, Math.max(-60, d)) / -60) * (h - pad.t - pad.b);
+    axes(g, w, h, pad, [0, 20, 40, 60, 80], [0, -30, -60], fx, fy, v => v + ' ms');
+    const n = P.db.length;
+    g.beginPath(); for (let i = 0; i < n; i++) { const x = fx(x0 + (i + 0.5) / n * (x1 - x0)), y = fy(P.db[i]); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.strokeStyle = '#39e6d0'; g.lineWidth = 1.1; g.stroke();
+    let right = -1e9; g.font = '400 10.5px "Azeret Mono",monospace';
+    last.echoes.filter(e => e.ms <= x1).forEach(e => {
+      const x = fx(e.ms), y = fy(e.db), txt = lenU(e.m, 1), tw = g.measureText(txt).width;
+      g.fillStyle = '#ff6f61'; g.beginPath(); g.arc(x, y, 3.2, 0, 7); g.fill();
+      const lx = Math.max(pad.l + tw / 2 + 4, Math.min(w - pad.r - tw / 2, x));
+      if (lx - tw / 2 > right + 6) { pill(g, lx, y - 15, txt, '#ffd0cb'); right = lx + tw / 2; }
+    }); }
+  { const { g, w, h } = fit($('decC')), D = last.plots.decay, pad = { l: 46, r: 10, t: 12, b: 22 };
+    g.clearRect(0, 0, w, h);
+    if (!D) return;
+    const rt = D.rt || 0, tmax = Math.max(D.t[D.t.length - 1], rt * 1.08), fx = t => pad.l + t / tmax * (w - pad.l - pad.r), fy = d => pad.t + (Math.min(5, Math.max(-70, d)) / -70) * (h - pad.t - pad.b);
+    const st = tmax <= 0.4 ? 0.1 : tmax <= 1 ? 0.2 : tmax <= 2.5 ? 0.5 : 1, xs = [];
+    for (let t = 0; t <= tmax + 1e-9; t += st) xs.push(+t.toFixed(2));
+    axes(g, w, h, pad, xs, [0, -30, -60], fx, fy, v => v + ' s');
+    g.beginPath(); let on = false;
+    for (let i = 0; i < D.t.length; i++) { if (!isFinite(D.edc[i])) continue; const x = fx(D.t[i]), y = fy(D.edc[i]); on ? g.lineTo(x, y) : g.moveTo(x, y); on = true; }
+    g.strokeStyle = '#39e6d0'; g.lineWidth = 2.2; g.stroke();
+    if (D.fit) {
+      const ta = Math.max(0, -D.fit.icpt / D.fit.slope), tb = (-60 - D.fit.icpt) / D.fit.slope;
+      g.setLineDash([5, 5]); g.strokeStyle = '#ffcf5c'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(fx(ta), fy(D.fit.icpt + D.fit.slope * ta)); g.lineTo(fx(tb), fy(-60)); g.stroke(); g.setLineDash([]);
+      g.fillStyle = '#ffcf5c'; g.beginPath(); g.arc(fx(tb), fy(-60), 3.5, 0, 7); g.fill();
+      g.font = '500 12px "Schibsted Grotesk",sans-serif';
+      const lab = '60 dB quieter after ' + secs(rt) + ' s', lw = g.measureText(lab).width;
+      if (fx(tb) - 10 - lw > pad.l + 4) { g.textAlign = 'right'; g.textBaseline = 'top'; g.fillText(lab, fx(tb) - 10, fy(-60) + 6); }
+      else { g.textAlign = 'left'; g.textBaseline = 'bottom'; g.fillText(lab, Math.min(fx(tb) + 10, w - pad.r - lw), fy(-60) - 8); }
+    } }
 }
-function drawIR() {
-  const { g, w, h } = fit($('irC')), P = last.plots.ir, pad = { l: 52, r: 12, t: 22, b: 26 };
-  g.clearRect(0, 0, w, h);
-  const x0 = P.t0, x1 = P.t1, y0 = -60, fx = t => pad.l + (t - x0) / (x1 - x0) * (w - pad.l - pad.r), fy = d => pad.t + (Math.min(0, Math.max(y0, d)) / y0) * (h - pad.t - pad.b);
-  axes(g, w, h, pad, [0, 20, 40, 60, 80], [0, -20, -40, -60], fx, fy, v => v + ' ms');
-  const n = P.db.length, grad = g.createLinearGradient(0, pad.t, 0, h - pad.b);
-  grad.addColorStop(0, 'rgba(57,230,208,.55)'); grad.addColorStop(1, 'rgba(57,230,208,.02)');
-  g.beginPath(); g.moveTo(fx(x0), fy(y0));
-  for (let i = 0; i < n; i++) g.lineTo(fx(x0 + (i + 0.5) / n * (x1 - x0)), fy(P.db[i]));
-  g.lineTo(fx(x1), fy(y0)); g.closePath(); g.fillStyle = grad; g.fill();
-  g.beginPath();
-  for (let i = 0; i < n; i++) { const x = fx(x0 + (i + 0.5) / n * (x1 - x0)), y = fy(P.db[i]); i ? g.lineTo(x, y) : g.moveTo(x, y); }
-  g.strokeStyle = '#39e6d0'; g.lineWidth = 1.2; g.stroke();
-  g.fillStyle = '#eaf2fb'; g.textAlign = 'left'; g.textBaseline = 'bottom'; g.font = '500 11px "Schibsted Grotesk",sans-serif';
-  g.fillText('direct sound', fx(0) + 6, fy(0) + 12);
-  let lastRight = -1e9;
-  g.font = '400 10.5px "Azeret Mono",monospace';
-  last.echoes.filter(e => e.ms <= x1).forEach(e => {
-    const x = fx(e.ms), y = fy(e.db), txt = lenU(e.m, 1), tw = g.measureText(txt).width;
-    g.fillStyle = '#ff6f61'; g.beginPath(); g.arc(x, y, 3.6, 0, 7); g.fill();
-    const lx = Math.max(pad.l + tw / 2 + 4, Math.min(w - pad.r - tw / 2, x));   // keep clear of the axis labels
-    if (lx - tw / 2 > lastRight + 6) {
-      g.fillStyle = 'rgba(11,17,27,.88)'; roundRect(g, lx - tw / 2 - 4, y - 23, tw + 8, 16, 8); g.fill();
-      g.fillStyle = '#ffd0cb'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, lx, y - 15); lastRight = lx + tw / 2;
-    }
-  });
-}
-function drawDecay() {
-  const { g, w, h } = fit($('decC')), D = last.plots.decay, pad = { l: 52, r: 14, t: 16, b: 26 };
-  g.clearRect(0, 0, w, h);
-  if (!D) { g.fillStyle = '#8d9cb2'; g.font = '14px sans-serif'; g.fillText('Not enough signal to draw the fade.', 16, 30); return; }
-  const rt = D.rt || 0, tmax = Math.max(D.t[D.t.length - 1], rt * 1.08), y0 = -70;
-  const fx = t => pad.l + t / tmax * (w - pad.l - pad.r), fy = d => pad.t + (Math.min(5, Math.max(y0, d)) / y0) * (h - pad.t - pad.b);
-  const step = tmax <= 0.4 ? 0.1 : tmax <= 1 ? 0.2 : tmax <= 2.5 ? 0.5 : 1, xs = [];
-  for (let t = 0; t <= tmax + 1e-9; t += step) xs.push(+t.toFixed(2));
-  axes(g, w, h, pad, xs, [0, -20, -40, -60], fx, fy, v => v + ' s');
-  // background noise
-  g.setLineDash([2, 4]); g.strokeStyle = 'rgba(141,156,178,.6)'; g.beginPath(); g.moveTo(pad.l, fy(D.noise)); g.lineTo(w - pad.r, fy(D.noise)); g.stroke(); g.setLineDash([]);
-  g.fillStyle = '#8d9cb2'; g.textAlign = 'right'; g.textBaseline = 'bottom'; g.font = '400 10.5px "Azeret Mono",monospace';
-  if (D.noise > y0 + 4) g.fillText('background noise', w - pad.r, fy(D.noise) - 3);
-  // raw energy
-  g.beginPath(); let on = false;
-  for (let i = 0; i < D.t.length; i++) { const x = fx(D.t[i]), y = fy(D.energy[i]); on ? g.lineTo(x, y) : g.moveTo(x, y); on = true; }
-  g.strokeStyle = 'rgba(57,230,208,.3)'; g.lineWidth = 1; g.stroke();
-  // Schroeder curve
-  g.beginPath(); on = false;
-  for (let i = 0; i < D.t.length; i++) { if (!isFinite(D.edc[i])) continue; const x = fx(D.t[i]), y = fy(D.edc[i]); on ? g.lineTo(x, y) : g.moveTo(x, y); on = true; }
-  g.strokeStyle = '#39e6d0'; g.lineWidth = 2.6; g.stroke();
-  // fit line to -60 dB
-  if (D.fit) {
-    const ta = Math.max(0, -D.fit.icpt / D.fit.slope), tb = (-60 - D.fit.icpt) / D.fit.slope;
-    g.setLineDash([6, 5]); g.strokeStyle = '#ffcf5c'; g.lineWidth = 1.6;
-    g.beginPath(); g.moveTo(fx(ta), fy(D.fit.icpt + D.fit.slope * ta)); g.lineTo(fx(tb), fy(-60)); g.stroke(); g.setLineDash([]);
-    g.fillStyle = '#ffcf5c'; g.beginPath(); g.arc(fx(tb), fy(-60), 4, 0, 7); g.fill();
-    // the label goes under the line (bottom-left of the dot), or above-right if there's no room on the left
-    g.font = '500 12px "Schibsted Grotesk",sans-serif';
-    const lab = '60 dB quieter after ' + secs(rt) + ' s', lw = g.measureText(lab).width, px = fx(tb), py = fy(-60);
-    if (px - 10 - lw > pad.l + 4) { g.textAlign = 'right'; g.textBaseline = 'top'; g.fillText(lab, px - 10, py + 6); }
-    else { g.textAlign = 'left'; g.textBaseline = 'bottom'; g.fillText(lab, Math.min(px + 10, w - pad.r - lw), py - 8); }
-  }
-}
+$('more').addEventListener('toggle', () => { if ($('more').open) drawCharts(); });
 let rz = 0;
-addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (state === 'done' || !$('results').hidden) drawCharts(); }, 120); });
-
-/* toggles */
-$('units').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; units = b.dataset.u; store.set('rm:units', units); if (last) show(false); renderRooms(); });
-$('mats').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; material = b.dataset.m; store.set('rm:mat', material); if (last) show(false); });
-[$('units'), $('mats')].forEach(gp => gp.addEventListener('keydown', e => {
-  if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
+addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(drawCharts, 120); });
+$('units').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; units = b.dataset.u; store.set('rm:units', units); syncUnits(); if (mode === 'solo' && last) showSolo(false); if (mode === 'duo' && duo.plan) showDuo(false); });
+$('feel').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; material = b.dataset.m; store.set('rm:mat', material); if (last) showSolo(false); });
+[$('units'), $('feel'), $('modes')].forEach(gp => gp.addEventListener('keydown', e => {
+  if (!/^Arrow(Left|Right)$/.test(e.key)) return;
   const bs = [...gp.querySelectorAll('button')], i = bs.indexOf(document.activeElement); if (i < 0) return;
-  const j = (i + (/Right|Down/.test(e.key) ? 1 : -1) + bs.length) % bs.length; bs[j].focus(); bs[j].click(); e.preventDefault();
+  const j = (i + (e.key === 'ArrowRight' ? 1 : -1) + bs.length) % bs.length; bs[j].focus(); bs[j].click(); e.preventDefault();
 }));
-
-/* a clap through the measured room */
 function clapBuffer(ac) {
-  const fs = ac.sampleRate, n = Math.round(0.09 * fs), b = ac.createBuffer(1, n, fs), d = b.getChannelData(0);
-  const hits = [[0, 0.5], [0.005, 0.7], [0.011, 1]];
+  const fs = ac.sampleRate, n = Math.round(0.09 * fs), b = ac.createBuffer(1, n, fs), d = b.getChannelData(0), hits = [[0, 0.5], [0.005, 0.7], [0.011, 1]];
   for (let i = 0; i < n; i++) { const t = i / fs; let e = 0; hits.forEach(([s, a]) => { if (t >= s) e += a * Math.exp(-(t - s) / 0.0045); }); d[i] = (Math.random() * 2 - 1) * e; }
   let y = 0, x1 = 0; const a = Math.exp(-2 * Math.PI * 700 / fs);
   for (let i = 0; i < n; i++) { const x = d[i]; y = a * (y + x - x1); x1 = x; d[i] = y * 0.8; }
@@ -799,47 +586,211 @@ function clapBuffer(ac) {
 }
 $('clap').addEventListener('click', async () => {
   if (!last) return;
-  const AC = window.AudioContext || window.webkitAudioContext;
   try {
     if (!ctx || ctx.state === 'closed' || ctx.sampleRate !== last.fs) { try { ctx = new AC({ sampleRate: last.fs }); } catch (_) { ctx = new AC(); } }
     await ctx.resume();
     if (ctx.sampleRate !== last.fs) throw new Error('rate');
-    const ir = ctx.createBuffer(1, last.play.length, last.fs);
-    ir.getChannelData(0).set(last.play);
+    const ir = ctx.createBuffer(1, last.play.length, last.fs); ir.getChannelData(0).set(last.play);
     const conv = ctx.createConvolver(); conv.normalize = false; conv.buffer = ir;
     const src = ctx.createBufferSource(); src.buffer = clapBuffer(ctx);
     const gain = ctx.createGain(), comp = ctx.createDynamicsCompressor();
     let e = 0; for (let i = 0; i < last.play.length; i++) e += last.play[i] * last.play[i];
-    gain.gain.value = 0.45 / Math.max(1, Math.sqrt(e) * 0.35);
-    comp.threshold.value = -12; comp.ratio.value = 6;
-    src.connect(conv); conv.connect(gain); gain.connect(comp); comp.connect(ctx.destination);
-    src.start();
-  } catch (_) { say('Couldn\'t play the clap in this browser.', 'warn'); }
+    gain.gain.value = 0.45 / Math.max(1, Math.sqrt(e) * 0.35); comp.threshold.value = -12; comp.ratio.value = 6;
+    src.connect(conv); conv.connect(gain); gain.connect(comp); comp.connect(ctx.destination); src.start();
+  } catch (_) { say(statusEl, 'Couldn\'t play the clap in this browser.', 'warn'); }
 });
 
-/* saved rooms */
-function renderRooms() {
-  const list = $('rooms'); $('saved').hidden = !rooms.length; list.innerHTML = '';
-  rooms.forEach((x, i) => {
-    const li = document.createElement('li'), sz = DSP.estimateSize(x.rt, x.mat || 'furnished');
-    li.innerHTML = `<span class="nm"></span><span class="rt">${secs(x.rt)} s reverb</span><span class="sz">~${volU(sz.v)}</span><span class="nr">${x.near != null ? 'nearest ' + lenU(x.near, 1) : 'no clean echo'}</span><button type="button" aria-label="Delete">×</button>`;
-    li.querySelector('.nm').textContent = x.name;
-    li.querySelector('button').addEventListener('click', () => { rooms.splice(i, 1); store.set('rm:rooms', rooms); renderRooms(); });
-    list.appendChild(li);
+/* ---------- two phones ---------- */
+const SB_URL = 'https://nvfxdzxdlizznrknmunl.supabase.co', SB_KEY = 'sb_publishable_exrSq3la18u98vwYxoddFQ_YDQoYBnC';
+const SB_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js';
+const CODE_CHARS = 'ACDEFHJKMNPQRTUVWXY34679';
+const duo = { link: null, role: null, code: null, id: Math.random().toString(36).slice(2, 10), peers: 0, me: false, them: false, stream: null, busy: false, mine: {}, theirs: {}, o: {}, plan: null, rt: null, step: 'start', lock: null };
+const dstep = $('dstep'), dstatus = $('dstatus');
+function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.async = true; s.onload = res; s.onerror = () => rej(new Error('Couldn\'t load the connection library')); document.head.appendChild(s); }); }
+/* a tiny message channel between the two phones: Supabase Realtime in real life (tests swap in their own) */
+async function openLink(code, h) {
+  if (window.__rmTransport) return window.__rmTransport(code, duo.id, h);
+  if (!window.supabase) await loadScript(SB_JS);
+  const sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+  const ch = sb.channel('room-mapper:' + code, { config: { broadcast: { self: false, ack: true }, presence: { key: duo.id, enabled: true } } });
+  ch.on('broadcast', { event: 'rm' }, m => h.msg(m.payload));
+  ch.on('presence', { event: 'sync' }, () => h.peers(Object.keys(ch.presenceState()).length));
+  let joined = false;
+  await new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error('timeout')), 15000);
+    ch.subscribe((st, err) => {
+      if (st === 'SUBSCRIBED') { if (!joined) { joined = true; clearTimeout(t); res(); } }
+      else if (!joined) { if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED') { clearTimeout(t); rej(err || new Error(st)); } }
+      else if (st === 'CHANNEL_ERROR' || st === 'CLOSED') h.lost();
+    });
   });
+  await ch.track({ at: Date.now() });
+  return {
+    async send(m) { for (let i = 0; i < 3; i++) { try { if (await ch.send({ type: 'broadcast', event: 'rm', payload: m }) === 'ok') return true; } catch (_) {} await new Promise(r => setTimeout(r, 400)); } return false; },
+    close() { try { ch.untrack(); sb.removeChannel(ch); } catch (_) {} }
+  };
 }
-$('saveF').addEventListener('submit', e => {
-  e.preventDefault();
-  if (!last) return;
-  const name = ($('rname').value || '').trim() || 'Room ' + (rooms.length + 1), near = last.echoes.length ? Math.min(...last.echoes.map(x => x.m)) : null;
-  rooms.unshift({ name, rt: midRT(last), mat: material, near, at: Date.now() });
-  rooms = rooms.slice(0, 30);
-  store.set('rm:rooms', rooms);
-  $('rname').value = 'Room ' + (rooms.length + 1);
-  renderRooms();
-  say('<b>Saved.</b> Measure another room to compare.');
+// echo envelopes travel as 16-bit dB×100 in base64: about 11 kB each
+const enc = f => { const a = new Int16Array(f.length); for (let i = 0; i < f.length; i++) a[i] = Math.max(-32000, Math.round(f[i] * 100)); let s = ''; const u = new Uint8Array(a.buffer); for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); };
+const dec = b => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const a = new Int16Array(u.buffer), f = new Float32Array(a.length); for (let i = 0; i < a.length; i++) f[i] = a[i] / 100; return f; };
+const packTwo = t => ({ role: t.role, fs: t.fs, tOwn: t.tOwn, tOth: t.tOth, echoes: t.echoes.map(e => ({ m: +e.m.toFixed(4), db: +e.db.toFixed(1) })), env: { i0: t.env.i0, db: enc(t.env.db) }, envX: t.envX ? { i0: t.envX.i0, db: enc(t.envX.db) } : null });
+const unpackTwo = t => Object.assign({}, t, { env: { i0: t.env.i0, db: dec(t.env.db) }, envX: t.envX ? { i0: t.envX.i0, db: dec(t.envX.db) } : null });
+
+function dsay(html, cls) { say(dstatus, html || '', cls); }
+function renderDuo(step, extra) {
+  duo.step = step;
+  const both = duo.me && duo.them;
+  const html = {
+    start: `<p>Two phones stacked head to tail can tell <b>which way</b> each echo came from, and draw the walls.</p>
+      <div class="row" style="margin-top:16px"><button class="go" data-a="host">Start a session</button><button class="go alt" data-a="joinui">Join</button></div>`,
+    join: `<p>Enter the code shown on the other phone.</p>
+      <input class="codein" id="codein" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Session code">
+      <div class="row" style="margin-top:12px"><button class="go" data-a="join">Join</button></div><button class="ghost" data-a="back">Back</button>`,
+    wait: `<p>On the other phone, open <b>joshkoppanalil.com/room</b>, pick Two phones, tap Join and enter</p><div class="code" id="code">${duo.code}</div>
+      <button class="ghost" data-a="copy">Copy link</button> <button class="ghost" data-a="leave">Cancel</button>`,
+    ready: `<p>Connected. Tap <b>Ready</b> on both phones so each can use its speaker and mic.</p>
+      <div class="who"><span class="${duo.me ? 'on' : ''}">this phone ${duo.me ? '✓' : '·'}</span><span class="${duo.them ? 'on' : ''}">other phone ${duo.them ? '✓' : '·'}</span></div>
+      <div class="row" style="margin-top:10px"><button class="go" data-a="ready" ${duo.me ? 'disabled' : ''}>${duo.me ? 'Waiting for the other phone…' : 'Ready'}</button></div>`,
+    stack: `<p>Stack the phones flat in the middle of the room, <b>the top one turned around</b> so their bottom edges point opposite ways. Phone A (${duo.role === 'A' ? 'this one' : 'the other one'}) points <b>up</b> on the map.</p>
+      <div class="row" style="margin-top:14px"><button class="go" data-a="m1" ${both ? '' : 'disabled'}>Measure</button></div><button class="ghost" data-a="leave">Leave</button>`,
+    turn: `<p>Now turn the stack <b>a quarter turn clockwise</b>, in the same spot.</p>
+      <div class="row" style="margin-top:14px"><button class="go" data-a="m2">Measure again</button></div><button class="ghost" data-a="redo">Start over</button>`,
+    measure: `<p><b>Measuring.</b> The phones chirp one after the other. Stay quiet for 10 seconds.</p>`,
+    done: `<div class="row" style="margin-top:4px"><button class="go alt" data-a="redo">Map again</button><button class="go alt" data-a="leave">Leave</button></div>`
+  }[step];
+  dstep.innerHTML = html;
+  if (step === 'join') { const i = $('codein'); i.value = extra || ''; setTimeout(() => i.focus(), 50); i.addEventListener('keydown', e => { if (e.key === 'Enter') joinSession(); }); }
+}
+const resetRuns = () => { duo.mine = {}; duo.theirs = {}; duo.o = {}; duo.plan = null; $('results').hidden = true; $('dbar').style.width = '0'; };
+dstep.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const a = b.dataset.a;
+  if (a === 'host') hostSession();
+  else if (a === 'joinui') renderDuo('join');
+  else if (a === 'join') joinSession();
+  else if (a === 'back') renderDuo('start');
+  else if (a === 'copy') { const url = location.origin + '/room/#' + duo.code; (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => dsay('Link copied.'), () => dsay(url)); }
+  else if (a === 'leave') leave();
+  else if (a === 'ready') getReady();
+  else if (a === 'm1' || a === 'm2') startRun(a === 'm1' ? 1 : 2, true);
+  else if (a === 'redo') { resetRuns(); renderDuo('stack'); dsay(''); duo.link && duo.link.send({ t: 'reset' }); }
 });
-renderRooms();
+const handlers = {
+  msg(m) {
+    if (!m || !m.t) return;
+    if (m.t === 'hello') { if (duo.step === 'wait') renderDuo('ready'); if (duo.me) duo.link.send({ t: 'ready' }); }
+    else if (m.t === 'ready') { duo.them = true; if (duo.step === 'wait' || duo.step === 'ready') renderDuo(duo.me ? 'stack' : 'ready'); else if (duo.step === 'stack') renderDuo('stack'); }
+    else if (m.t === 'go') startRun(m.run, false);
+    else if (m.t === 'res') { duo.theirs[m.run] = unpackTwo(m.d); if (m.rt) duo.rt = m.rt; finish(m.run); }
+    else if (m.t === 'need') { if (duo.mine[m.run]) duo.link.send({ t: 'res', run: m.run, d: duo.mine[m.run], rt: duo.role === 'A' ? duo.rt : null }); }
+    else if (m.t === 'fail') { if (!duo.busy) { renderDuo(m.run === 2 ? 'turn' : 'stack'); dsay('<b>The other phone couldn\'t hear the chirps clearly.</b> Volume up on both, then measure again.', 'err'); } else duo.failed = true; }
+    else if (m.t === 'reset') { resetRuns(); renderDuo('stack'); dsay(''); }
+    else if (m.t === 'bye') { duo.them = false; duo.peers = 1; resetRuns(); renderDuo(duo.role === 'A' ? 'wait' : 'start'); dsay('The other phone left.', 'warn'); if (duo.role === 'B') { try { duo.link.close(); } catch (_) {} duo.link = null; } }
+  },
+  peers(n) { duo.peers = n; if (n >= 2 && duo.step === 'wait') { renderDuo('ready'); duo.link.send({ t: 'hello' }); } },
+  lost() { dsay('Connection lost. Leave and pair again.', 'err'); }
+};
+async function connect(code, role) {
+  duo.code = code; duo.role = role;
+  dsay('Connecting…');
+  try { duo.link = await openLink(code, handlers); }
+  catch (e) { duo.link = null; dsay('<b>Couldn\'t connect.</b> Check the internet connection and try again.', 'err'); renderDuo(role === 'A' ? 'start' : 'join', code); return false; }
+  dsay('');
+  return true;
+}
+async function hostSession() {
+  let code = ''; for (let i = 0; i < 4; i++) code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  duo.code = code; renderDuo('wait');
+  if (await connect(code, 'A')) { if (duo.step === 'wait' && duo.peers >= 2) renderDuo('ready'); duo.link.send({ t: 'hello' }); }
+}
+async function joinSession() {
+  const i = $('codein'), code = (i ? i.value : '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length !== 4) { dsay('The code has 4 characters.', 'err'); return; }
+  if (await connect(code, 'B')) { renderDuo('ready'); duo.link.send({ t: 'hello' }); }
+}
+async function getReady() {
+  if (!window.isSecureContext || !navigator.mediaDevices || !AC) { dsay('<b>This browser can\'t use the microphone here.</b>', 'err'); return; }
+  const resumed = audioOn();
+  try { duo.stream = await openMic(); } catch (e) { dsay(micError(e), 'err'); return; }
+  await resumed;
+  try { if (navigator.wakeLock) duo.lock = await navigator.wakeLock.request('screen'); } catch (_) {}
+  duo.me = true; duo.link && duo.link.send({ t: 'ready' });
+  renderDuo(duo.them ? 'stack' : 'ready'); dsay('');
+}
+async function startRun(run, mine) {
+  if (duo.busy || !duo.stream) return;
+  duo.busy = true; duo.failed = false; duo.mine[run] = null; duo.theirs[run] = null;
+  if (mine) duo.link && duo.link.send({ t: 'go', run });
+  renderDuo('measure'); dsay('');
+  try {
+    if (ctx.state !== 'running') { try { await ctx.resume(); } catch (_) {} }
+    // phone A chirps 1 s in, phone B 4.6 s in: the two chirps never overlap, whichever phone pressed Measure
+    const got = await record(duo.stream, 9.6, duo.role === 'A' ? 1.0 : 4.6);
+    dsay('<b>Working it out…</b>');
+    const r = await analyzeAsync(got.data, got.fs, { chirp: got.plan.chirp }, duo.role);
+    duo.busy = false;
+    if (!r.ok || !r.two) { duo.link && duo.link.send({ t: 'fail', run }); renderDuo(run === 2 ? 'turn' : 'stack'); dsay('<b>This phone couldn\'t hear the chirps clearly.</b> Volume up on both phones, then measure again.', 'err'); return; }
+    if (duo.failed) { renderDuo(run === 2 ? 'turn' : 'stack'); dsay('<b>The other phone couldn\'t hear the chirps clearly.</b> Volume up on both, then measure again.', 'err'); return; }
+    if (duo.role === 'A' && run === 1) duo.rt = { mid: r.rt ? midRT(r) : null };
+    duo.mine[run] = packTwo(r.two);
+    duo.link && duo.link.send({ t: 'res', run, d: duo.mine[run], rt: duo.role === 'A' ? duo.rt : null });
+    if (!finish(run)) dsay('Waiting for the other phone…');
+    setTimeout(() => { if (duo.mine[run] && !duo.theirs[run] && duo.link) duo.link.send({ t: 'need', run }); }, 6000);
+  } catch (e) { duo.busy = false; renderDuo(run === 2 ? 'turn' : 'stack'); dsay('<b>Something went wrong.</b> ' + String(e && e.message || e).replace(/</g, '&lt;'), 'err'); }
+}
+function finish(run) {
+  if (!duo.mine[run] || !duo.theirs[run] || duo.busy) return false;
+  const me = unpackTwo(duo.mine[run]), them = duo.theirs[run], A = duo.role === 'A' ? me : them, B = duo.role === 'A' ? them : me;
+  const L = DSP.phoneGap(A, B);
+  $('dbar').style.width = '0';
+  if (L == null) { renderDuo(run === 2 ? 'turn' : 'stack'); dsay('<b>The phones couldn\'t hear each other.</b> Volume up on both, then measure again.', 'err'); return true; }
+  if (L < 0.09) { resetRuns(); renderDuo('stack'); dsay('<b>Both phones point the same way.</b> Turn the top one around, then measure again.', 'err'); return true; }
+  duo.o[run] = { A, B, L };
+  const gap = units === 'ft' ? (L * 39.37).toFixed(1) + ' in' : (L * 100).toFixed(0) + ' cm';
+  if (run === 1) { renderDuo('turn'); dsay(`The phones' ends are ${gap} apart. Good.`); return true; }
+  duo.plan = DSP.mapRoom(duo.o[1], duo.o[2]);
+  renderDuo('done'); dsay(''); showDuo(true);
+  return true;
+}
+function showDuo(scroll) {
+  const P = duo.plan, res = $('results');
+  res.hidden = false; $('feel').hidden = true; $('soloMore').hidden = true; $('howSolo').hidden = true; $('howDuo').hidden = false;
+  syncUnits();
+  const ceil = P.flats.filter(f => f.D >= 1).sort((a, b) => b.s - a.s)[0], near = P.walls.slice().sort((a, b) => a.D - b.D)[0];
+  const u = units === 'ft' ? 'ft' : 'm', n = P.walls.length;
+  $('k1').textContent = 'reverb'; $('k2').textContent = P.depth && P.width ? 'room' : 'walls found'; $('k3').textContent = 'nearest wall';
+  setNums(duo.rt && duo.rt.mid ? secs(duo.rt.mid) + unitSmall('s') : '–',
+    P.depth && P.width ? `${len(P.width)}×${len(P.depth)}${unitSmall(u)}` : String(n),
+    near ? len(near.D, 1) + unitSmall(u) : '–');
+  $('say').textContent = (n ? `Found ${n} wall${n > 1 ? 's' : ''}.` : 'No walls came back clearly. Try nearer the middle of a smaller room.')
+    + (ceil ? ` Ceiling about ${lenU(ceil.D, 1)} above the phones.` : '') + (n && n < 4 ? ` Walls more than about ${lenU(2.5, units === 'ft' ? 0 : 1)} away are too faint to place.` : '');
+  if (scroll && !RM) setTimeout(() => res.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 300);
+}
+function leave() {
+  const link = duo.link;
+  if (link) { link.send({ t: 'bye' }).finally(() => setTimeout(() => link.close(), 200)); }
+  if (duo.stream) duo.stream.getTracks().forEach(t => t.stop());
+  try { duo.lock && duo.lock.release(); } catch (_) {}
+  Object.assign(duo, { link: null, role: null, code: null, peers: 0, me: false, them: false, stream: null, busy: false, rt: null, lock: null });
+  resetRuns(); renderDuo('start'); dsay('');
+  if (location.hash) history.replaceState(null, '', location.pathname);
+}
+
+/* ---------- modes ---------- */
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.m === m)));
+  $('solo').hidden = m !== 'solo'; $('duo').hidden = m !== 'duo';
+  $('results').hidden = true;
+  if (m === 'solo' && last) showSolo(false);
+  if (m === 'duo') { if (duo.plan) showDuo(false); else if (!duo.link) renderDuo('start'); }
+}
+$('modes').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.m !== mode && !duo.busy && !go.disabled) setMode(b.dataset.m); });
+document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && duo.stream && navigator.wakeLock) { try { duo.lock = await navigator.wakeLock.request('screen'); } catch (_) {} } });
+// a shared link (…/room/#K7QX) opens straight into joining
+const hc = (location.hash || '').slice(1).toUpperCase();
+if (/^[A-Z0-9]{4}$/.test(hc)) { setMode('duo'); renderDuo('join', hc); }
+syncUnits();
 })();
 </script>
 </body>
