@@ -1,0 +1,15 @@
+{
+  "name": "Beam",
+  "short_name": "Beam",
+  "description": "Send a file from a screen to your phone with nothing but light. Works offline.",
+  "start_url": "/beam/",
+  "scope": "/beam/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "icons": [
+    { "src": "/beam/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/beam/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/beam/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

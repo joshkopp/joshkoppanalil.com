@@ -15,7 +15,9 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="/beam/icon-180.png">
+<link rel="manifest" href="/beam/manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Beam">
 <script data-goatcounter="https://joshkopp.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -126,6 +128,7 @@ textarea:focus{outline:none;border-color:var(--acc)}
 .rtop .ib{background:rgba(20,20,24,.7);border-color:rgba(255,255,255,.18);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 #rTip{flex:1;text-align:center;font-weight:500;font-size:15px;text-shadow:0 1px 8px rgba(0,0,0,.6);padding-right:54px}
 .sheet{position:absolute;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));display:grid;gap:10px;width:auto;max-width:560px;margin:0 auto;padding:18px 20px;border-radius:22px;background:rgba(17,17,20,.82);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.sheet{touch-action:manipulation}
 .sheet .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 #rTitle{font-weight:600;font-size:17px}
 #rPct{font:500 22px/1 var(--mono);color:var(--acc)}
@@ -149,6 +152,37 @@ textarea:focus{outline:none;border-color:var(--acc)}
 
 footer{display:flex;justify-content:space-between;gap:16px;width:min(1040px,calc(100% - 32px));margin:0 auto;padding:22px 0 32px;border-top:1px solid var(--line);color:var(--dim);font-size:14px}
 footer a{color:var(--mute);text-decoration:none}
+#offline{font:400 12px/1.6 var(--mono);color:var(--dim)}
+
+/* ---------- receiver debug readout (tap the bottom panel 3 times) ---------- */
+.dbg{position:absolute;left:12px;top:calc(max(14px,env(safe-area-inset-top)) + 54px);z-index:3;margin:0;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.14);font:400 11px/1.55 var(--mono);color:#d8d6cf;white-space:pre;pointer-events:none;max-width:calc(100% - 24px);overflow:hidden}
+
+/* ---------- audio mode ---------- */
+.audiolink{display:inline-flex;align-items:center;gap:8px;margin-top:18px;text-decoration:none;font-size:14px}
+.audiolink svg{width:16px;height:16px;color:var(--acc)}
+.lead{color:var(--mute);max-width:52ch;margin:-8px 0 24px}
+.field{display:grid;gap:8px;margin:18px 0}
+.lbl{font:500 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.lbl i{font-style:normal;color:var(--dim);text-transform:none;letter-spacing:0;margin-left:6px}
+.field small{color:var(--dim);font-size:13px}
+.chans{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;max-width:420px}
+.chans button{height:46px;border-radius:12px;border:1px solid var(--line2);background:var(--panel);font:500 16px var(--mono);color:var(--mute)}
+.chans button[aria-checked="true"]{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.field input{width:100%;max-width:420px;height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line2);background:var(--panel);font-size:16px}
+.field input:focus{outline:none;border-color:var(--acc)}
+#aText{min-height:110px}
+.arow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px}
+#aCount{font:400 12px var(--mono);color:var(--dim)}
+.astat{display:flex;align-items:center;gap:12px;min-height:52px;margin-top:4px;color:var(--mute)}
+.astat .prog{flex:1;max-width:260px}
+.inbox{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:10px}
+.inbox li{padding:14px 16px;border-radius:14px;background:var(--panel);border:1px solid var(--line);overflow-wrap:anywhere;white-space:pre-wrap}
+.inbox li small{display:block;margin-bottom:4px;font:400 11px var(--mono);color:var(--dim);white-space:normal}
+.inbox li.locked{color:var(--mute);font-style:italic}
+.wave{display:inline-flex;gap:3px;align-items:center;height:18px}
+.wave i{width:3px;height:6px;border-radius:2px;background:var(--acc);animation:wv 1s var(--ease) infinite}
+.wave i:nth-child(2){animation-delay:.15s}.wave i:nth-child(3){animation-delay:.3s}.wave i:nth-child(4){animation-delay:.45s}
+@keyframes wv{50%{height:18px}}
 
 @media (max-width:860px){
   .home{grid-template-columns:1fr;padding-top:16px}
@@ -190,6 +224,7 @@ footer a{color:var(--mute);text-decoration:none}
         <b>Receive</b><span>with this camera</span>
       </button>
     </div>
+    <button class="linkbtn audiolink" id="goAudio" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg>Audio mode: secret messages by sound</button>
   </section>
   <aside class="demo" aria-label="Live demo">
     <div class="frame"><canvas id="demo" width="113" height="113" aria-hidden="true"></canvas></div>
@@ -215,6 +250,40 @@ footer a{color:var(--mute);text-decoration:none}
   <p class="msg" id="pickMsg" role="alert"></p>
 </main>
 
+<!-- audio mode -->
+<main class="pane" id="vAudio" hidden>
+  <button class="back" data-home type="button">← Back</button>
+  <h2>Audio mode</h2>
+  <p class="lead">Send a short message as sound. Anyone listening on the same channel hears it; add a code and only people who know it can read it.</p>
+  <div class="seg" role="radiogroup" aria-label="Send or listen" id="aTab">
+    <button type="button" role="radio" data-tab="send" aria-checked="true">Send</button>
+    <button type="button" role="radio" data-tab="listen" aria-checked="false">Listen</button>
+  </div>
+  <div class="field">
+    <span class="lbl">Channel</span>
+    <div class="chans" role="radiogroup" aria-label="Channel" id="aChan"></div>
+    <small id="aChanHint"></small>
+  </div>
+  <div class="field">
+    <span class="lbl">Secret code <i>optional</i></span>
+    <input id="aCode" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Empty means anyone can read it">
+  </div>
+  <div id="aSendBox">
+    <textarea id="aText" placeholder="Your message"></textarea>
+    <div class="arow">
+      <span id="aCount"></span>
+      <button class="btn pri" id="aPlay" type="button">Play it</button>
+    </div>
+    <div class="astat" id="aSendStat" hidden><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>Playing…</span><div class="prog"><i id="aSendBar"></i></div></div>
+  </div>
+  <div id="aListenBox" hidden>
+    <button class="btn pri" id="aListen" type="button">Start listening</button>
+    <div class="astat" id="aStat" hidden></div>
+    <ul class="inbox" id="aInbox"></ul>
+  </div>
+  <p class="msg" id="aMsg" role="alert"></p>
+</main>
+
 <!-- send: beaming -->
 <section class="beam" id="vBeam" hidden>
   <div class="qrbox" id="qrbox"><canvas id="qr" aria-label="Flashing code carrying your file"></canvas></div>
@@ -238,6 +307,7 @@ footer a{color:var(--mute);text-decoration:none}
 <section class="recv" id="vRecv" hidden>
   <video id="cam" playsinline muted autoplay></video>
   <div class="aim" id="aim"><i></i><i></i><i></i><i></i></div>
+  <pre class="dbg" id="dbg" hidden></pre>
   <div class="rtop">
     <button class="ib" id="rClose" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     <span id="rTip">Point at the code on the other screen</span>
@@ -266,13 +336,14 @@ footer a{color:var(--mute);text-decoration:none}
   </div>
 </main>
 
-<footer id="ftr"><span>© Josh Koppanalil</span></footer>
+<footer id="ftr"><span>© Josh Koppanalil</span><span id="offline" hidden>Works offline</span></footer>
 
 <script src="/beam/vendor/qrcode.js"></script>
 <script src="/beam/beam.js"></script>
 <script src="/beam/turbo.js"></script>
 <script src="/beam/vendor/fzstd.js"></script>
 <script src="/beam/sound.js"></script>
+<script src="/beam/audio.js"></script>
 <script>
 (() => {
 'use strict';
@@ -286,16 +357,16 @@ const OVERHEAD = 1.08;                       // fountain codes need a few % more
 const mobile = matchMedia('(pointer:coarse)').matches;
 
 /* ---------- views ---------- */
-const views = ['vHome', 'vPick', 'vBeam', 'vRecv', 'vDone'];
+const views = ['vHome', 'vPick', 'vBeam', 'vRecv', 'vDone', 'vAudio'];
 function show(v) {
   views.forEach(id => { $(id).hidden = id !== v; });
-  const chrome = v === 'vHome' || v === 'vPick' || v === 'vDone';
+  const chrome = v === 'vHome' || v === 'vPick' || v === 'vDone' || v === 'vAudio';
   $('hdr').hidden = !chrome; $('ftr').hidden = !chrome;
   if (v === 'vHome') demo.start(); else demo.stop();
   window.scrollTo(0, 0);
 }
 document.querySelectorAll('[data-home]').forEach(b => b.addEventListener('click', home));
-function home() { stopBeam(); stopRecv(); show('vHome'); }
+function home() { stopBeam(); stopRecv(); stopAudio(); show('vHome'); }
 (mobile ? $('goRecv') : $('goSend')).classList.add('pri');
 $('goSend').addEventListener('click', () => { show('vPick'); $('pickMsg').textContent = ''; });
 $('goRecv').addEventListener('click', () => startRecv());
@@ -681,6 +752,7 @@ async function startRecv(firstPacket) {
   try { await v.play(); } catch (_) {}
   R.on = true;
   keepAwake(true);
+  setDebug(DBG.on);
   soundCtx();
   clearInterval(R.reporter);
   // keep reporting for a while after the last listening packet, so an Auto sender hears "can't see it" too
@@ -696,7 +768,7 @@ $('rRetry').addEventListener('click', () => { stopRecv(); startRecv(); });
 $('rClose').addEventListener('click', home);
 
 function stopRecv() {
-  clearInterval(R.reporter);
+  clearInterval(R.reporter); clearInterval(DBG.timer);
   R.on = false; R.token = (R.token || 0) + 1;
   if (R.stream) { R.stream.getTracks().forEach(t => t.stop()); R.stream = null; }
   $('cam').srcObject = null;
@@ -712,11 +784,13 @@ function pump() {
     if ('requestVideoFrameCallback' in v) v.requestVideoFrameCallback(pump); else requestAnimationFrame(pump);
   };
   const w = R.workers.find(x => x.idle);
+  if (v.videoWidth) { DBG.cam++; if (!w) DBG.skipped++; }
   if (!w || !v.videoWidth) { next(); return; }
   const crop = cropRect(v);
   // decode at full camera resolution, up to 2880 px on the long side
   const sc = Math.min(1, 2880 / Math.max(crop.w, crop.h)), DW = Math.round(crop.w * sc), DH = Math.round(crop.h * sc);
   w.idle = false;
+  DBG.crop = DW + '×' + DH;
   const seq = ++R.seq;
   // Fast path: crop + scale on the GPU, hand the bitmap to the worker; the page never touches the pixels.
   if (w.offscreen && !R.noBitmap && window.createImageBitmap) {
@@ -752,6 +826,10 @@ function onDecoded(w, m) {
   if (m.bitmapFailed) { R.noBitmap = true; return; }
   if (!R.on) return;
   R.frames = (R.frames || 0) + 1; R.good = (R.good || 0) + (m.good || 0); R.tiles = (R.tiles || 0) + (m.tiles || 0);
+  DBG.frames++; DBG.ms += m.ms || 0; DBG.good += m.good || 0; DBG.tiles += m.tiles || 0;
+  if (m.packets) { DBG.code = (m.levels === 4 ? '64-color ' : '8-color ') + m.layout + (m.packets.length ? '' : ' (unread)'); DBG.ldpc = m.ldpc || DBG.ldpc; DBG.seen = performance.now(); }
+  else if (m.text && B.parse(m.text)) { DBG.code = 'QR'; DBG.seen = performance.now(); }
+  else if (m.far) { DBG.code = 'color code, too far'; DBG.seen = performance.now(); }
   const W = R.win || (R.win = { t: performance.now(), good: 0, tiles: 0, found: 0, qrOk: 0, frames: 0, color: 0, miss: 0 });
   W.frames++;
   if (m.packets) { W.good += m.good || 0; W.tiles += m.tiles || 0; W.color++; }
@@ -795,6 +873,46 @@ function take(pk) {
   if (r === 'done') finish();
 }
 function setTip(t) { $('rTip').textContent = t; }
+
+/* ---------- debug readout: tap the bottom panel three times (or open /beam/#debug) ---------- */
+const DBG = { on: false, cam: 0, skipped: 0, frames: 0, ms: 0, good: 0, tiles: 0, code: '', seen: 0, ldpc: '', crop: '', t: 0, timer: 0 };
+try { DBG.on = localStorage.getItem('beamDebug') === '1'; } catch (_) {}
+function setDebug(on) {
+  DBG.on = on;
+  try { localStorage.setItem('beamDebug', on ? '1' : '0'); } catch (_) {}
+  $('dbg').hidden = !on;
+  clearInterval(DBG.timer);
+  if (on) { DBG.t = performance.now(); DBG.timer = setInterval(drawDebug, 500); drawDebug(); }
+}
+(() => {
+  let taps = [];
+  $('vRecv').querySelector('.sheet').addEventListener('click', () => {
+    const now = performance.now();
+    taps = taps.filter(t => now - t < 700); taps.push(now);
+    if (taps.length >= 3) { taps = []; setDebug(!DBG.on); }
+  });
+})();
+function drawDebug() {
+  if (!DBG.on || !R.on) return;
+  const now = performance.now(), secs = Math.max(0.2, (now - DBG.t) / 1000);
+  const tr = R.stream && R.stream.getVideoTracks()[0], st = tr && tr.getSettings ? tr.getSettings() : {};
+  const d = R.dec, el = R.t0 ? (now - R.t0) / 1000 : 0;
+  const lines = [
+    `camera   ${st.width || '?'}×${st.height || '?'} @ ${st.frameRate ? Math.round(st.frameRate) : '?'} fps${R.tuned ? ' (asked for ' + R.tuned + ')' : ''}`,
+    `crop     ${DBG.crop || '-'}`,
+    `frames   ${(DBG.cam / secs).toFixed(0)}/s in · ${(DBG.frames / secs).toFixed(1)}/s read · ${DBG.cam ? Math.round(100 * DBG.skipped / DBG.cam) : 0}% skipped`,
+    `decode   ${DBG.frames ? Math.round(DBG.ms / DBG.frames) : '-'} ms/frame · ${R.workers.length} workers`,
+    `code     ${now - DBG.seen < 1500 ? DBG.code : 'none'}`,
+    `tiles    ${DBG.tiles ? Math.round(100 * DBG.good / DBG.tiles) + '% (' + DBG.good + '/' + DBG.tiles + ')' : '-'}`,
+    `ldpc     ${DBG.ldpc || '-'}`,
+    `packets  ${d.K ? d.useful + ' / ' + d.K + ' needed' : '-'}`,
+    `speed    ${el > 1 && d.K ? fmtBytes(Math.round(d.useful * d.S / el)) + '/s' : '-'}`,
+    `auto     ${R.listening && now - R.listening < 3000 ? 'sender listening, chirping' : 'off'}`
+  ];
+  $('dbg').textContent = lines.join('\n');
+  // per-window numbers start over each time
+  DBG.t = now; DBG.cam = DBG.skipped = DBG.frames = DBG.ms = DBG.good = DBG.tiles = 0;
+}
 // Sound back-channel: when the sender is in Auto (its packets say it's listening), tell it how we're
 // doing about once a second with a short, very high chirp.
 function soundCtx() {
@@ -907,19 +1025,166 @@ document.addEventListener('visibilitychange', () => {
   if (R.on && R.stream && R.stream.getVideoTracks().every(t => t.readyState === 'ended')) { stopRecv(); startRecv(); }
 });
 
+/* ---------- audio mode: short messages as sound, on six channels ---------- */
+const AU = { tab: 'send', ch: 0, ctx: null, playing: null, stream: null, node: null, listener: null, inbox: [] };
+const CH_HINT = ['low and easy to hear', 'a bright chirp', 'high', 'very high', 'a thin whistle', 'a faint whine most adults barely hear'];
+for (let i = 0; i < BeamAudio.CHANNELS; i++) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.ch = i; b.textContent = i + 1;
+  b.setAttribute('aria-checked', i === 0); $('aChan').appendChild(b);
+}
+function audioCtx(kind) {
+  // iPhones: 'playback' plays even with the silent switch on; listening needs 'play-and-record'
+  try { if (navigator.audioSession) navigator.audioSession.type = kind; } catch (_) {}
+  if (!AU.ctx) {
+    try { AU.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) { AU.ctx = null; }
+  }
+  if (AU.ctx && AU.ctx.state === 'suspended') AU.ctx.resume().catch(() => {});
+  return AU.ctx;
+}
+function setChan(ch) {
+  AU.ch = ch;
+  $('aChan').querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', +b.dataset.ch === ch));
+  const lo = BeamAudio.band(ch).p2, hi = BeamAudio.band(ch).p1;
+  $('aChanHint').textContent = `Channel ${ch + 1}: ${CH_HINT[ch]} (${(lo / 1000).toFixed(1)}–${(hi / 1000).toFixed(1)} kHz).`;
+  if (AU.listener) makeListener();
+}
+$('aChan').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setChan(+b.dataset.ch); });
+$('aTab').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  AU.tab = b.dataset.tab;
+  $('aTab').querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', x === b));
+  $('aSendBox').hidden = AU.tab !== 'send'; $('aListenBox').hidden = AU.tab !== 'listen';
+  $('aMsg').textContent = '';
+  if (AU.tab === 'send') stopListening();
+});
+$('goAudio').addEventListener('click', openAudio);
+function openAudio() { show('vAudio'); setChan(AU.ch); aCount(); }
+function stopAudio() { stopListening(); if (AU.playing) { AU.playing.stop(); AU.playing = null; } }
+
+// --- send
+const enc = new TextEncoder();
+function room() { return BeamAudio.MAX - 1 - ($('aCode').value ? 4 : 0); } // bytes of text that fit
+function aCount() {
+  const used = enc.encode($('aText').value).length, left = room() - used;
+  $('aCount').textContent = left < 0 ? `${-left} too many` : `${left} left · about ${Math.max(1, Math.round(BeamAudio.seconds(Math.max(1, used) + 1 + ($('aCode').value ? 4 : 0))))} s`;
+  $('aCount').style.color = left < 0 ? 'var(--bad)' : '';
+}
+$('aText').addEventListener('input', aCount);
+$('aCode').addEventListener('input', () => { aCount(); reopenInbox(); });
+$('aPlay').addEventListener('click', async () => {
+  const ctx = audioCtx('playback');
+  if (AU.playing) { AU.playing.stop(); AU.playing = null; endPlay(); return; }
+  const text = $('aText').value.trim();
+  $('aMsg').textContent = '';
+  if (!text) { $('aMsg').textContent = 'Type a message first.'; return; }
+  if (enc.encode(text).length > room()) { $('aMsg').textContent = 'That message is too long. Shorten it a little.'; return; }
+  if (!ctx) { $('aMsg').textContent = 'This browser can\'t play sound here.'; return; }
+  let payload;
+  try { payload = await BeamAudio.seal(text, $('aCode').value); }
+  catch (_) { $('aMsg').textContent = 'Codes need a secure page. Open joshkoppanalil.com/beam.'; return; }
+  const p = AU.playing = BeamAudio.play(ctx, payload, AU.ch, 0.5);
+  $('aPlay').textContent = 'Stop'; $('aSendStat').hidden = false;
+  const bar = $('aSendBar'), t0 = performance.now();
+  (function tick() {
+    if (AU.playing !== p) return;
+    const f = Math.min(1, (performance.now() - t0) / 1000 / (p.seconds + 0.05));
+    bar.style.width = (f * 100) + '%';
+    if (f < 1) requestAnimationFrame(tick); else { AU.playing = null; endPlay(); }
+  })();
+});
+function endPlay() { $('aPlay').textContent = 'Play it'; $('aSendStat').hidden = true; $('aSendBar').style.width = '0'; }
+
+// --- listen
+function aStat(html) { $('aStat').hidden = !html; $('aStat').innerHTML = html || ''; }
+function makeListener() {
+  const ctx = AU.ctx;
+  AU.listener = new BeamAudio.Listener(ctx.sampleRate, AU.ch, {
+    onStart: () => aStat('<span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>Hearing a message…</span><div class="prog"><i id="aBar"></i></div>'),
+    onProgress: f => { const b = $('aBar'); if (b) b.style.width = (f * 100).toFixed(0) + '%'; },
+    onMessage: payload => { listening(); addMessage(payload); },
+    onFail: () => { aStat('<span>Missed part of that one. Ask them to play it again, a bit louder.</span>'); setTimeout(() => { if (AU.listener) listening(); }, 3500); }
+  });
+  listening();
+}
+function listening() { aStat(`<span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>Listening on channel ${AU.ch + 1}…</span>`); }
+$('aListen').addEventListener('click', async () => {
+  if (AU.stream) { stopListening(); return; }
+  const ctx = audioCtx('play-and-record');
+  $('aMsg').textContent = '';
+  if (!ctx || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('aMsg').textContent = 'This browser can\'t use the microphone here.'; return; }
+  try {
+    AU.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (_) { $('aMsg').textContent = 'Listening needs the microphone. Allow it, then try again.'; return; }
+  if ($('vAudio').hidden || AU.tab !== 'listen') { stopListening(); return; }
+  const src = ctx.createMediaStreamSource(AU.stream);
+  makeListener();
+  try {
+    await ctx.audioWorklet.addModule('/beam/mic.js');
+    AU.node = new AudioWorkletNode(ctx, 'beam-mic');
+    AU.node.port.onmessage = e => AU.listener && AU.listener.push(e.data);
+  } catch (_) {
+    AU.node = ctx.createScriptProcessor(2048, 1, 1);
+    AU.node.onaudioprocess = e => AU.listener && AU.listener.push(e.inputBuffer.getChannelData(0));
+  }
+  const mute = ctx.createGain(); mute.gain.value = 0;
+  src.connect(AU.node); AU.node.connect(mute); mute.connect(ctx.destination);
+  $('aListen').textContent = 'Stop listening';
+  keepAwake(true);
+});
+function stopListening() {
+  AU.listener = null;
+  try { AU.node && AU.node.disconnect(); } catch (_) {}
+  AU.node = null;
+  if (AU.stream) { AU.stream.getTracks().forEach(t => t.stop()); AU.stream = null; keepAwake(false); }
+  $('aListen').textContent = 'Start listening';
+  aStat('');
+}
+async function addMessage(payload) {
+  const item = { payload, ch: AU.ch, at: new Date(), li: document.createElement('li') };
+  AU.inbox.unshift(item);
+  $('aInbox').prepend(item.li);
+  if (navigator.vibrate) navigator.vibrate(20);
+  await render(item);
+}
+async function render(item) {
+  let r;
+  try { r = await BeamAudio.open(item.payload, $('aCode').value); } catch (_) { r = { locked: true }; }
+  const when = item.at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  item.li.className = r.locked ? 'locked' : '';
+  item.li.innerHTML = '';
+  const meta = document.createElement('small');
+  meta.textContent = `Channel ${item.ch + 1} · ${when}`;
+  item.li.appendChild(meta);
+  item.li.appendChild(document.createTextNode(r.locked ? (r.wrong ? 'Locked. That code doesn\'t open it.' : 'Locked. Type the secret code above to read it.') : r.text));
+}
+let reopenT = 0;
+function reopenInbox() { clearTimeout(reopenT); reopenT = setTimeout(() => AU.inbox.forEach(render), 300); }
+
 /* ---------- opened from a scanned code: start receiving straight away ---------- */
 const pk = location.hash.length > 20 ? B.parse(location.hash) : null;
 if (pk) {
   history.replaceState(null, '', location.pathname);
   startRecv(pk);
-} else if (location.hash === '#r') {
+} else if (location.hash === '#r' || location.hash === '#debug') {
+  if (location.hash === '#debug') DBG.on = true;
   history.replaceState(null, '', location.pathname);
   startRecv();
+} else if (location.hash === '#audio') {
+  history.replaceState(null, '', location.pathname);
+  openAudio();
 } else {
   show('vHome');
 }
+
+/* ---------- offline: keep a copy of Beam on this device ---------- */
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('/beam-sw.js', { scope: '/' }).then(() => navigator.serviceWorker.ready).then(() => {
+    $('offline').hidden = false;
+  }).catch(() => {});
+}
 // for tests
-window.beamDebug = { S, A, R, MODES, LADDER, onPhoneStatus, take };
+window.beamDebug = { S, A, R, MODES, LADDER, onPhoneStatus, take, AU, DBG };
 })();
 </script>
 </body>

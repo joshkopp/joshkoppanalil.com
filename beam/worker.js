@@ -56,7 +56,7 @@ self.onmessage = async function (e) {
     self.postMessage({ warm: true, offscreen: typeof OffscreenCanvas !== 'undefined' });
     return;
   }
-  var px, t = null;
+  var px, t = null, t0 = performance.now();
   if (m.bitmap) {
     // the camera frame arrives as a GPU bitmap; read its pixels here, off the page's main thread
     try {
@@ -71,7 +71,7 @@ self.onmessage = async function (e) {
   try { t = await colorDecode(px, m.w, m.h); } catch (_) { try { t = Turbo.decode(px, m.w, m.h); } catch (_2) { t = null; } }
   if (t && t.found && !t.far && !t.lost) { // a color frame: never needs the QR reader
     var bufs = t.packets.map(function (p) { return p.buffer; });
-    self.postMessage({ seq: m.seq, turbo: true, packets: bufs, good: t.good, tiles: t.tiles, layout: t.layout, levels: t.levels, tx: t.tx, ty: t.ty, found: true, ldpc: GPU.use, buf: m.buf }, bufs.concat([m.buf]));
+    self.postMessage({ seq: m.seq, turbo: true, packets: bufs, good: t.good, tiles: t.tiles, layout: t.layout, levels: t.levels, tx: t.tx, ty: t.ty, found: true, ldpc: GPU.use || (GPU.dev ? 'testing' : 'cpu'), ms: performance.now() - t0, buf: m.buf }, bufs.concat([m.buf]));
     return;
   }
   try {
@@ -80,6 +80,6 @@ self.onmessage = async function (e) {
   } catch (_) {}
   self.postMessage({
     seq: m.seq, text: text, found: found || !!(t && t.found),
-    far: !!(t && t.far), turboSeen: !!(t && t.found && !t.lost), buf: m.buf
+    far: !!(t && t.far), turboSeen: !!(t && t.found && !t.lost), ms: performance.now() - t0, buf: m.buf
   }, [m.buf]);
 };
