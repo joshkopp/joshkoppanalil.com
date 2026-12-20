@@ -537,6 +537,9 @@ const MODES = {
   // just more of them. (Animated multi-QR is what the fastest phone-tested transfers use.)
   mega:      { fps: 24, code: CODES.mid, grid: [3, 2], hint: 'Mega shows six QR codes at once. <b>Hold your phone sideways so all six fill the box.</b>' },
   giga:      { fps: 24, code: CODES.dense, grid: [3, 2], hint: 'Giga: six denser QR codes at once. <b>Phone sideways, close enough that all six fill the box, and hold steady.</b>' },
+  // Auto only: Giga at 30 frames a second, for phones filming at 60 (it gets all of it there in
+  // simulation; a 30 fps camera gets about half, so Auto tries it and keeps it only if it's faster)
+  giga30:    { fps: 30, code: CODES.dense, grid: [3, 2], label: 'Giga 30' },
   tera:      { fps: 24, code: CODES.dense, grid: [4, 2], hint: 'Tera: eight dense QR codes at once. <b>Needs a phone that films in 4K. Phone sideways, fill the box, hold very steady.</b>' },
   turbo:     { fps: 60, tiles: [10, 6], levels: 2, hint: 'Turbo is Beam\'s own 8-color code at 60 frames a second. <b>Hold your phone sideways, fill the box with it and hold steady.</b> Scan the small QR with your phone\'s camera to open the receiver.' },
   hyper:     { fps: 30, tiles: [10, 6], levels: 4, hint: 'Hyper uses 64 colors, twice Turbo. <b>Phone sideways, close enough that it fills the box.</b> Works best on newer phones.' },
@@ -617,6 +620,8 @@ function codeSize() {
   return [n * g[0], n * g[1]];
 }
 // Size the code as big as the screen allows, with every module a whole number of device pixels.
+// (Using the leftover room with fractional modules was tried: for the same size in the camera's view,
+// uneven or soft-edged modules read worse in simulation: Tera 183 codes vs 151 nearest / 166 smoothed.)
 function layout() {
   if ($('vBeam').hidden) return;
   const box = $('qrbox').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -647,12 +652,13 @@ $('speed').addEventListener('click', e => {
 });
 
 /* ---------- Auto: the phone reports back by sound; climb to the fastest mode it can keep up with ---------- */
-const LADDER = ['normal', 'ultra', 'mega', 'giga', 'tera', 'turbo', 'hyper', 'ludicrous'];
+const LADDER = ['normal', 'ultra', 'mega', 'giga', 'giga30', 'tera', 'turbo', 'hyper', 'ludicrous'];
 const A = { on: false, idx: 2, good: 0, bad: 0, search: 0, switchedAt: 0, blocked: {}, heard: 0, got: {}, probe: null, n: 0 };
 // packets a second each mode sends
 function modeRate(mode) { return mode.tiles ? lay(mode).PER_FRAME * lay(mode).UNITS * mode.fps : qrPerFrame(mode) * mode.fps; }
 function autoHint(extra) {
-  $('bhint').innerHTML = '<b>Auto</b> · ' + LADDER[A.idx][0].toUpperCase() + LADDER[A.idx].slice(1) + ' · ' + extra;
+  const name = LADDER[A.idx];
+  $('bhint').innerHTML = '<b>Auto</b> · ' + (MODES[name].label || name[0].toUpperCase() + name.slice(1)) + ' · ' + extra;
 }
 async function startAuto() {
   if (A.on) return;
@@ -905,7 +911,7 @@ function pump() {
         // The receiver stopped or restarted, or this decoder was replaced, while the bitmap was made:
         // drop it. (And never touch the decoder: it isn't part of the current receiver.)
         if (!R.on || token !== R.token || w.dead || w.gen !== R.token) { bmp.close(); DBG.stale++; return; }
-        R.cap.set(seq, { cap: tCap, bmp: performance.now() });
+        R.cap.set(seq, { cap: tCap, bmp: performance.now(), sc });
         w.postMessage({ seq, w: DW, h: DH, bitmap: bmp, ds: qrDownscale() }, [bmp]);
       })
       .catch(() => {
@@ -920,7 +926,7 @@ function pump() {
   const ctx = g.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(v, crop.x, crop.y, crop.w, crop.h, 0, 0, DW, DH);
   const img = ctx.getImageData(0, 0, DW, DH);
-  R.cap.set(seq, { cap: tCap, bmp: performance.now() });
+  R.cap.set(seq, { cap: tCap, bmp: performance.now(), sc });
   w.postMessage({ seq, w: DW, h: DH, buf: img.data.buffer, ds: qrDownscale() }, [img.data.buffer]);
   next();
 }
@@ -960,6 +966,7 @@ function onDecoded(w, m) {
   if (m.warm) { w.offscreen = !!m.offscreen; return; }
   if (m.bitmapFailed) { R.noBitmap = true; DBG.bmpFail++; R.cap.delete(m.seq); return; }
   if (!R.on) return;
+  const sent = R.cap.get(m.seq), scUsed = sent && sent.sc || 1; // how much this frame was scaled down
   stageTimes(m);
   R.frames = (R.frames || 0) + 1; R.good = (R.good || 0) + (m.good || 0); R.tiles = (R.tiles || 0) + (m.tiles || 0);
   DBG.frames++; DBG.ms += m.ms || 0; DBG.good += m.good || 0; DBG.tiles += m.tiles || 0;
@@ -986,7 +993,16 @@ function onDecoded(w, m) {
     if (!m.packets.length) setTip('Hold steady');
   } else if (m.text) {
     let any = false;
-    (m.texts || [m.text]).forEach(t => { const pks = B.parse(t); if (pks) { any = true; pks.forEach(take); } });
+    let n = 0;
+    (m.texts || [m.text]).forEach(t => { const pks = B.parse(t); if (pks) { any = true; n++; pks.forEach(take); } });
+    // A frame of several codes where only some read, with small modules: closer would read them all.
+    // (The most codes seen in one frame lately tells how many there are.)
+    const now2 = performance.now();
+    if (now2 - (R.qrMaxAt || 0) > 4000) R.qrMax = 0;
+    if (n >= (R.qrMax || 0)) { R.qrMax = n; R.qrMaxAt = now2; }
+    const camMod = m.modPx > 0 ? m.modPx / scUsed : 0; // module size in the camera's own pixels
+    if (any && R.qrMax >= 4 && n < R.qrMax && camMod > 0 && camMod < 3.8) setTip('Move a little closer to read every code');
+    if (any && n >= 4) qrCamera(camMod);
     if (!any && !/JOSHKOPPANALIL\.COM\/B$/i.test(m.text) && ++R.foreign > 3 && !R.dec.K) setTip('That\'s a different QR code. Point at a Beam code.');
   } else if (m.far) setTip('Move closer so the code fills the square');
   else if (m.turboSeen) setTip('Hold steady');
@@ -1154,6 +1170,19 @@ function reportStatus(done) {
 // wants frame rate; the 64-color modes want resolution. (The several-QR modes are left alone: in
 // simulation Giga read every packet at 1080p 60 fps, a little more than at 4K 30 for twice the work.) Once we know which one we're looking at,
 // ask the camera for it (once per kind; if the phone says no, nothing changes).
+// Several QR codes a frame (Mega, Giga, Tera): choose the camera mode by module size. Modules big
+// enough at 1080p (4.2+ px there): 1080p at 60 fps, twice the frames and fewer half-and-half
+// blends (in simulation Giga at 30 fps was read in full by a 60 fps camera, about half by a 30 fps
+// one, and 4K cost twice the decoding for no gain). Too small at 1080p (under 3.8 px): 4K.
+function qrCamera(camMod) {
+  if (!R.stream || !(camMod > 0)) return;
+  const track = R.stream.getVideoTracks()[0], st = track.getSettings ? track.getSettings() : {};
+  const short = Math.min(st.width || 0, st.height || 0);
+  if (!short) return;
+  const at1080 = camMod * 1080 / short;
+  if ((st.frameRate || 30) < 50 && at1080 >= 4.2) tuneCamera(2);
+  else if (short < 2000 && at1080 < 3.8) tuneCamera(4);
+}
 async function tuneCamera(levels) {
   const want = levels === 2 ? 'fps' : 'res';
   if (!R.stream || R.tuned === want) return;
