@@ -165,11 +165,11 @@ function makeWorker() {
     w.postMessage({ warm: true, gpu: false });
   });
 }
-function decodeOn(w, bmp, W, H, force, quality) {
+function decodeOn(w, bmp, W, H, force, quality, ds) {
   return createImageBitmap(bmp, { resizeWidth: W, resizeHeight: H, resizeQuality: quality || 'medium' }).then(b => new Promise(res => {
     const t0 = performance.now();
     w.onmessage = e => res({ m: e.data, rt: performance.now() - t0 });
-    w.postMessage({ seq: 1, w: W, h: H, bitmap: b, force }, [b]);
+    w.postMessage({ seq: 1, w: W, h: H, bitmap: b, force, ds }, [b]);
   }));
 }
 const pct = (a, f) => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * f))] : 0; };
@@ -237,7 +237,7 @@ async function run() {
     const W = Math.round(g.cam[0] * (sc > 0.8 ? 1 : sc)), H = Math.round(g.cam[1] * (sc > 0.8 ? 1 : sc));
     const lat = []; let read = 0, all = 0;
     for (let r = 0; r < 2; r++) for (const f of frames) {
-      const x = await decodeOn(w, f, W, H);
+      const x = await decodeOn(w, f, W, H, null, null, false); // as the receiver does once it's reading them
       if (!r) continue;
       lat.push(x.m.ms || 0); all += g.gx * g.gy;
       (x.m.texts || (x.m.text ? [x.m.text] : [])).forEach(t => { if (B.parse(t)) read++; });
@@ -316,7 +316,8 @@ async function run() {
   const h = document.createElement('b'); h.textContent = 'What this device could receive'; sum.appendChild(h);
   RESULTS.push('## Estimated receive speed');
   // parallel throughput was measured on Hyper frames; other modes scale by their decode time
-  for (const mode of GRIDS.concat(MODES)) {
+  const giga30 = Object.assign({}, GRIDS[1], { name: 'Giga 30 (Auto, 60 fps cameras)', fps: 30 }); // same frames, faster
+  for (const mode of GRIDS.slice(0, 2).concat(giga30, GRIDS.slice(2), MODES)) {
     const rate = Math.min(mode.fps, bestFps * MODES[1].lat / Math.max(1, mode.lat));
     const v = rate * mode.per * mode.yield;
     const line = `${mode.name}: decodes ~${rate.toFixed(0)} of ${mode.fps} frames/s → up to ${kb(v)} if the camera keeps up`;
