@@ -294,6 +294,9 @@ footer a{color:var(--mute);text-decoration:none}
       <button type="button" role="radio" data-mode="auto" aria-checked="false">Auto</button>
       <button type="button" role="radio" data-mode="normal" aria-checked="true">Normal</button>
       <button type="button" role="radio" data-mode="ultra" aria-checked="false">Ultra</button>
+      <button type="button" role="radio" data-mode="mega" aria-checked="false">Mega</button>
+      <button type="button" role="radio" data-mode="giga" aria-checked="false">Giga</button>
+      <button type="button" role="radio" data-mode="tera" aria-checked="false">Tera</button>
       <button type="button" role="radio" data-mode="turbo" aria-checked="false">Turbo</button>
       <button type="button" role="radio" data-mode="hyper" aria-checked="false">Hyper</button>
       <button type="button" role="radio" data-mode="ludicrous" aria-checked="false">Ludicrous</button>
@@ -353,7 +356,7 @@ const $ = id => document.getElementById(id);
 const B = window.Beam;
 // Normal code: version 20 (97×97 modules, ~600 bytes a frame, medium error correction).
 // Ultra code: version 25 (117×117, ~1.2 KB a frame, light error correction). Twice the data, needs the phone closer.
-const CODES = { std: { v: 20, ecl: 'M' }, dense: { v: 25, ecl: 'L' } };
+const CODES = { std: { v: 20, ecl: 'M' }, mid: { v: 22, ecl: 'L' }, dense: { v: 25, ecl: 'L' } };
 const MAX_BYTES = 50 * 1024 * 1024;
 const OVERHEAD = 1.08;                       // fountain codes need a few % more frames than chunks
 const mobile = matchMedia('(pointer:coarse)').matches;
@@ -439,6 +442,23 @@ function qrFor(text, code = CODES.std, mask) {
   if (mask == null || !q.makeWithMask) q.make(); else q.makeWithMask(mask);
   return q;
 }
+// Several QR codes side by side (gx across, gy down), each with its own quiet zone, painted 1px per
+// module into the small canvas. Each code carries its own packets, so a frame the camera only half
+// catches (the screen changed mid-exposure) still gives the codes it caught cleanly.
+function paintGrid(qs, small, gx, gy) {
+  const n = qs[0].getModuleCount(), N = n + 8, W = N * gx, H = N * gy;
+  if (small.width !== W || small.height !== H) { small.width = W; small.height = H; }
+  const ctx = small.getContext('2d'), img = ctx.createImageData(W, H), d = img.data;
+  d.fill(255);
+  qs.forEach((q, k) => {
+    const ox = (k % gx) * N + 4, oy = Math.floor(k / gx) * N + 4;
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) {
+      const i = ((oy + r) * W + ox + c) * 4; d[i] = d[i + 1] = d[i + 2] = 0;
+    }
+  });
+  ctx.putImageData(img, 0, 0);
+  return [W, H];
+}
 // Paint modules 1px each (plus a 4-module quiet zone) into a small canvas, then scale up crisply.
 function paint(q, small) {
   const n = q.getModuleCount(), N = n + 8;
@@ -513,6 +533,11 @@ function sendText(t) {
 const MODES = {
   normal:    { fps: 12, code: CODES.std },
   ultra:     { fps: 24, code: CODES.dense, hint: 'Ultra packs twice the data per frame. <b>Hold your phone close so the code fills the square.</b>' },
+  // Six ordinary black-and-white QR codes a frame: the same kind of code every phone reads reliably,
+  // just more of them. (Animated multi-QR is what the fastest phone-tested transfers use.)
+  mega:      { fps: 24, code: CODES.mid, grid: [3, 2], hint: 'Mega shows six QR codes at once. <b>Hold your phone sideways so all six fill the box.</b>' },
+  giga:      { fps: 24, code: CODES.dense, grid: [3, 2], hint: 'Giga: six denser QR codes at once. <b>Phone sideways, close enough that all six fill the box, and hold steady.</b>' },
+  tera:      { fps: 24, code: CODES.dense, grid: [4, 2], hint: 'Tera: eight dense QR codes at once. <b>Needs a phone that films in 4K. Phone sideways, fill the box, hold very steady.</b>' },
   turbo:     { fps: 60, tiles: [10, 6], levels: 2, hint: 'Turbo is Beam\'s own 8-color code at 60 frames a second. <b>Hold your phone sideways, fill the box with it and hold steady.</b> Scan the small QR with your phone\'s camera to open the receiver.' },
   hyper:     { fps: 30, tiles: [10, 6], levels: 4, hint: 'Hyper uses 64 colors, twice Turbo. <b>Phone sideways, close enough that it fills the box.</b> Works best on newer phones.' },
   ludicrous: { fps: 30, tiles: [14, 8], levels: 4, hint: 'Ludicrous: 64 colors, 111 tiles a frame. <b>Needs a recent phone with a sharp camera. Phone sideways, fill the box, hold very steady.</b> If it stalls, use Hyper.' }
@@ -539,7 +564,8 @@ async function startBeam(meta, bytes) {
   cancelAnimationFrame(S.raf);
   S.raf = requestAnimationFrame(loop);
 }
-function perFrame() { return S.mode.tiles ? lay(S.mode).PER_FRAME * lay(S.mode).UNITS : qrUnits(S.mode.code); }
+function qrPerFrame(mode) { return qrUnits(mode.code) * (mode.grid ? mode.grid[0] * mode.grid[1] : 1); }
+function perFrame() { return S.mode.tiles ? lay(S.mode).PER_FRAME * lay(S.mode).UNITS : qrPerFrame(S.mode); }
 function updateMeta(size) {
   if (!S.enc) return;
   if (size != null) S.size = size;
@@ -573,6 +599,10 @@ function loop(t) {
     for (let i = 0; i < Ly.PER_FRAME * Ly.UNITS; i++) units.push(S.enc.packet(S.id++));
     Ly.render(S.img, units, qrcode);
     sctx.putImageData(S.img, 0, 0);
+  } else if (S.mode.grid) {
+    const n = qrUnits(S.mode.code), g = S.mode.grid, qs = [];
+    for (let k = 0; k < g[0] * g[1]; k++) { qs.push(qrFor(S.enc.textUnits(S.id, n), S.mode.code, S.shown + k)); S.id += n; }
+    [NW, NH] = paintGrid(qs, S.small, g[0], g[1]);
   } else {
     const n = qrUnits(S.mode.code);
     NW = NH = paint(qrFor(S.enc.textUnits(S.id, n), S.mode.code, S.shown), S.small);
@@ -581,7 +611,11 @@ function loop(t) {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(S.small, 0, 0, NW, NH, 0, 0, cv.width, cv.height);
 }
-function codeSize() { if (S.mode.tiles) { const Ly = lay(S.mode); return [Ly.NX, Ly.NY]; } const n = S.mode.code.v * 4 + 17 + 8; return [n, n]; }
+function codeSize() {
+  if (S.mode.tiles) { const Ly = lay(S.mode); return [Ly.NX, Ly.NY]; }
+  const n = S.mode.code.v * 4 + 17 + 8, g = S.mode.grid || [1, 1];
+  return [n * g[0], n * g[1]];
+}
 // Size the code as big as the screen allows, with every module a whole number of device pixels.
 function layout() {
   if ($('vBeam').hidden) return;
@@ -613,10 +647,10 @@ $('speed').addEventListener('click', e => {
 });
 
 /* ---------- Auto: the phone reports back by sound; climb to the fastest mode it can keep up with ---------- */
-const LADDER = ['normal', 'ultra', 'turbo', 'hyper', 'ludicrous'];
+const LADDER = ['normal', 'ultra', 'mega', 'giga', 'tera', 'turbo', 'hyper', 'ludicrous'];
 const A = { on: false, idx: 2, good: 0, bad: 0, search: 0, switchedAt: 0, blocked: {}, heard: 0, got: {}, probe: null, n: 0 };
 // packets a second each mode sends
-function modeRate(mode) { return mode.tiles ? lay(mode).PER_FRAME * lay(mode).UNITS * mode.fps : qrUnits(mode.code) * mode.fps; }
+function modeRate(mode) { return mode.tiles ? lay(mode).PER_FRAME * lay(mode).UNITS * mode.fps : qrPerFrame(mode) * mode.fps; }
 function autoHint(extra) {
   $('bhint').innerHTML = '<b>Auto</b> · ' + LADDER[A.idx][0].toUpperCase() + LADDER[A.idx].slice(1) + ' · ' + extra;
 }
@@ -787,7 +821,7 @@ async function startRecv(firstPacket) {
   show('vRecv');
   $('rErr').hidden = true;
   soundCtx(); // while we still have the tap that opened the receiver (iOS needs it for sound)
-  R.dec = new B.Decoder(); R.tuned = null; R.adaptSeq = 0; R.cap.clear(); R.idSess = null; DBG.idPrev = DBG.idMax = -1; DBG.lat = []; DBG.e2e = []; R.kind = ''; R.qrScale = 1; R.qrMiss = 0; R.big = false; R.finished = false; R.listening = 0; R.win = null; R.t0 = 0; R.lastHit = 0; R.lastFound = 0; R.foreign = 0; R.started = performance.now();
+  R.dec = new B.Decoder(); R.tuned = null; R.adaptSeq = 0; R.cap.clear(); R.idSess = null; DBG.idPrev = DBG.idMax = -1; DBG.lat = []; DBG.e2e = []; R.kind = ''; R.qrScale = 1; R.qrMiss = 0; R.qrMod = 0; R.big = false; R.finished = false; R.listening = 0; R.win = null; R.t0 = 0; R.lastHit = 0; R.lastFound = 0; R.foreign = 0; R.started = performance.now();
   setTitle(); setTip('Point at the code on the other screen');
   const token = R.token = (R.token || 0) + 1; // a new generation before any decoder is made for it
   makeWorkers();
@@ -872,7 +906,7 @@ function pump() {
         // drop it. (And never touch the decoder: it isn't part of the current receiver.)
         if (!R.on || token !== R.token || w.dead || w.gen !== R.token) { bmp.close(); DBG.stale++; return; }
         R.cap.set(seq, { cap: tCap, bmp: performance.now() });
-        w.postMessage({ seq, w: DW, h: DH, bitmap: bmp }, [bmp]);
+        w.postMessage({ seq, w: DW, h: DH, bitmap: bmp, ds: qrDownscale() }, [bmp]);
       })
       .catch(() => {
         if (token !== R.token || w.dead) { DBG.stale++; return; }
@@ -887,7 +921,7 @@ function pump() {
   ctx.drawImage(v, crop.x, crop.y, crop.w, crop.h, 0, 0, DW, DH);
   const img = ctx.getImageData(0, 0, DW, DH);
   R.cap.set(seq, { cap: tCap, bmp: performance.now() });
-  w.postMessage({ seq, w: DW, h: DH, buf: img.data.buffer }, [img.data.buffer]);
+  w.postMessage({ seq, w: DW, h: DH, buf: img.data.buffer, ds: qrDownscale() }, [img.data.buffer]);
   next();
 }
 // The part of the camera image under the on-screen box (video is object-fit: contain), plus a margin.
@@ -907,13 +941,19 @@ function cropRect(v) {
 // time per frame). So once a QR is read, scale frames to ~4 px per module, but only when that saves at
 // least a fifth (near full size, resampling costs more reads than it saves). If a few frames in a row
 // then come back empty, go back to full size to find the code again.
+// Whether the QR reader should also try each frame at smaller sizes. That only helps with big
+// modules; while we're reading QR codes at ~4.5 px a module it's wasted work, and a lot of it on
+// frames of several codes (the reader keeps looking for more codes: measured ~40% of its time,
+// with the same codes read).
+function qrDownscale() { return !(R.kind === 'qr' && R.qrMod > 0 && R.qrMod < 9 && performance.now() - (R.qrSeen || 0) < 1500); }
 function adaptScale(m) {
-  if (m.packets) { R.kind = 'color'; R.qrScale = 1; if (m.tx === 14) R.big = true; return; }
+  if (m.packets) { R.kind = 'color'; R.qrScale = 1; R.qrMod = 0; if (m.tx === 14) R.big = true; return; }
   if (m.text && m.modPx > 0 && B.parse(m.text)) {
-    R.kind = 'qr'; R.qrMiss = 0;
-    const s = R.qrScale * 4 / m.modPx;
+    R.kind = 'qr'; R.qrMiss = 0; R.qrSeen = performance.now();
+    const s = R.qrScale * 4.5 / m.modPx, was = R.qrScale; // 4.5 px a module: margin over the ~3.7 where six-code frames start failing (measured)
     R.qrScale = s > 0.8 ? 1 : Math.max(0.25, s);
-  } else if (R.kind === 'qr' && R.qrScale < 1 && ++R.qrMiss >= 4) { R.qrScale = 1; R.qrMiss = 0; }
+    R.qrMod = m.modPx * R.qrScale / was; // module size in the frames sent from now on
+  } else if (R.kind === 'qr' && R.qrScale < 1 && ++R.qrMiss >= 4) { R.qrScale = 1; R.qrMiss = 0; R.qrMod = 0; }
 }
 function onDecoded(w, m) {
   w.idle = true;
@@ -925,7 +965,7 @@ function onDecoded(w, m) {
   DBG.frames++; DBG.ms += m.ms || 0; DBG.good += m.good || 0; DBG.tiles += m.tiles || 0;
   if (m.ms) { DBG.lat.push(m.ms); if (DBG.lat.length > 90) DBG.lat.shift(); }
   if (m.packets) { DBG.code = (m.levels === 4 ? '64-color ' : '8-color ') + m.layout + (m.packets.length ? '' : ' (unread)'); DBG.ldpc = (m.ldpc || DBG.ldpc) + (m.gpuLost ? ` (GPU lost ${m.gpuLost}×)` : '') + (m.wide ? ' · wide sampling' : ''); DBG.seen = performance.now(); }
-  else if (m.text && B.parse(m.text)) { DBG.code = 'QR'; DBG.seen = performance.now(); }
+  else if (m.text && B.parse(m.text)) { DBG.code = (m.texts && m.texts.length > 1 ? m.texts.length + ' QR codes' : 'QR'); DBG.seen = performance.now(); }
   else if (m.far) { DBG.code = 'color code, too far'; DBG.seen = performance.now(); }
   const W = R.win || (R.win = { t: performance.now(), good: 0, tiles: 0, found: 0, qrOk: 0, frames: 0, color: 0, miss: 0 });
   W.frames++;
@@ -945,13 +985,14 @@ function onDecoded(w, m) {
     if (m.tx && m.tx !== m.ty && innerHeight > innerWidth && performance.now() - (R.sidewaysTip || 0) > 4000) { R.sidewaysTip = performance.now(); setTip('Turn your phone sideways for full speed'); }
     if (!m.packets.length) setTip('Hold steady');
   } else if (m.text) {
-    const pks = B.parse(m.text);
-    if (pks) pks.forEach(take);
-    else if (!/JOSHKOPPANALIL\.COM\/B$/i.test(m.text) && ++R.foreign > 3 && !R.dec.K) setTip('That\'s a different QR code. Point at a Beam code.');
+    let any = false;
+    (m.texts || [m.text]).forEach(t => { const pks = B.parse(t); if (pks) { any = true; pks.forEach(take); } });
+    if (!any && !/JOSHKOPPANALIL\.COM\/B$/i.test(m.text) && ++R.foreign > 3 && !R.dec.K) setTip('That\'s a different QR code. Point at a Beam code.');
   } else if (m.far) setTip('Move closer so the code fills the square');
   else if (m.turboSeen) setTip('Hold steady');
   if (!R.dec.K) {
-    if (now - R.started > 2500) setTip(now - R.lastFound < 1500 ? 'Hold steady, almost reading it' : 'Fit the whole code inside the square');
+    if (B.otherVersion) setTip('The sending page is a different version of Beam. Reload both pages.');
+    else if (now - R.started > 2500) setTip(now - R.lastFound < 1500 ? 'Hold steady, almost reading it' : 'Fit the whole code inside the square');
   } else if (now - R.lastHit > 2500) {
     setTip(now - R.lastFound < 1500 ? 'Hold steady' : 'Lost the code. Point back at the screen');
   }
@@ -1110,7 +1151,8 @@ function reportStatus(done) {
   R.win = null;
 }
 // Each color mode wants something different from the camera: 8-color Turbo flashes at 60 fps and
-// wants frame rate; the 64-color modes want resolution. Once we know which one we're looking at,
+// wants frame rate; the 64-color modes want resolution. (The several-QR modes are left alone: in
+// simulation Giga read every packet at 1080p 60 fps, a little more than at 4K 30 for twice the work.) Once we know which one we're looking at,
 // ask the camera for it (once per kind; if the phone says no, nothing changes).
 async function tuneCamera(levels) {
   const want = levels === 2 ? 'fps' : 'res';

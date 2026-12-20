@@ -71,6 +71,12 @@ const MODES = [
   { name: 'Hyper', tx: 10, ty: 6, L: 4, fps: 30, cam: [2880, 1620] },
   { name: 'Ludicrous', tx: 14, ty: 8, L: 4, fps: 30, cam: [3840, 2160] }
 ];
+// the several-QR modes: gx × gy QR codes of version v, each carrying `units` packets
+const GRIDS = [
+  { name: 'Mega', v: 22, gx: 3, gy: 2, units: 3, fps: 24, cam: [1920, 1080] },
+  { name: 'Giga', v: 25, gx: 3, gy: 2, units: 4, fps: 24, cam: [1920, 1080] },
+  { name: 'Tera', v: 25, gx: 4, gy: 2, units: 4, fps: 24, cam: [3840, 2160] }
+];
 const cores = navigator.hardwareConcurrency || 0, hasGpu = !!navigator.gpu;
 const RESULTS = [];
 let gpuName = '', gpuOk = false;
@@ -131,6 +137,26 @@ async function qrFrames(n) {
   return out;
 }
 
+async function gridFrames(g, n) {
+  const out = [];
+  for (let f = 0; f < n; f++) {
+    const qs = [];
+    for (let k = 0; k < g.gx * g.gy; k++) {
+      const q = qrcode(g.v, 'L'); q.addData(B.LINK, 'Byte'); q.addData(enc.textUnits(pid, g.units), 'Alphanumeric');
+      if (q.makeWithMask) q.makeWithMask(k + f); else q.make();
+      pid += g.units; qs.push(q);
+    }
+    const m = qs[0].getModuleCount(), N = m + 8, small = new OffscreenCanvas(N * g.gx, N * g.gy), sx = small.getContext('2d');
+    sx.fillStyle = '#fff'; sx.fillRect(0, 0, small.width, small.height); sx.fillStyle = '#000';
+    qs.forEach((q, k) => {
+      const ox = (k % g.gx) * N + 4, oy = Math.floor(k / g.gx) * N + 4;
+      for (let r = 0; r < m; r++) for (let c = 0; c < m; c++) if (q.isDark(r, c)) sx.fillRect(ox + c, oy + r, 1, 1);
+    });
+    out.push(await cameraFrame(small, g.cam[0], g.cam[1], 0.86, 1));
+  }
+  return out;
+}
+
 /* ---------- running Beam's real decoder (the same worker the receiver uses) ---------- */
 function makeWorker() {
   return new Promise(res => {
@@ -173,7 +199,7 @@ function step(msg) { done++; $('prog').style.width = Math.min(100, 100 * done / 
 
 async function run() {
   $('run').disabled = true; $('copy').hidden = true; $('out').innerHTML = ''; RESULTS.length = 0;
-  $('progBox').hidden = false; done = 0; total = 9 + (gpuOk ? 2 : 0);
+  $('progBox').hidden = false; done = 0; total = 10 + GRIDS.length + (gpuOk ? 2 : 0);
   RESULTS.push('# Beam benchmark', $('dev').textContent, '');
   const w = await makeWorker();
   const summary = [];
@@ -199,6 +225,28 @@ async function run() {
   }
   section('Decode time per frame', 'One decoder on the CPU, at the resolution the receiver uses for each mode. "Round trip" includes handing the frame to the decoder.',
     ['Mode', 'Pixels', 'p50', 'p95', 'Tiles read', 'Round trip'], rows1);
+
+  // 1b. the several-QR modes, at the size the receiver decodes them once it has found the codes
+  // (about 4.5 camera pixels per module)
+  step('Making QR grid frames…');
+  const rows1b = [];
+  for (const g of GRIDS) {
+    step(`Decoding ${g.name}…`);
+    const frames = await gridFrames(g, 5);
+    const mod = g.cam[0] * 0.86 / (g.gx * (17 + 4 * g.v + 8)), sc = Math.min(1, 4.5 / mod);
+    const W = Math.round(g.cam[0] * (sc > 0.8 ? 1 : sc)), H = Math.round(g.cam[1] * (sc > 0.8 ? 1 : sc));
+    const lat = []; let read = 0, all = 0;
+    for (let r = 0; r < 2; r++) for (const f of frames) {
+      const x = await decodeOn(w, f, W, H);
+      if (!r) continue;
+      lat.push(x.m.ms || 0); all += g.gx * g.gy;
+      (x.m.texts || (x.m.text ? [x.m.text] : [])).forEach(t => { if (B.parse(t)) read++; });
+    }
+    g.lat = pct(lat, 0.5); g.yield = all ? read / all : 0; g.per = g.gx * g.gy * g.units * B.UNIT_S / 1024;
+    rows1b.push({ v: g.lat, cells: [g.name + ` (${g.gx * g.gy} QR)`, `${W}×${H}`, ms(pct(lat, 0.5)), ms(pct(lat, 0.95)), Math.round(100 * g.yield) + '%'] });
+  }
+  section('Several QR codes a frame', 'Mega, Giga and Tera frames (black and white, so they survive the screen-and-camera problems that can stop the color codes), decoded at the size the receiver uses.',
+    ['Mode', 'Pixels', 'p50', 'p95', 'Codes read'], rows1b);
 
   // 2. resolution: does decoding fewer pixels help?
   step('Trying resolutions…');
@@ -268,7 +316,7 @@ async function run() {
   const h = document.createElement('b'); h.textContent = 'What this device could receive'; sum.appendChild(h);
   RESULTS.push('## Estimated receive speed');
   // parallel throughput was measured on Hyper frames; other modes scale by their decode time
-  for (const mode of MODES) {
+  for (const mode of GRIDS.concat(MODES)) {
     const rate = Math.min(mode.fps, bestFps * MODES[1].lat / Math.max(1, mode.lat));
     const v = rate * mode.per * mode.yield;
     const line = `${mode.name}: decodes ~${rate.toFixed(0)} of ${mode.fps} frames/s → up to ${kb(v)} if the camera keeps up`;

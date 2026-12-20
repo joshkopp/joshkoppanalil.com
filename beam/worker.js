@@ -30,7 +30,7 @@ var OPTS = {
   tryRotate: true,
   tryInvert: false,
   tryDownscale: true,
-  maxNumberOfSymbols: 1,
+  maxNumberOfSymbols: 8, // Mega and Giga frames hold six codes, Tera eight
   textMode: 'Plain'
 };
 
@@ -90,8 +90,21 @@ async function colorDecodeOnce(px, w, h, force, wide) {
   return t;
 }
 
+// Every Beam QR code in the frame (Mega/Giga/Tera frames hold several).
+async function readQR(px, w, h, ds) {
+  var t0 = performance.now(), out = { found: false, texts: [], modPx: 0, ms: 0 };
+  OPTS.tryDownscale = ds !== false; // the page says when smaller sizes can't help (small modules)
+  try {
+    var res = await ZXingWASM.readBarcodes(new ImageData(px, w, h), OPTS);
+    if (res.length) out.found = true;
+    res.forEach(function (r) { if (r.isValid && r.text) { out.texts.push(r.text); if (!out.modPx) out.modPx = modulePx(r); } });
+  } catch (_) {}
+  out.ms = performance.now() - t0;
+  return out;
+}
+
 self.onmessage = async function (e) {
-  var m = e.data, text = null, found = false;
+  var m = e.data, text = null, texts = null, found = false;
   if (m.loseGpu) { if (GPU.dev) GPU.dev.destroy(); return; } // tests: act as if the GPU went away
   if (m.warm) {
     try { await ZXingWASM.readBarcodes(new ImageData(8, 8), OPTS); } catch (_) {}
@@ -125,23 +138,29 @@ self.onmessage = async function (e) {
   if (t && t.ldpcMs) T.ldpcCpu = t.ldpcMs;
   if (g0 && gs.batches > g0.b) T.gpu = { upload: gs.upload - g0.u, compute: gs.compute - g0.c, wait: gs.wait - g0.w, copy: gs.copy - g0.k, stamps: GPU.dev.timestamps };
   // (the pixels stay here: the page has no use for them, so nothing big crosses back)
-  if (t && t.found && !t.far && !t.lost) { // a color frame: never needs the QR reader
+  var colorFrame = t && t.found && !t.far && !t.lost;
+  // A color frame that read nothing may not be a color frame at all: a frame of several QR codes
+  // can look like one to the color detector (white margin, a QR in the corner). Give the QR reader
+  // a look before giving up on it; real QR codes (not the color code's own corner link) win.
+  if (colorFrame && !t.good) {
+    var alt = await readQR(px, m.w, m.h, m.ds);
+    if (alt.texts.some(function (x) { return x.toUpperCase() !== Turbo.LINK; })) {
+      colorFrame = false; found = true; texts = alt.texts; text = texts[0]; modPx = alt.modPx; T.qr = alt.ms; T.qrRetry = true;
+    }
+  }
+  if (colorFrame) { // a color frame: never needs the QR reader
     var bufs = t.packets.map(function (p) { return p.buffer; });
     T.done = performance.timeOrigin + performance.now();
     self.postMessage({ seq: m.seq, turbo: true, packets: bufs, good: t.good, tiles: t.tiles, layout: t.layout, levels: t.levels, tx: t.tx, ty: t.ty, found: true, ldpc: m.force || GPU.use || (GPU.dev ? 'testing' : 'cpu'), gpuLost: GPU.lostCount || 0, wide: WIDE, ms: performance.now() - t0, T: T }, bufs);
     return;
   }
-  try {
-    var res = await ZXingWASM.readBarcodes(new ImageData(px, m.w, m.h), OPTS);
-    if (res.length) {
-      found = true;
-      if (res[0].isValid) { text = res[0].text; modPx = modulePx(res[0]); }
-    }
-  } catch (_) {}
-  T.qr = performance.now() - t2;
+  if (!T.qrRetry) {
+    var q = await readQR(px, m.w, m.h, m.ds);
+    found = q.found; texts = q.texts; text = texts[0] || null; modPx = q.modPx; T.qr = q.ms;
+  }
   T.done = performance.timeOrigin + performance.now();
   self.postMessage({
-    seq: m.seq, text: text, found: found || !!(t && t.found), modPx: modPx,
+    seq: m.seq, text: text, texts: texts && texts.length > 1 ? texts : null, found: found || !!(t && t.found), modPx: modPx,
     far: !!(t && t.far), turboSeen: !!(t && t.found && !t.lost), ms: performance.now() - t0, T: T
   });
 };

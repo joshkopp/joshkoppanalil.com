@@ -264,6 +264,22 @@ var qrcode = function() {
       }
     };
 
+    // Reed-Solomon remainder of data * x^ec by the generator polynomial (GF(256), poly 0x11d).
+    var rsRemainder = function(data, ec) {
+      var g = rsGenerator(ec), rem = new Array(ec), i, j;
+      for (i = 0; i < ec; i += 1) rem[i] = 0;
+      for (i = 0; i < data.length; i += 1) {
+        var f = data[i] ^ rem[0];
+        for (j = 0; j < ec - 1; j += 1) rem[j] = rem[j + 1];
+        rem[ec - 1] = 0;
+        if (f !== 0) {
+          var lf = RS_LOG[f];
+          for (j = 0; j < ec; j += 1) if (g[j + 1] !== 0) rem[j] ^= RS_EXP[RS_LOG[g[j + 1]] + lf];
+        }
+      }
+      return rem;
+    };
+
     var createBytes = function(buffer, rsBlocks) {
 
       var offset = 0;
@@ -289,15 +305,10 @@ var qrcode = function() {
         }
         offset += dcCount;
 
-        var rsPoly = QRUtil.getErrorCorrectPolynomial(ecCount);
-        var rawPoly = qrPolynomial(dcdata[r], rsPoly.getLength() - 1);
-
-        var modPoly = rawPoly.mod(rsPoly);
-        ecdata[r] = new Array(rsPoly.getLength() - 1);
-        for (var i = 0; i < ecdata[r].length; i += 1) {
-          var modIndex = i + modPoly.getLength() - ecdata[r].length;
-          ecdata[r][i] = (modIndex >= 0)? modPoly.getAt(modIndex) : 0;
-        }
+        // Beam change: the error correction bytes by table lookups into one reused array (same bytes
+        // as the library's polynomial division, which made a new array per data byte: most of the time
+        // and garbage of building a big QR).
+        ecdata[r] = rsRemainder(dcdata[r], ecCount);
       }
 
       var totalCodeCount = 0;
@@ -1136,6 +1147,25 @@ var qrcode = function() {
   // QRMath
   //---------------------------------------------------------------------
 
+  // Beam addition: tables and cached generator polynomials for the fast Reed-Solomon step.
+  var RS_EXP = new Uint8Array(512), RS_LOG = new Uint8Array(256);
+  (function () { var x = 1; for (var i = 0; i < 255; i += 1) { RS_EXP[i] = x; RS_LOG[x] = i; x <<= 1; if (x & 256) x ^= 0x11d; } for (var k = 255; k < 512; k += 1) RS_EXP[k] = RS_EXP[k - 255]; })();
+  var RS_GEN = {};
+  var rsGenerator = function(ec) {
+    if (RS_GEN[ec]) return RS_GEN[ec];
+    var g = [1], i, j;
+    for (i = 0; i < ec; i += 1) { // g *= (x - a^i)
+      var n = new Array(g.length + 1);
+      for (j = 0; j < n.length; j += 1) n[j] = 0;
+      for (j = 0; j < g.length; j += 1) {
+        n[j] ^= g[j];
+        if (g[j] !== 0) n[j + 1] ^= RS_EXP[RS_LOG[g[j]] + i];
+      }
+      g = n;
+    }
+    return (RS_GEN[ec] = g);
+  };
+
   var QRMath = function() {
 
     var EXP_TABLE = new Array(256);
@@ -1580,9 +1610,12 @@ var qrcode = function() {
       return ( (_buffer[bufIndex] >>> (7 - index % 8) ) & 1) == 1;
     };
 
-    _this.put = function(num, length) {
-      for (var i = 0; i < length; i += 1) {
-        _this.putBit( ( (num >>> (length - i - 1) ) & 1) == 1);
+    _this.put = function(num, length) { // Beam change: putBit inlined (same bits)
+      for (var i = length - 1; i >= 0; i -= 1) {
+        var bufIndex = _length >> 3;
+        if (_buffer.length <= bufIndex) _buffer.push(0);
+        if ((num >>> i) & 1) _buffer[bufIndex] |= (0x80 >>> (_length & 7));
+        _length += 1;
       }
     };
 
@@ -1668,6 +1701,12 @@ var qrcode = function() {
   // qrAlphaNum
   //---------------------------------------------------------------------
 
+  var ALNUM = (function () {
+    var t = new Int8Array(128), cs = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
+    for (var i = 0; i < 128; i += 1) t[i] = -1;
+    for (var k = 0; k < cs.length; k += 1) t[cs.charCodeAt(k)] = k;
+    return t;
+  })();
   var qrAlphaNum = function(data) {
 
     var _mode = QRMode.MODE_ALPHA_NUM;
@@ -1702,6 +1741,9 @@ var qrcode = function() {
     };
 
     var getCode = function(c) {
+      // Beam change: a table lookup first (this runs once per character of every frame)
+      var t = ALNUM[c.charCodeAt(0)];
+      if (t !== undefined && t >= 0) return t;
 
       if ('0' <= c && c <= '9') {
         return c.charCodeAt(0) - '0'.charCodeAt(0);

@@ -15,7 +15,7 @@
 (function (G) {
   'use strict';
 
-  var VERSION = 1;
+  var VERSION = 2; // 2: new degree mix for big files; a v1 page can't read v2 packets or the other way round
   var HEADER = 11;   // ver u8, session u16, blob length u32, packet id u32
   var TRAILER = 4;   // crc32 of header + payload
   var LINK = 'https://joshkoppanalil.com/beam/#';
@@ -85,7 +85,10 @@
   var cdfCache = {};
   function degreeCdf(K) {
     if (cdfCache[K]) return cdfCache[K];
-    var c = 0.05, delta = 0.5;
+    // Big files (over 2,000 chunks, ~570 KB) use c = 0.02: fewer high-degree packets, so less overhead
+    // (measured packets needed / chunks, median of 8: K=3000 1.072 -> 1.050, K=5000 1.090 -> 1.064).
+    // Smaller ones keep 0.05, which the solver finishes more reliably (worst case at K=300: 1.05 vs 1.32).
+    var c = K > 2000 ? 0.02 : 0.05, delta = 0.5;
     var R = Math.max(1, c * Math.log(K / delta) * Math.sqrt(K));
     var spike = Math.max(1, Math.min(K, Math.round(K / R)));
     var p = new Float64Array(K + 1), sum = 0, d;
@@ -118,6 +121,10 @@
     var lo = 1, hi = K;
     while (lo < hi) { var mid = (lo + hi) >> 1; if (cdf[mid] < u) lo = mid + 1; else hi = mid; }
     d = lo;
+    // Mid-size files (up to 1,000 chunks, ~280 KB) are finished by the solver, which only fails when a
+    // chunk is in too few packets. Two more chunks a packet fixes that tail: worst case over 8 seeds,
+    // packets needed / chunks at K=1000 went 1.19 -> 1.02 and at K=200 1.14 -> 1.04 (medians unchanged).
+    if (K <= 1000) d = Math.min(K, d + 2);
     var out2 = [];
     if (d <= 24) { // most packets: a few chunks, so a plain array check beats a Set (same order, same picks)
       while (out2.length < d) { var x = (r() * K) | 0; if (out2.indexOf(x) < 0) out2.push(x); }
@@ -264,8 +271,8 @@
     if (!p || p.length < HEADER + TRAILER + 1) return null;
     var v = new DataView(p.buffer, p.byteOffset, p.length);
     var S = p.length - HEADER - TRAILER;
-    if ((p[0] & 0x7F) !== VERSION) return null;
     if (v.getUint32(HEADER + S) !== crc32(p, 0, HEADER + S)) return null;
+    if ((p[0] & 0x7F) !== VERSION) { Beam.otherVersion = p[0] & 0x7F; return null; } // a real Beam packet from an older/newer page
     var L = v.getUint32(3);
     if (L < 13 || L > 64 * 1024 * 1024) return null;
     return { session: v.getUint16(1), L: L, S: S, K: Math.max(1, Math.ceil(L / S)), id: v.getUint32(7), body: p.subarray(HEADER, HEADER + S), listening: !!(p[0] & 0x80) };
@@ -387,7 +394,7 @@
   Decoder.prototype.maybeSolve = function () {
     var missing = this.nMiss;
     if (missing <= 0 || this.alive < missing) return;
-    if (missing > 800) return; // too big to do on the main thread; peeling gets it there first
+    if (missing > 1500) return; // bigger is too slow for the main thread; peeling gets it there first
     var step = Math.max(1, Math.ceil(missing * 0.02));
     if (this.useful < this.lastSolveAt + step) return;
     this.lastSolveAt = this.useful;
