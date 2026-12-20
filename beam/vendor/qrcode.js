@@ -452,6 +452,13 @@ var qrcode = function() {
       makeImpl(false, getBestMaskPattern() );
     };
 
+    // Beam addition: build with a given mask (0-7) instead of trying all eight and scoring them,
+    // which is ~9x the work. Fine for Beam's frames, whose data already looks random.
+    _this.makeWithMask = function(mask) {
+      if (_typeNumber < 1) { _this.make(); return; }
+      makeImpl(false, mask & 7);
+    };
+
     _this.createTableTag = function(cellSize, margin) {
 
       cellSize = cellSize || 2;

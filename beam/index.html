@@ -428,11 +428,13 @@ function capacity(code = CODES.std) {
 }
 // how many shared 299-byte units fit in one QR code of this size
 function qrUnits(code = CODES.std) { return Math.max(1, Math.floor((B.capacity(qrcode, code.v, code.ecl) + B.HEADER + B.TRAILER) / B.UNIT)); }
-function qrFor(text, code = CODES.std) {
+// `mask`: for the beam's own frames, a fixed mask that changes every frame, instead of the library
+// trying all eight (most of the main thread's time per QR frame). Other QR codes use the best mask.
+function qrFor(text, code = CODES.std, mask) {
   const q = qrcode(code.v, code.ecl);
   q.addData(B.LINK, 'Byte');
   q.addData(text, 'Alphanumeric');
-  q.make();
+  if (mask == null || !q.makeWithMask) q.make(); else q.makeWithMask(mask);
   return q;
 }
 // Paint modules 1px each (plus a 4-module quiet zone) into a small canvas, then scale up crisply.
@@ -514,7 +516,7 @@ const MODES = {
   ludicrous: { fps: 30, tiles: [14, 8], levels: 4, hint: 'Ludicrous: 64 colors, 111 tiles a frame. <b>Needs a recent phone with a sharp camera. Phone sideways, fill the box, hold very steady.</b> If it stalls, use Hyper.' }
 };
 if (window.Turbo) Turbo.useQR(qrcode);
-const S = { enc: null, blob: null, mode: MODES.normal, id: 0, last: 0, tick: 0, frameMs: 16.7, raf: 0, small: document.createElement('canvas'), img: null, size: 0 };
+const S = { enc: null, blob: null, mode: MODES.normal, id: 0, last: 0, frameMs: 16.7, due: 0, shown: 0, raf: 0, small: document.createElement('canvas'), img: null, size: 0 };
 function lay(mode) { return Turbo.layout(mode.tiles[0], mode.tiles[1], mode.levels); }
 // One encoder for the whole transfer: every mode speaks the same 299-byte unit, so switching modes keeps going.
 function encoderFor() { return new B.Encoder(S.blob, B.UNIT_S); }
@@ -526,7 +528,7 @@ async function startBeam(meta, bytes) {
   S.enc = encoderFor();
   S.enc.listening = A.on;
   S.started = performance.now();
-  S.id = 0; S.last = 0; S.tick = 0;
+  S.id = 0; S.last = 0; S.due = 0; S.shown = 0;
   $('bName').textContent = meta.kind === 1 ? 'Text' : meta.name;
   show('vBeam');
   updateMeta(bytes.length);
@@ -543,13 +545,19 @@ function updateMeta(size) {
   const secs = frames / S.mode.fps;
   $('bMeta').textContent = `${fmtBytes(S.size)} · ${frames} frame${frames > 1 ? 's' : ''} · about ${fmtTime(secs)}`;
 }
-// Frames change on whole screen refreshes (e.g. every 2nd at 60 Hz for 30 fps), so each frame is shown evenly.
+// Frames change on screen refreshes, but on a schedule that averages the mode's frame rate exactly
+// on any display: 60 fps on a 144 Hz screen alternates 2 and 3 refreshes (rounding to a whole
+// number of refreshes would give 72 fps there, too fast for a 60 fps camera, and 45 fps at 90 Hz).
 function loop(t) {
   S.raf = requestAnimationFrame(loop);
   if (S.prevT) S.frameMs = S.frameMs * 0.95 + Math.min(50, t - S.prevT) * 0.05;
   S.prevT = t;
-  const hold = Math.max(1, Math.round(1000 / S.mode.fps / S.frameMs));
-  if (S.tick++ % hold) return;
+  const gap = 1000 / S.mode.fps;
+  // due within half a refresh: show it on this one
+  if (S.due && t < S.due - S.frameMs / 2) return;
+  // after a stall (tab hidden, slow frame), start the schedule again from now rather than catching up
+  S.due = S.due && t - S.due < gap ? S.due + gap : t + gap;
+  S.shown = (S.shown || 0) + 1;
   const cv = $('qr'), ctx = cv.getContext('2d');
   let NW, NH;
   if (S.mode.tiles) {
@@ -564,7 +572,7 @@ function loop(t) {
     sctx.putImageData(S.img, 0, 0);
   } else {
     const n = qrUnits(S.mode.code);
-    NW = NH = paint(qrFor(S.enc.textUnits(S.id, n), S.mode.code), S.small);
+    NW = NH = paint(qrFor(S.enc.textUnits(S.id, n), S.mode.code, S.shown), S.small);
     S.id += n;
   }
   ctx.imageSmoothingEnabled = false;
@@ -580,7 +588,7 @@ function layout() {
   const cv = $('qr');
   cv.width = mod * NW; cv.height = mod * NH;
   cv.style.width = (mod * NW / dpr) + 'px'; cv.style.height = (mod * NH / dpr) + 'px';
-  S.tick = 0;
+  S.due = 0;
 }
 addEventListener('resize', layout);
 document.addEventListener('fullscreenchange', () => setTimeout(layout, 60));
@@ -715,7 +723,7 @@ function makeWorkers() {
     const w = new Worker('/beam/worker.js');
     w.idle = true;
     w.onmessage = e => onDecoded(w, e.data);
-    w.postMessage({ warm: true });
+    w.postMessage({ warm: true, gpu: i === 0 }); // one GPU owner; the rest stay on the CPU
     w.idle = false;
     R.workers.push(w);
   }

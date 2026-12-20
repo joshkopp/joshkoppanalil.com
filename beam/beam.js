@@ -168,13 +168,21 @@
 
   /* ---------- QR capacity ---------- */
   // Largest payload (bytes per frame) that fits a QR of `version` at `ecl`.
+  // Bytes of packet body that fit in one QR of this version and level, worked out once (it's a
+  // binary search of trial encodes, far too slow to repeat for every frame).
+  var capCache = {};
   function capacity(qrcode, version, ecl) {
+    var key = version + ecl;
+    if (!(key in capCache)) capCache[key] = measure(qrcode, version, ecl);
+    return capCache[key];
+  }
+  function measure(qrcode, version, ecl) {
     function fits(S) {
       try {
         var q = qrcode(version, ecl);
         q.addData(LINK, 'Byte');
         q.addData(enc43(new Uint8Array(HEADER + S + TRAILER)), 'Alphanumeric');
-        q.make();
+        if (q.makeWithMask) q.makeWithMask(0); else q.make(); // any mask: only whether it fits matters
         return true;
       } catch (e) { return false; }
     }
@@ -191,24 +199,32 @@
     this.L = blob.length;
     this.K = Math.max(1, Math.ceil(blob.length / S));
     this.session = (Math.random() * 65536) | 0;
-    this.chunks = [];
-    for (var i = 0; i < this.K; i++) {
-      var ch = new Uint8Array(S);
-      var end = Math.min(blob.length, (i + 1) * S);
-      ch.set(blob.subarray(i * S, end));
-      // pad the last chunk with noise, not zeros, so short messages still look like (and scan like) a normal code
-      if (end - i * S < S) { var pr = rng(this.session + 99); for (var j = end - i * S; j < S; j++) ch[j] = (pr() * 256) | 0; }
-      this.chunks.push(ch);
+    // Chunks are read straight out of the file (no copies). Only a short last chunk gets its own
+    // padded copy, padded with noise, not zeros, so short messages still look (and scan) like a normal code.
+    this.tail = null;
+    var full = Math.floor(blob.length / S);
+    if (full < this.K) {
+      this.tail = new Uint8Array(S);
+      this.tail.set(blob.subarray(full * S));
+      var pr = rng(this.session + 99);
+      for (var j = blob.length - full * S; j < S; j++) this.tail[j] = (pr() * 256) | 0;
     }
+    if (blob.byteOffset % 4) this.blob = blob.slice(); // XOR 32 bits at a time needs aligned chunks
+    this.body = new Uint8Array(S); // scratch, aligned for the same reason
   }
+  Encoder.prototype.chunk = function (i) {
+    return this.tail && i === this.K - 1 ? this.tail : this.blob.subarray(i * this.S, (i + 1) * this.S);
+  };
   Encoder.prototype.packet = function (id) {
     var S = this.S, p = new Uint8Array(HEADER + S + TRAILER), v = new DataView(p.buffer);
     p[0] = VERSION | (this.listening ? 0x80 : 0); // top bit: the sender is listening for the phone (Auto)
     v.setUint16(1, this.session);
     v.setUint32(3, this.L);
     v.setUint32(7, id >>> 0);
-    var body = p.subarray(HEADER, HEADER + S), idx = indicesFor(id >>> 0, this.K, this.session);
-    for (var i = 0; i < idx.length; i++) xorInto(body, this.chunks[idx[i]]);
+    var body = this.body, idx = indicesFor(id >>> 0, this.K, this.session);
+    body.fill(0);
+    for (var i = 0; i < idx.length; i++) xorInto(body, this.chunk(idx[i]));
+    p.set(body, HEADER); // the packet's body sits at an odd offset, so it's built aligned and copied in
     v.setUint32(HEADER + S, crc32(p, 0, HEADER + S));
     return p;
   };

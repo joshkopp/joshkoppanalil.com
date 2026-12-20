@@ -25,6 +25,8 @@ var OPTS = {
 
 // The color modes' error correction can run on the GPU (WebGPU). Whether that's faster depends on
 // the phone, so the first color frames take turns between GPU and CPU and the quicker one stays.
+// Only one worker per phone gets the GPU (the page decides): one device, one queue, no workers
+// fighting over it. The others decode on the CPU alongside it.
 var GPU = { dev: null, ready: null, times: { gpu: [], cpu: [] }, use: null };
 function gpuWarm() {
   if (!GPU.ready) GPU.ready = BeamGPU.create().then(function (g) { GPU.dev = g; if (!g) GPU.use = 'cpu'; }).catch(function () { GPU.use = 'cpu'; });
@@ -52,7 +54,8 @@ self.onmessage = async function (e) {
   var m = e.data, text = null, found = false;
   if (m.warm) {
     try { await ZXingWASM.readBarcodes(new ImageData(8, 8), OPTS); } catch (_) {}
-    try { gpuWarm(); } catch (_) { GPU.use = 'cpu'; } // in the background; CPU until it's ready
+    if (m.gpu) { try { gpuWarm(); } catch (_) { GPU.use = 'cpu'; } } // in the background; CPU until it's ready
+    else GPU.use = 'cpu';
     self.postMessage({ warm: true, offscreen: typeof OffscreenCanvas !== 'undefined' });
     return;
   }
