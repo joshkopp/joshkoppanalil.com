@@ -696,7 +696,8 @@
         var v0 = TW[0] * z0 + TW[3] * z1 + TW[6] * z2, v1 = TW[1] * z0 + TW[4] * z1 + TW[7] * z2, v2 = TW[2] * z0 + TW[5] * z1 + TW[8] * z2;
         RR[q2 * 3] = v0; RR[q2 * 3 + 1] = v1; RR[q2 * 3 + 2] = v2;
         var cd = E[(((q2 / DX) | 0) + 1) * W2 + (q2 % DX) + 1];
-        se[0] += Math.pow(v0 - LV[LVL[cd * 3]], 2); se[1] += Math.pow(v1 - LV[L + LVL[cd * 3 + 1]], 2); se[2] += Math.pow(v2 - LV[2 * L + LVL[cd * 3 + 2]], 2); n++;
+        var r0 = v0 - LV[LVL[cd * 3]], r1 = v1 - LV[L + LVL[cd * 3 + 1]], r2 = v2 - LV[2 * L + LVL[cd * 3 + 2]];
+        se[0] += r0 * r0; se[1] += r1 * r1; se[2] += r2 * r2; n++;
       }
       for (var c6 = 0; c6 < 3; c6++) { var spread = Math.abs(LV[c6 * L + L - 1] - LV[c6 * L]); SIG2[c6] = Math.max(se[c6] / Math.max(1, n), Math.pow(spread * 0.02, 2)); }
     }
@@ -710,7 +711,8 @@
             var d0 = v - LV[o4], d1 = v - LV[o4 + 1];
             CLLR[ob + c7] = Math.max(-30, Math.min(30, (d1 * d1 - d0 * d0) / s2));
           } else {
-            var e0 = Math.pow(v - LV[o4], 2), e1 = Math.pow(v - LV[o4 + 1], 2), e2 = Math.pow(v - LV[o4 + 2], 2), e3 = Math.pow(v - LV[o4 + 3], 2);
+            var f0 = v - LV[o4], f1 = v - LV[o4 + 1], f2 = v - LV[o4 + 2], f3 = v - LV[o4 + 3];
+            var e0 = f0 * f0, e1 = f1 * f1, e2 = f2 * f2, e3 = f3 * f3;
             // Gray codes: level 0=00, 1=01, 2=11, 3=10. high bit is 1 for levels 2,3; low bit is 1 for levels 1,2
             CLLR[ob + c7 * 2] = Math.max(-30, Math.min(30, (Math.min(e2, e3) - Math.min(e0, e1)) / s2));
             CLLR[ob + c7 * 2 + 1] = Math.max(-30, Math.min(30, (Math.min(e1, e2) - Math.min(e0, e3)) / s2));

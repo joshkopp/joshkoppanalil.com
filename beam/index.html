@@ -738,19 +738,33 @@ function stopBeam() {
 /* ---------- receive ---------- */
 const R = {
   stream: null, dec: new B.Decoder(), workers: [], busy: 0, seq: 0, on: false,
-  grab: document.createElement('canvas'), bufs: [], t0: 0, lastHit: 0, lastFound: 0, started: 0, foreign: 0, vfc: 0
+  wc: { t: 0, cam: 0, skip: 0, useful: 0, trial: null, until: 0 }, grab: document.createElement('canvas'), bufs: [], t0: 0, lastHit: 0, lastFound: 0, started: 0, foreign: 0, vfc: 0
 };
-const WORKERS = Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 1));
-function makeWorkers() {
-  if (R.workers.length) return;
-  for (let i = 0; i < WORKERS; i++) {
-    const w = new Worker('/beam/worker.js');
-    w.idle = true;
-    w.onmessage = e => onDecoded(w, e.data);
-    w.postMessage({ warm: true, gpu: i === 0 }); // one GPU owner; the rest stay on the CPU
-    w.idle = false;
-    R.workers.push(w);
+// Decoders: start with two and add more only when they pay off. Core count says little about how
+// many decoders a phone can run next to its camera before it runs hot, so every few seconds, if
+// frames are being skipped, one more is tried, and it stays only if more packets actually arrive.
+const MAX_WORKERS = Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 1));
+function addWorker() {
+  const w = new Worker('/beam/worker.js');
+  w.idle = false; // until it's warmed up
+  w.onmessage = e => onDecoded(w, e.data);
+  w.postMessage({ warm: true, gpu: R.workers.length === 0 }); // one GPU owner; the rest stay on the CPU
+  R.workers.push(w);
+}
+function makeWorkers() { while (R.workers.length < 2) addWorker(); }
+function endWorkers() { R.workers.forEach(w => w.terminate()); R.workers = []; } // free their memory
+function tuneWorkers() {
+  const C = R.wc, now = performance.now(), secs = (now - C.t) / 1000;
+  if (secs < 1) return;
+  const rate = (R.dec.useful - C.useful) / secs, skipped = C.cam ? C.skip / C.cam : 0;
+  C.t = now; C.cam = C.skip = 0; C.useful = R.dec.useful;
+  if (!R.dec.K || R.dec.blob || now - R.lastHit > 2000) { C.trial = null; return; } // nothing to judge by
+  if (C.trial) { // judge the decoder added last time
+    if (rate < C.trial * 1.08 && R.workers.length > 2) { R.workers.pop().terminate(); C.until = now + 30000; }
+    C.trial = null;
+    return;
   }
+  if (skipped > 0.25 && R.workers.length < MAX_WORKERS && now > C.until) { C.trial = Math.max(rate, 0.01); addWorker(); }
 }
 async function startRecv(firstPacket) {
   show('vRecv');
@@ -789,6 +803,8 @@ async function startRecv(firstPacket) {
   clearInterval(R.reporter);
   // keep reporting for a while after the last listening packet, so an Auto sender hears "can't see it" too
   R.reporter = setInterval(() => { if (R.on && R.listening && performance.now() - R.listening < 20000) reportStatus(false); }, 1100);
+  R.wc = { t: performance.now(), cam: 0, skip: 0, useful: R.dec.useful, trial: null, until: 0 };
+  clearInterval(R.wtimer); R.wtimer = setInterval(tuneWorkers, 3000);
   pump();
 }
 function camError(text, retry = true) {
@@ -800,7 +816,8 @@ $('rRetry').addEventListener('click', () => { stopRecv(); startRecv(); });
 $('rClose').addEventListener('click', home);
 
 function stopRecv() {
-  clearInterval(R.reporter); clearInterval(DBG.timer);
+  clearInterval(R.reporter); clearInterval(DBG.timer); clearInterval(R.wtimer);
+  endWorkers();
   R.on = false; R.token = (R.token || 0) + 1;
   if (R.stream) { R.stream.getTracks().forEach(t => t.stop()); R.stream = null; }
   $('cam').srcObject = null;
@@ -816,7 +833,7 @@ function pump() {
     if ('requestVideoFrameCallback' in v) v.requestVideoFrameCallback(pump); else requestAnimationFrame(pump);
   };
   const w = R.workers.find(x => x.idle);
-  if (v.videoWidth) { DBG.cam++; if (!w) DBG.skipped++; }
+  if (v.videoWidth) { DBG.cam++; R.wc.cam++; if (!w) { DBG.skipped++; R.wc.skip++; } }
   if (!w || !v.videoWidth) { next(); return; }
   const crop = cropRect(v);
   // How many pixels to decode. Color codes: full camera resolution, up to 2880 px on the long side

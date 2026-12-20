@@ -139,8 +139,8 @@ function makeWorker() {
     w.postMessage({ warm: true, gpu: false });
   });
 }
-function decodeOn(w, bmp, W, H, force) {
-  return createImageBitmap(bmp, { resizeWidth: W, resizeHeight: H, resizeQuality: 'medium' }).then(b => new Promise(res => {
+function decodeOn(w, bmp, W, H, force, quality) {
+  return createImageBitmap(bmp, { resizeWidth: W, resizeHeight: H, resizeQuality: quality || 'medium' }).then(b => new Promise(res => {
     const t0 = performance.now();
     w.onmessage = e => res({ m: e.data, rt: performance.now() - t0 });
     w.postMessage({ seq: 1, w: W, h: H, bitmap: b, force }, [b]);
@@ -216,7 +216,14 @@ async function run() {
     for (const f of qf) { const x = await decodeOn(w, f, Wd, H); lat.push(x.m.ms || 0); if (x.m.text && x.m.text.indexOf('#') > 0) ok++; }
     rows2.push({ v: pct(lat, 0.5), cells: ['Ultra QR ' + Wd + ' px', ms(pct(lat, 0.5)), ms(pct(lat, 0.95)), Math.round(100 * ok / qf.length) + '%'] });
   }
-  section('Resolution', 'The same frames decoded at different sizes. Color codes are decoded per cell, so fewer pixels mostly saves the copy; the QR reader works per pixel.',
+  // how frames are scaled down (the receiver uses 'medium')
+  for (const q of ['low', 'medium', 'high']) {
+    const lat = []; let good = 0, tiles = 0, ok = 0;
+    for (const f of hy.frames) { const x = await decodeOn(w, f, 2048, 1152, 'cpu', q); lat.push(x.rt); good += x.m.good || 0; tiles += x.m.tiles || 0; }
+    for (const f of qf) { const x = await decodeOn(w, f, 1280, 720, null, q); lat.push(x.rt); if (x.m.text && x.m.text.indexOf('#') > 0) ok++; }
+    rows2.push({ v: pct(lat, 0.5), cells: [`Scaling: ${q}`, ms(pct(lat, 0.5)), ms(pct(lat, 0.95)), `${tiles ? Math.round(100 * good / tiles) : 0}% / QR ${Math.round(100 * ok / qf.length)}%`] });
+  }
+  section('Resolution', 'The same frames decoded at different sizes, and with each way of scaling them down (Hyper at 2048 px plus QR at 1280 px). Color codes are decoded per cell, so fewer pixels mostly saves the copy; the QR reader works per pixel.',
     ['Frames', 'p50', 'p95', 'Read'], rows2);
 
   // 3. CPU vs GPU for the error correction
@@ -241,7 +248,7 @@ async function run() {
   step('Testing parallel decoders…');
   const rows4 = [], pool = [w];
   const maxW = Math.min(6, Math.max(2, cores || 4));
-  const counts = [1, 2, 4, maxW].filter((v, i, a) => v <= maxW && a.indexOf(v) === i);
+  const counts = [1, 2, 3, 4, maxW].filter((v, i, a) => v <= maxW && a.indexOf(v) === i);
   while (pool.length < Math.max(...counts)) pool.push(await makeWorker());
   for (const n of counts) {
     let count = 0; const end = performance.now() + 4000, fr = sets[1].frames;

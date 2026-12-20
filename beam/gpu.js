@@ -71,7 +71,7 @@
     var pl = device.createPipelineLayout({ bindGroupLayouts: [layout] });
     function pipe(name) { return device.createComputePipeline({ layout: pl, compute: { module: module, entryPoint: name } }); }
     var P = { checks: pipe('checks'), bits: pipe('bits'), pack: pipe('pack') };
-    var graphs = new Map(), scratch = null, staging = null;
+    var graphs = new Map(), scratch = null, staging = null, hdBuf = null, words = null;
 
     function buf(data, usage) {
       var b = device.createBuffer({ size: Math.max(16, data.byteLength), usage: usage | GPUBufferUsage.COPY_DST });
@@ -122,9 +122,10 @@
     }
     async function decodeBatch(req) {
       var ld = req.ld, n = ld.n, k = ld.k, out = new Array(req.llrs.length).fill(null), send = [];
+      if (!hdBuf || hdBuf.length !== n) hdBuf = new Uint8Array(n); // one scratch array, reused per tile
+      var hd = hdBuf;
       // the cheap cases stay on the CPU: already correct, or too damaged to bother with
       req.llrs.forEach(function (l, i) {
-        var hd = new Uint8Array(n);
         for (var v = 0; v < n; v++) hd[v] = l[v] < 0 ? 1 : 0;
         var bad = ld.unsatisfied(hd);
         if (!bad) out[i] = hd.slice(0, k);
@@ -155,11 +156,13 @@
       pass.end();
       enc.copyBufferToBuffer(sc.hard, 0, sc.read, 0, g.words * b * 4);
       device.queue.submit([enc.finish()]);
-      await sc.read.mapAsync(GPUMapMode.READ, 0, g.words * b * 4);
-      var words = new Uint32Array(sc.read.getMappedRange(0, g.words * b * 4).slice(0));
+      var bytes = g.words * b * 4;
+      await sc.read.mapAsync(GPUMapMode.READ, 0, bytes);
+      if (!words || words.length < bytes / 4) words = new Uint32Array(bytes / 4); // kept between batches
+      words.set(new Uint32Array(sc.read.getMappedRange(0, bytes)));
       sc.read.unmap();
       send.forEach(function (i, j) {
-        var hd = new Uint8Array(n), o = j * g.words;
+        var o = j * g.words;
         for (var v = 0; v < n; v++) hd[v] = (words[o + (v >> 5)] >>> (v & 31)) & 1;
         if (!ld.unsatisfied(hd)) out[i] = hd.slice(0, k); // only answers that satisfy every check
       });
