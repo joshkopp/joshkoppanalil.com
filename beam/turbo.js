@@ -905,9 +905,14 @@
   }
   // Same, with LDPC batches handed to `ldpc` (returns a promise of the results), e.g. the GPU.
   async function runAsync(g, ldpc) {
-    var st = g.next();
-    while (!st.done) st = g.next(await ldpc(st.value));
-    return st.value;
+    try {
+      var st = g.next();
+      while (!st.done) st = g.next(await ldpc(st.value));
+      return st.value;
+    } catch (e) {
+      try { g.return(); } catch (_) {} // let the decode release its scratch arrays
+      throw e;
+    }
   }
   // Decode one camera frame: find the margin, work out which layout it is, read every tile.
   function decode(d, w, h) { return runSync(decodeGen(d, w, h)); }

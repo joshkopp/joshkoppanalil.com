@@ -118,6 +118,11 @@
     var lo = 1, hi = K;
     while (lo < hi) { var mid = (lo + hi) >> 1; if (cdf[mid] < u) lo = mid + 1; else hi = mid; }
     d = lo;
+    var out2 = [];
+    if (d <= 24) { // most packets: a few chunks, so a plain array check beats a Set (same order, same picks)
+      while (out2.length < d) { var x = (r() * K) | 0; if (out2.indexOf(x) < 0) out2.push(x); }
+      return out2;
+    }
     var picked = new Set();
     while (picked.size < d) picked.add((r() * K) | 0);
     return Array.from(picked);
@@ -271,7 +276,9 @@
   Decoder.prototype.reset = function () {
     this.session = null; this.K = 0; this.S = 0; this.L = 0;
     this.chunks = null; this.known = 0;
-    this.pending = new Map(); this.byChunk = null;
+    // Packets still waiting on 2+ unknown chunks. Each keeps a count and the XOR of its unknown chunk
+    // numbers, so when the count reaches 1 the XOR *is* the last one: no per-packet Sets to update.
+    this.recs = []; this.alive = 0; this.byChunk = null;
     this.seen = new Set(); this.useful = 0; this.total = 0;
     this.stranger = null; this.strangerHits = 0;
     this.lastSolveAt = 0; this.blob = null;
@@ -280,8 +287,7 @@
     this.reset();
     this.session = pk.session; this.K = pk.K; this.S = pk.S; this.L = pk.L;
     this.chunks = new Array(pk.K).fill(null);
-    this.byChunk = new Array(pk.K);
-    for (var i = 0; i < pk.K; i++) this.byChunk[i] = new Set();
+    this.byChunk = new Array(pk.K).fill(null); // lists of waiting packets per chunk, made on first use
   };
   // Feed one parsed packet. Returns 'new' | 'dup' | 'switched' | 'other' | 'done'.
   Decoder.prototype.push = function (pk) {
@@ -309,9 +315,13 @@
     this.useful++;
     if (unknown.length === 1) this.learn(unknown[0], data);
     else {
-      var rec = { idx: new Set(unknown), data: data };
-      this.pending.set(pk.id, rec);
-      for (var j = 0; j < unknown.length; j++) this.byChunk[unknown[j]].add(pk.id);
+      var ri = this.recs.length, x = 0;
+      for (var j = 0; j < unknown.length; j++) {
+        var u = unknown[j]; x ^= u;
+        (this.byChunk[u] || (this.byChunk[u] = [])).push(ri);
+      }
+      this.recs.push({ idx: unknown, cnt: unknown.length, x: x, data: data });
+      this.alive++;
       this.maybeSolve();
     }
     this.finish();
@@ -319,33 +329,27 @@
   };
   // Peeling: a chunk is known, so strip it out of every packet that uses it.
   Decoder.prototype.learn = function (first, firstData) {
-    var queue = [[first, firstData]];
-    while (queue.length) {
-      var q = queue.pop(), ci = q[0];
+    var qc = [first], qd = [firstData], recs = this.recs;
+    while (qc.length) {
+      var ci = qc.pop(), cd = qd.pop();
       if (this.chunks[ci]) continue;
-      this.chunks[ci] = q[1]; this.known++;
+      this.chunks[ci] = cd; this.known++;
       var users = this.byChunk[ci]; this.byChunk[ci] = null;
-      var self = this;
-      users.forEach(function (pid) {
-        var rec = self.pending.get(pid);
-        if (!rec) return;
-        xorInto(rec.data, q[1]);
-        rec.idx.delete(ci);
-        if (rec.idx.size <= 1) {
-          self.pending.delete(pid);
-          if (rec.idx.size === 1) {
-            var last = rec.idx.values().next().value;
-            if (self.byChunk[last]) self.byChunk[last].delete(pid);
-            queue.push([last, rec.data]);
-          }
-        }
-      });
+      if (!users) continue;
+      for (var k = 0; k < users.length; k++) {
+        var rec = recs[users[k]];
+        if (!rec || !rec.cnt) continue; // already solved
+        xorInto(rec.data, cd);
+        rec.cnt--; rec.x ^= ci;
+        if (rec.cnt === 1) { qc.push(rec.x); qd.push(rec.data); } // the one chunk it still needs
+        if (rec.cnt <= 1) { rec.cnt = 0; recs[users[k]] = null; this.alive--; }
+      }
     }
   };
   // When peeling stalls but we hold enough packets, solve the rest by Gaussian elimination.
   Decoder.prototype.maybeSolve = function () {
     var missing = this.K - this.known;
-    if (missing <= 0 || this.pending.size < missing) return;
+    if (missing <= 0 || this.alive < missing) return;
     if (missing > 800) return; // too big to do on the main thread; peeling gets it there first
     var step = Math.max(1, Math.ceil(missing * 0.02));
     if (this.useful < this.lastSolveAt + step) return;
@@ -354,11 +358,13 @@
     var cols = [], colOf = new Int32Array(this.K).fill(-1);
     for (var c = 0; c < this.K; c++) if (!this.chunks[c]) { colOf[c] = cols.length; cols.push(c); }
     var n = cols.length, W = (n + 31) >> 5, rows = [];
-    this.pending.forEach(function (rec) {
+    for (var ri = 0; ri < this.recs.length; ri++) {
+      var rec = this.recs[ri];
+      if (!rec) continue;
       var bits = new Uint32Array(W);
-      rec.idx.forEach(function (ci) { var k = colOf[ci]; bits[k >> 5] |= 1 << (k & 31); });
+      for (var q = 0; q < rec.idx.length; q++) { var k0 = colOf[rec.idx[q]]; if (k0 >= 0) bits[k0 >> 5] |= 1 << (k0 & 31); }
       rows.push({ bits: bits, data: new Uint8Array(rec.data) });
-    });
+    }
     var r = 0;
     for (var col = 0; col < n && r < rows.length; col++) {
       var w = col >> 5, m = 1 << (col & 31), piv = -1;
@@ -378,7 +384,7 @@
     if (r < n) return;
     for (var k = 0; k < n; k++) { this.chunks[cols[k]] = rows[k].data; }
     this.known = this.K;
-    this.pending.clear();
+    this.recs = []; this.alive = 0;
   };
   Decoder.prototype.finish = function () {
     if (this.known < this.K || this.blob) return;

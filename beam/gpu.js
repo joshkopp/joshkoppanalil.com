@@ -131,7 +131,8 @@
         if (!bad) out[i] = hd.slice(0, k);
         else if (!req.maxUnsat || bad <= ld.m * req.maxUnsat) send.push(i);
       });
-      if (!send.length || lost) return out;
+      if (!send.length) return out;
+      if (lost) throw new Error('GPU lost'); // the worker then decodes this frame on the CPU and stays there
       var g = graph(ld), b = send.length, sc = room(g, b);
       // one staging array, kept and regrown as needed (not a new one per batch)
       if (!staging || staging.length < n * b) staging = new Float32Array(n * b);

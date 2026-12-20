@@ -1,7 +1,7 @@
 /* Beam's sound back-channel: the phone tells the sender how it's doing, through the air.
  *
- * A message is 16 bits: status (2) · tiles read, 0-15 (4) · frames decoded a second / 5, 0-7 (3) ·
- * low 4 bits of the session id (4) · spare (3), plus a 4-bit checksum.
+ * A message is 16 bits: status (2) · share of sent packets that arrived, 0-15 (4) · low 10 bits of the
+ * session id (10, so two senders in one room mix up only 1 time in 1024), plus a 4-bit checksum.
  * It's sent as 7 tones of 40 ms with 10 ms gaps (350 ms): two preamble tones, then 5 data tones,
  * each one of 16 frequencies between 15.0 and 17.25 kHz (4 bits a tone). That band is high enough
  * to be barely audible, and low enough for ordinary phone speakers and laptop microphones.
@@ -14,7 +14,7 @@
   var STATUS = { searching: 0, reading: 1, done: 2 };
 
   function pack(m) {
-    var bits = ((m.status & 3) << 14) | ((m.yield & 15) << 10) | ((m.fps & 7) << 7) | ((m.session & 15) << 3);
+    var bits = ((m.status & 3) << 14) | ((m.yield & 15) << 10) | (m.session & 1023);
     var nib = [(bits >> 12) & 15, (bits >> 8) & 15, (bits >> 4) & 15, bits & 15];
     nib.push((nib[0] ^ nib[1] ^ nib[2] ^ nib[3] ^ 5) & 15);
     return nib;
@@ -22,7 +22,7 @@
   function unpack(nib) {
     if (((nib[0] ^ nib[1] ^ nib[2] ^ nib[3] ^ 5) & 15) !== nib[4]) return null;
     var bits = (nib[0] << 12) | (nib[1] << 8) | (nib[2] << 4) | nib[3];
-    return { status: (bits >> 14) & 3, yield: (bits >> 10) & 15, fps: (bits >> 7) & 7, session: (bits >> 3) & 15 };
+    return { status: (bits >> 14) & 3, yield: (bits >> 10) & 15, session: bits & 1023 };
   }
   // The frequencies to play, in order (Hz). Each lasts TONE seconds, followed by GAP of silence.
   function tones(m) { return [P1, P2].concat(pack(m).map(function (n) { return F0 + n * DF; })); }

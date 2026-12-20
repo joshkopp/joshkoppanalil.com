@@ -76,7 +76,7 @@ self.onmessage = async function (e) {
   if (m.bitmap) {
     // the camera frame arrives as a GPU bitmap; read its pixels here, off the page's main thread
     try {
-      if (!self.oc || self.oc.width !== m.w) { self.oc = new OffscreenCanvas(m.w, m.h); self.octx = self.oc.getContext('2d', { willReadFrequently: true }); }
+      if (!self.oc || self.oc.width !== m.w || self.oc.height !== m.h) { self.oc = new OffscreenCanvas(m.w, m.h); self.octx = self.oc.getContext('2d', { willReadFrequently: true }); }
       self.octx.drawImage(m.bitmap, 0, 0, m.w, m.h);
       m.bitmap.close();
       px = self.octx.getImageData(0, 0, m.w, m.h).data;
@@ -84,7 +84,11 @@ self.onmessage = async function (e) {
     } catch (_) { self.postMessage({ seq: m.seq, text: null, found: false, bitmapFailed: true }); return; }
   } else px = new Uint8ClampedArray(m.buf);
   // Turbo first: finding its frame takes ~2 ms, so trying it on every frame is cheap.
-  try { t = await colorDecode(px, m.w, m.h, m.force); } catch (_) { try { t = Turbo.decode(px, m.w, m.h); } catch (_2) { t = null; } }
+  try { t = await colorDecode(px, m.w, m.h, m.force); }
+  catch (_) { // the GPU failed (lost, or an error): this frame and all later ones go to the CPU
+    if (!m.force) GPU.use = 'cpu';
+    try { t = Turbo.decode(px, m.w, m.h); } catch (_2) { t = null; }
+  }
   if (t && t.found && !t.far && !t.lost) { // a color frame: never needs the QR reader
     var bufs = t.packets.map(function (p) { return p.buffer; });
     self.postMessage({ seq: m.seq, turbo: true, packets: bufs, good: t.good, tiles: t.tiles, layout: t.layout, levels: t.levels, tx: t.tx, ty: t.ty, found: true, ldpc: m.force || GPU.use || (GPU.dev ? 'testing' : 'cpu'), ms: performance.now() - t0, buf: m.buf }, bufs.concat([m.buf]));

@@ -1,7 +1,7 @@
 /* Beam works offline: this keeps a copy of everything /beam/ needs.
  * It lives at the site root only so it can also catch the short link that color codes carry
  * (joshkoppanalil.com/B); every other page on the site is left alone. */
-var CACHE = 'beam-v4';
+var CACHE = 'beam-v5';
 var FILES = [
   '/beam/', '/beam/beam.js', '/beam/turbo.js', '/beam/worker.js', '/beam/gpu.js', '/beam/sound.js', '/beam/audio.js', '/beam/mic.js',
   '/beam/vendor/qrcode.js', '/beam/vendor/zxing-reader.js', '/beam/vendor/zxing_reader.wasm', '/beam/vendor/fzstd.js',
@@ -12,11 +12,15 @@ var FILES = [
 var FONTS = 'https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Martian+Mono:wght@400;500&display=swap';
 
 self.addEventListener('install', function (e) {
+  // All of Beam's own files or nothing: if any fails to download, this version doesn't install and
+  // the previous, complete copy keeps working offline. (Fonts are optional; the page has fallbacks.)
   e.waitUntil(caches.open(CACHE).then(function (c) {
-    return Promise.all(FILES.map(function (f) {
-      return fetch(f, { cache: 'reload' }).then(function (r) { if (r.ok) return c.put(f, r); }).catch(function () {});
-    }).concat(fetch(FONTS).then(function (r) { if (r.ok) return c.put(FONTS, r); }).catch(function () {})));
-  }).then(function () { return self.skipWaiting(); }));
+    return c.addAll(FILES.map(function (f) { return new Request(f, { cache: 'reload' }); })).then(function () {
+      return fetch(FONTS).then(function (r) { if (r.ok) return c.put(FONTS, r); }).catch(function () {});
+    });
+  }).then(function () { return self.skipWaiting(); }).catch(function (err) {
+    return caches.delete(CACHE).then(function () { throw err; }); // leave no half-filled cache behind
+  }));
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {

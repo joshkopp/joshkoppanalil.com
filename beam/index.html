@@ -674,7 +674,7 @@ function autoStep(dir) {
   setMode(MODES[LADDER[i]]);
 }
 function onPhoneStatus(m) {
-  if (!A.on || !S.enc || m.session !== (S.enc.session & 15)) return; // someone else's phone
+  if (!A.on || !S.enc || m.session !== (S.enc.session & 1023)) return; // someone else's phone (1 in 1024 chance of a mix-up)
   const now = performance.now();
   A.heard = now;
   if (m.status === BeamSound.STATUS.done) return delivered();
@@ -744,17 +744,30 @@ const R = {
 // many decoders a phone can run next to its camera before it runs hot, so every few seconds, if
 // frames are being skipped, one more is tried, and it stays only if more packets actually arrive.
 const MAX_WORKERS = Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 1));
-function addWorker() {
+function addWorker(gpu = R.workers.length === 0) {
   const w = new Worker('/beam/worker.js');
   w.idle = false; // until it's warmed up
-  w.onmessage = e => onDecoded(w, e.data);
-  w.postMessage({ warm: true, gpu: R.workers.length === 0 }); // one GPU owner; the rest stay on the CPU
+  w.busyAt = 0; // set while it has a frame (warming up can be slow on a slow network)
+  w.onmessage = e => { w.busyAt = 0; onDecoded(w, e.data); };
+  // a decoder that crashes is replaced (on the CPU, in case the GPU was the cause)
+  w.onerror = w.onmessageerror = () => replaceWorker(w);
+  w.postMessage({ warm: true, gpu }); // one GPU owner; the rest stay on the CPU
   R.workers.push(w);
+  return w;
+}
+function replaceWorker(w) {
+  const i = R.workers.indexOf(w);
+  if (i < 0) return;
+  w.dead = true; w.terminate();
+  R.workers.splice(i, 1);
+  if (R.on) addWorker(false);
 }
 function makeWorkers() { while (R.workers.length < 2) addWorker(); }
-function endWorkers() { R.workers.forEach(w => w.terminate()); R.workers = []; } // free their memory
+function endWorkers() { R.workers.forEach(w => { w.dead = true; w.terminate(); }); R.workers = []; } // free their memory
 function tuneWorkers() {
   const C = R.wc, now = performance.now(), secs = (now - C.t) / 1000;
+  // watchdog: a decoder that hasn't answered in 8 s is stuck; replace it
+  R.workers.slice().forEach(w => { if (w.busyAt && now - w.busyAt > 8000) replaceWorker(w); });
   if (secs < 1) return;
   const rate = (R.dec.useful - C.useful) / secs, skipped = C.cam ? C.skip / C.cam : 0;
   C.t = now; C.cam = C.skip = 0; C.useful = R.dec.useful;
@@ -770,7 +783,7 @@ async function startRecv(firstPacket) {
   show('vRecv');
   $('rErr').hidden = true;
   soundCtx(); // while we still have the tap that opened the receiver (iOS needs it for sound)
-  R.dec = new B.Decoder(); R.tuned = null; R.idSess = null; DBG.idPrev = DBG.idMax = -1; DBG.lat = []; R.kind = ''; R.qrScale = 1; R.qrMiss = 0; R.big = false; R.finished = false; R.listening = 0; R.win = null; R.t0 = 0; R.lastHit = 0; R.lastFound = 0; R.foreign = 0; R.started = performance.now();
+  R.dec = new B.Decoder(); R.tuned = null; R.adaptSeq = 0; R.idSess = null; DBG.idPrev = DBG.idMax = -1; DBG.lat = []; R.kind = ''; R.qrScale = 1; R.qrMiss = 0; R.big = false; R.finished = false; R.listening = 0; R.win = null; R.t0 = 0; R.lastHit = 0; R.lastFound = 0; R.foreign = 0; R.started = performance.now();
   setTitle(); setTip('Point at the code on the other screen');
   makeWorkers();
   const token = R.token = (R.token || 0) + 1;
@@ -842,14 +855,18 @@ function pump() {
   const cap = R.big ? 3840 : 2880;
   const sc = Math.min(1, cap / Math.max(crop.w, crop.h)) * (R.kind === 'qr' ? R.qrScale : 1);
   const DW = Math.round(crop.w * sc), DH = Math.round(crop.h * sc);
-  w.idle = false;
+  w.idle = false; w.busyAt = performance.now();
   DBG.crop = DW + '×' + DH;
-  const seq = ++R.seq;
+  const seq = ++R.seq, token = R.token;
   // Fast path: crop + scale on the GPU, hand the bitmap to the worker; the page never touches the pixels.
   if (w.offscreen && !R.noBitmap && window.createImageBitmap) {
     createImageBitmap(v, crop.x, crop.y, crop.w, crop.h, { resizeWidth: DW, resizeHeight: DH, resizeQuality: 'medium' })
-      .then(bmp => w.postMessage({ seq, w: DW, h: DH, bitmap: bmp }, [bmp]))
-      .catch(() => { R.noBitmap = true; w.idle = true; });
+      .then(bmp => {
+        // the receiver stopped (or this decoder was replaced) while the bitmap was being made
+        if (token !== R.token || w.dead) { bmp.close(); return; }
+        w.postMessage({ seq, w: DW, h: DH, bitmap: bmp }, [bmp]);
+      })
+      .catch(() => { R.noBitmap = true; w.idle = true; w.busyAt = 0; });
     next();
     return;
   }
@@ -905,7 +922,9 @@ function onDecoded(w, m) {
   window.beamFrames = R.frames + ' ' + R.good + '/' + R.tiles + (m.ldpc ? ' ' + m.ldpc : ''); // frames and tiles read, for testing
   const now = performance.now();
   if (m.found) R.lastFound = now;
-  adaptScale(m);
+  // frames finish out of order across decoders: their packets all count, but only a newer frame
+  // than the last one used may steer the frame size
+  if (m.seq > (R.adaptSeq || 0)) { R.adaptSeq = m.seq; adaptScale(m); }
   if (m.packets) {
     if (m.levels) tuneCamera(m.levels);
     for (const buf of m.packets) { const pk = B.parseBytes(new Uint8Array(buf)); if (pk) take(pk); }
@@ -927,7 +946,7 @@ function onDecoded(w, m) {
 function take(pk) {
   if (R.finished) return; // the rest of a frame's packets after the file is complete
   if (pk.listening) {
-    R.listening = performance.now(); R.sessLo = pk.session & 15;
+    R.listening = performance.now(); R.sessLo = pk.session & 1023;
     // which of the sender's packets got through (its ids count up), for the report to an Auto sender
     if (R.idSess !== pk.session) { R.idSess = pk.session; R.idPrev = null; R.ids = new Set(); R.idMax = -1; R.idMin = Infinity; }
     R.ids.add(pk.id); if (pk.id > R.idMax) R.idMax = pk.id; if (pk.id < R.idMin) R.idMin = pk.id;
@@ -1007,7 +1026,7 @@ $('vRecv').addEventListener('pointerdown', soundCtx);
 function reportStatus(done) {
   const ctx = soundCtx();
   if (!ctx || ctx.state !== 'running' || !R.listening) return;
-  const w = R.win || {}, secs = Math.max(0.3, (performance.now() - (w.t || performance.now())) / 1000);
+  const w = R.win || {};
   let y = 0, st = BeamSound.STATUS.searching;
   if (w.color || w.miss || w.found) st = BeamSound.STATUS.reading;
   // What we report: the share of everything the sender sent since the last report that actually got
@@ -1021,7 +1040,7 @@ function reportStatus(done) {
     R.idPrev = Math.max(from, R.idMax); R.ids.clear();
   }
   if (done) st = BeamSound.STATUS.done;
-  BeamSound.play(ctx, { status: st, yield: Math.round(y * 15), fps: Math.min(7, Math.round((w.frames || 0) / secs / 5)), session: R.sessLo }, 0.3);
+  BeamSound.play(ctx, { status: st, yield: Math.round(y * 15), session: R.sessLo }, 0.3);
   R.win = null;
 }
 // Each color mode wants something different from the camera: 8-color Turbo flashes at 60 fps and
