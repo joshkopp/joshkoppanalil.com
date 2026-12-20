@@ -38,10 +38,23 @@ var OPTS = {
 // the phone, so the first color frames take turns between GPU and CPU and the quicker one stays.
 // Only one worker per phone gets the GPU (the page decides): one device, one queue, no workers
 // fighting over it. The others decode on the CPU alongside it.
-var GPU = { dev: null, ready: null, times: { gpu: [], cpu: [] }, use: null };
+var GPU = { dev: null, ready: null, times: { gpu: [], cpu: [] }, use: null, retried: false };
 function gpuWarm() {
-  if (!GPU.ready) GPU.ready = BeamGPU.create().then(function (g) { GPU.dev = g; if (!g) GPU.use = 'cpu'; }).catch(function () { GPU.use = 'cpu'; });
+  if (!GPU.ready) GPU.ready = BeamGPU.create().then(function (g) {
+    GPU.dev = g;
+    if (!g) { GPU.use = 'cpu'; return; }
+    g.onlost = gpuLost;
+  }).catch(function () { GPU.use = 'cpu'; });
   return GPU.ready;
+}
+// The GPU device went away: the CPU takes over at once. One new device is tried (if this worker had
+// settled on the GPU, it goes back to it); if that one is lost too, the CPU keeps it for good.
+function gpuLost() {
+  var had = GPU.use;
+  GPU.use = 'cpu'; GPU.dev = null; GPU.lostCount = (GPU.lostCount || 0) + 1;
+  if (GPU.retried) return;
+  GPU.retried = true; GPU.ready = null;
+  gpuWarm().then(function () { if (GPU.dev && !GPU.dev.lost) GPU.use = had === 'cpu' ? 'cpu' : had; });
 }
 async function colorDecode(px, w, h, force) {
   if (force === 'cpu') return Turbo.decode(px, w, h); // the benchmark page picks for itself
@@ -65,6 +78,7 @@ async function colorDecode(px, w, h, force) {
 
 self.onmessage = async function (e) {
   var m = e.data, text = null, found = false;
+  if (m.loseGpu) { if (GPU.dev) GPU.dev.destroy(); return; } // tests: act as if the GPU went away
   if (m.warm) {
     try { await ZXingWASM.readBarcodes(new ImageData(8, 8), OPTS); } catch (_) {}
     if (m.gpu) { try { gpuWarm(); } catch (_) { GPU.use = 'cpu'; } } // in the background; CPU until it's ready
@@ -72,7 +86,10 @@ self.onmessage = async function (e) {
     self.postMessage({ warm: true, offscreen: typeof OffscreenCanvas !== 'undefined' });
     return;
   }
-  var px, t = null, t0 = performance.now(), modPx = 0;
+  // timings for the debug readout. Absolute times (timeOrigin + now) so the page can line them up
+  // with its own clock; durations in ms.
+  var t0 = performance.now(), T = { recv: performance.timeOrigin + t0 };
+  var px, t = null, modPx = 0;
   if (m.bitmap) {
     // the camera frame arrives as a GPU bitmap; read its pixels here, off the page's main thread
     try {
@@ -80,18 +97,24 @@ self.onmessage = async function (e) {
       self.octx.drawImage(m.bitmap, 0, 0, m.w, m.h);
       m.bitmap.close();
       px = self.octx.getImageData(0, 0, m.w, m.h).data;
-      m.buf = px.buffer;
-    } catch (_) { self.postMessage({ seq: m.seq, text: null, found: false, bitmapFailed: true }); return; }
+    } catch (_) { try { m.bitmap.close(); } catch (_2) {} self.postMessage({ seq: m.seq, text: null, found: false, bitmapFailed: true }); return; }
   } else px = new Uint8ClampedArray(m.buf);
+  var t1 = performance.now(); T.pixels = t1 - t0;
+  var gs = GPU.dev && GPU.dev.stats, g0 = gs ? { b: gs.batches, u: gs.upload, c: gs.compute, w: gs.wait, k: gs.copy } : null;
   // Turbo first: finding its frame takes ~2 ms, so trying it on every frame is cheap.
   try { t = await colorDecode(px, m.w, m.h, m.force); }
   catch (_) { // the GPU failed (lost, or an error): this frame and all later ones go to the CPU
     if (!m.force) GPU.use = 'cpu';
     try { t = Turbo.decode(px, m.w, m.h); } catch (_2) { t = null; }
   }
+  var t2 = performance.now(); T.color = t2 - t1;
+  if (t && t.ldpcMs) T.ldpcCpu = t.ldpcMs;
+  if (g0 && gs.batches > g0.b) T.gpu = { upload: gs.upload - g0.u, compute: gs.compute - g0.c, wait: gs.wait - g0.w, copy: gs.copy - g0.k, stamps: GPU.dev.timestamps };
+  // (the pixels stay here: the page has no use for them, so nothing big crosses back)
   if (t && t.found && !t.far && !t.lost) { // a color frame: never needs the QR reader
     var bufs = t.packets.map(function (p) { return p.buffer; });
-    self.postMessage({ seq: m.seq, turbo: true, packets: bufs, good: t.good, tiles: t.tiles, layout: t.layout, levels: t.levels, tx: t.tx, ty: t.ty, found: true, ldpc: m.force || GPU.use || (GPU.dev ? 'testing' : 'cpu'), ms: performance.now() - t0, buf: m.buf }, bufs.concat([m.buf]));
+    T.done = performance.timeOrigin + performance.now();
+    self.postMessage({ seq: m.seq, turbo: true, packets: bufs, good: t.good, tiles: t.tiles, layout: t.layout, levels: t.levels, tx: t.tx, ty: t.ty, found: true, ldpc: m.force || GPU.use || (GPU.dev ? 'testing' : 'cpu'), gpuLost: GPU.lostCount || 0, ms: performance.now() - t0, T: T }, bufs);
     return;
   }
   try {
@@ -101,8 +124,10 @@ self.onmessage = async function (e) {
       if (res[0].isValid) { text = res[0].text; modPx = modulePx(res[0]); }
     }
   } catch (_) {}
+  T.qr = performance.now() - t2;
+  T.done = performance.timeOrigin + performance.now();
   self.postMessage({
     seq: m.seq, text: text, found: found || !!(t && t.found), modPx: modPx,
-    far: !!(t && t.far), turboSeen: !!(t && t.found && !t.lost), ms: performance.now() - t0, buf: m.buf
-  }, [m.buf]);
+    far: !!(t && t.far), turboSeen: !!(t && t.found && !t.lost), ms: performance.now() - t0, T: T
+  });
 };

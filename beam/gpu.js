@@ -58,10 +58,21 @@
     try {
       adapter = await nav.gpu.requestAdapter({ powerPreference: 'high-performance' });
       if (!adapter) return null;
-      device = await adapter.requestDevice();
+      // timestamps, where offered, let the debug readout split GPU compute from waiting on readback
+      var ts = adapter.features && adapter.features.has('timestamp-query');
+      device = await adapter.requestDevice(ts ? { requiredFeatures: ['timestamp-query'] } : undefined);
     } catch (_) { return null; }
-    var lost = false;
-    device.lost.then(function () { lost = true; });
+    var lost = false, api = null;
+    // Lost device (driver reset, memory pressure, tab in the background): stop at once, free what we
+    // hold, and tell the worker, which moves to the CPU (and may try one new device).
+    device.lost.then(function () {
+      lost = true;
+      try { cleanup(); } catch (_) {}
+      if (api && api.onlost) api.onlost();
+    });
+    var stamps = ts ? { set: device.createQuerySet({ type: 'timestamp', count: 2 }), buf: device.createBuffer({ size: 256, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }) } : null;
+    // per-batch timings (ms), summed until the worker reads and clears them
+    var stats = { batches: 0, upload: 0, compute: 0, wait: 0, copy: 0 };
     var module = device.createShaderModule({ code: SHADER });
     var layout = device.createBindGroupLayout({
       entries: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function (i) {
@@ -99,12 +110,13 @@
       if (scratch && scratch.llr.size >= need.llr && scratch.r.size >= need.r && scratch.hard.size >= need.hard) return scratch;
       if (scratch) ['llr', 'r', 'lt', 'hard', 'read'].forEach(function (k) { scratch[k].destroy(); });
       var S = GPUBufferUsage.STORAGE, C = GPUBufferUsage.COPY_DST, R = GPUBufferUsage.COPY_SRC;
+      need.read = ((need.hard + 7) & ~7) + 16; // results, then two 8-byte timestamps
       scratch = {
         llr: device.createBuffer({ size: need.llr, usage: S | C }),
         r: device.createBuffer({ size: need.r, usage: S | C }),
         lt: device.createBuffer({ size: need.llr, usage: S | C }),
         hard: device.createBuffer({ size: need.hard, usage: S | R }),
-        read: device.createBuffer({ size: need.hard, usage: GPUBufferUsage.MAP_READ | C }),
+        read: device.createBuffer({ size: need.read, usage: GPUBufferUsage.MAP_READ | C }),
         params: scratch ? scratch.params : device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | C })
       };
       return scratch;
@@ -112,6 +124,14 @@
     function groups(pass, count) {
       var w = Math.ceil(count / WG);
       pass.dispatchWorkgroups(Math.min(w, 65535), Math.ceil(w / 65535));
+    }
+    function cleanup() { // free every GPU buffer we made
+      if (scratch) ['llr', 'r', 'lt', 'hard', 'read', 'params'].forEach(function (k) { try { scratch[k].destroy(); } catch (_) {} });
+      scratch = null;
+      graphs.forEach(function (g) { ['cstart', 'ev', 'vstart', 'vedge'].forEach(function (k) { try { g[k].destroy(); } catch (_) {} }); });
+      graphs.clear();
+      if (stamps) { try { stamps.buf.destroy(); stamps.set.destroy(); } catch (_) {} stamps = null; }
+      staging = null; words = null;
     }
     var queue = Promise.resolve();
     // req: { ld, iters, maxUnsat, llrs: [Float32Array(n)] } -> Promise<[Uint8Array(k) | null]>
@@ -132,7 +152,8 @@
         else if (!req.maxUnsat || bad <= ld.m * req.maxUnsat) send.push(i);
       });
       if (!send.length) return out;
-      if (lost) throw new Error('GPU lost'); // the worker then decodes this frame on the CPU and stays there
+      if (lost) throw new Error('GPU lost'); // the worker then decodes this frame on the CPU
+      var t0 = performance.now();
       var g = graph(ld), b = send.length, sc = room(g, b);
       // one staging array, kept and regrown as needed (not a new one per batch)
       if (!staging || staging.length < n * b) staging = new Float32Array(n * b);
@@ -146,7 +167,7 @@
       });
       var enc = device.createCommandEncoder();
       enc.clearBuffer(sc.r, 0, g.E * b * 4); // check messages start at zero, cleared on the GPU
-      var pass = enc.beginComputePass();
+      var pass = enc.beginComputePass(stamps ? { timestampWrites: { querySet: stamps.set, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 } } : undefined);
       pass.setBindGroup(0, bind);
       // flooding needs about twice the rounds of the CPU's layered schedule
       for (var it = 0; it < req.iters * 2; it++) {
@@ -155,13 +176,23 @@
       }
       pass.setPipeline(P.pack); groups(pass, g.words * b);
       pass.end();
-      enc.copyBufferToBuffer(sc.hard, 0, sc.read, 0, g.words * b * 4);
+      var bytes = g.words * b * 4, tsAt = (bytes + 7) & ~7;
+      enc.copyBufferToBuffer(sc.hard, 0, sc.read, 0, bytes);
+      if (stamps) { enc.resolveQuerySet(stamps.set, 0, 2, stamps.buf, 0); enc.copyBufferToBuffer(stamps.buf, 0, sc.read, tsAt, 16); }
+      if (lost) throw new Error('GPU lost'); // don't submit to a device that's gone
       device.queue.submit([enc.finish()]);
-      var bytes = g.words * b * 4;
-      await sc.read.mapAsync(GPUMapMode.READ, 0, bytes);
+      var t1 = performance.now();
+      await sc.read.mapAsync(GPUMapMode.READ, 0, stamps ? tsAt + 16 : bytes);
+      var t2 = performance.now();
       if (!words || words.length < bytes / 4) words = new Uint32Array(bytes / 4); // kept between batches
       words.set(new Uint32Array(sc.read.getMappedRange(0, bytes)));
+      if (stamps) {
+        var tsv = new BigUint64Array(sc.read.getMappedRange(tsAt, 16));
+        var ns = Number(tsv[1] - tsv[0]);
+        if (ns > 0 && ns < 1e10) stats.compute += ns / 1e6;
+      }
       sc.read.unmap();
+      stats.batches++; stats.upload += t1 - t0; stats.wait += t2 - t1; stats.copy += performance.now() - t2;
       send.forEach(function (i, j) {
         var o = j * g.words;
         for (var v = 0; v < n; v++) hd[v] = (words[o + (v >> 5)] >>> (v & 31)) & 1;
@@ -169,7 +200,9 @@
       });
       return out;
     }
-    return { ldpc: ldpc, get lost() { return lost; } };
+    // destroy(): free everything and drop the device (its lost handler then runs, as for a real loss)
+    api = { ldpc: ldpc, stats: stats, timestamps: !!stamps, onlost: null, destroy: function () { try { cleanup(); device.destroy(); } catch (_) {} }, get lost() { return lost; } };
+    return api;
   }
 
   var BeamGPU = { create: create };

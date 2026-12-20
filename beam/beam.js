@@ -272,6 +272,31 @@
   }
 
   /* ---------- Decoder ---------- */
+  // Packet ids already seen, as a bitset (a bit per id instead of a Set entry). Ids count up from
+  // wherever the sender was when we joined, so the bits cover a window starting at the first id seen
+  // and grow as needed; ids far outside it (a huge jump, or long before it) go in a small Set.
+  var SEEN_MAX_BITS = 1 << 26; // 8 MB of bits at most
+  function SeenSet() { this.base = -1; this.bits = null; this.extra = null; }
+  SeenSet.prototype.add = function (id) { // true if it was new
+    if (this.base < 0) { this.base = Math.max(0, id - 4096) & ~31; this.bits = new Uint32Array(1024); }
+    var off = id - this.base;
+    if (off >= 0 && off < SEEN_MAX_BITS) {
+      var w = off >>> 5;
+      if (w >= this.bits.length) {
+        var nb = new Uint32Array(Math.min(SEEN_MAX_BITS >>> 5, Math.max(w + 1, this.bits.length * 2)));
+        nb.set(this.bits); this.bits = nb;
+      }
+      var m = 1 << (off & 31);
+      if (this.bits[w] & m) return false;
+      this.bits[w] |= m;
+      return true;
+    }
+    if (!this.extra) this.extra = new Set();
+    if (this.extra.has(id)) return false;
+    this.extra.add(id);
+    return true;
+  };
+
   function Decoder() { this.reset(); }
   Decoder.prototype.reset = function () {
     this.session = null; this.K = 0; this.S = 0; this.L = 0;
@@ -279,15 +304,28 @@
     // Packets still waiting on 2+ unknown chunks. Each keeps a count and the XOR of its unknown chunk
     // numbers, so when the count reaches 1 the XOR *is* the last one: no per-packet Sets to update.
     this.recs = []; this.alive = 0; this.byChunk = null;
-    this.seen = new Set(); this.useful = 0; this.total = 0;
+    // Chunks still missing, as a compact list (miss) plus each chunk's place in it (pos, -1 = known),
+    // so the solver works from the few hundred missing chunks instead of scanning all K.
+    this.miss = null; this.pos = null;
+    this.seen = new SeenSet(); this.useful = 0; this.total = 0;
     this.stranger = null; this.strangerHits = 0;
     this.lastSolveAt = 0; this.blob = null;
+    this.solveRows = null; this.solveData = null; // scratch reused between solve attempts
+    this.solveAttempts = 0; this.solveMs = 0;
   };
   Decoder.prototype.start = function (pk) {
     this.reset();
     this.session = pk.session; this.K = pk.K; this.S = pk.S; this.L = pk.L;
     this.chunks = new Array(pk.K).fill(null);
     this.byChunk = new Array(pk.K).fill(null); // lists of waiting packets per chunk, made on first use
+    this.miss = new Int32Array(pk.K); this.pos = new Int32Array(pk.K);
+    for (var i = 0; i < pk.K; i++) { this.miss[i] = i; this.pos[i] = i; }
+    this.nMiss = pk.K;
+  };
+  Decoder.prototype.know = function (ci, data) { // chunk ci is now known
+    this.chunks[ci] = data; this.known++;
+    var p = this.pos[ci], last = this.miss[--this.nMiss];
+    this.miss[p] = last; this.pos[last] = p; this.pos[ci] = -1;
   };
   // Feed one parsed packet. Returns 'new' | 'dup' | 'switched' | 'other' | 'done'.
   Decoder.prototype.push = function (pk) {
@@ -303,8 +341,7 @@
     this.stranger = null; this.strangerHits = 0;
     if (this.blob) return 'done';
     this.total++;
-    if (this.seen.has(pk.id)) return 'dup';
-    this.seen.add(pk.id);
+    if (!this.seen.add(pk.id)) return 'dup';
 
     var idx = indicesFor(pk.id, this.K, this.session), data = new Uint8Array(pk.body), unknown = [];
     for (var i = 0; i < idx.length; i++) {
@@ -333,7 +370,7 @@
     while (qc.length) {
       var ci = qc.pop(), cd = qd.pop();
       if (this.chunks[ci]) continue;
-      this.chunks[ci] = cd; this.known++;
+      this.know(ci, cd);
       var users = this.byChunk[ci]; this.byChunk[ci] = null;
       if (!users) continue;
       for (var k = 0; k < users.length; k++) {
@@ -348,43 +385,63 @@
   };
   // When peeling stalls but we hold enough packets, solve the rest by Gaussian elimination.
   Decoder.prototype.maybeSolve = function () {
-    var missing = this.K - this.known;
+    var missing = this.nMiss;
     if (missing <= 0 || this.alive < missing) return;
     if (missing > 800) return; // too big to do on the main thread; peeling gets it there first
     var step = Math.max(1, Math.ceil(missing * 0.02));
     if (this.useful < this.lastSolveAt + step) return;
     this.lastSolveAt = this.useful;
-
-    var cols = [], colOf = new Int32Array(this.K).fill(-1);
-    for (var c = 0; c < this.K; c++) if (!this.chunks[c]) { colOf[c] = cols.length; cols.push(c); }
-    var n = cols.length, W = (n + 31) >> 5, rows = [];
-    for (var ri = 0; ri < this.recs.length; ri++) {
-      var rec = this.recs[ri];
+    var t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this.solveAttempts++;
+    var ok = this.solve();
+    this.solveMs += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
+    return ok;
+  };
+  Decoder.prototype.solve = function () {
+    // Columns are the missing chunks in list order: chunk c is column pos[c]. No K-sized scan.
+    var n = this.nMiss, W = (n + 31) >> 5, S = this.S, pos = this.pos, recs = this.recs;
+    var nr = this.alive;
+    // scratch for the matrix (rows x W words) and the row data (rows x S bytes), kept between attempts
+    if (!this.solveRows || this.solveRows.length < nr * W) this.solveRows = new Uint32Array(Math.max(nr * W, 1024));
+    if (!this.solveData || this.solveData.length < nr * S) this.solveData = new Uint8Array(Math.max(nr * S, 4096));
+    var M = this.solveRows, D = this.solveData, SW = S >> 2, D32 = new Uint32Array(D.buffer, D.byteOffset, D.length >> 2);
+    M.fill(0, 0, nr * W);
+    var r0 = 0;
+    for (var ri = 0; ri < recs.length && r0 < nr; ri++) {
+      var rec = recs[ri];
       if (!rec) continue;
-      var bits = new Uint32Array(W);
-      for (var q = 0; q < rec.idx.length; q++) { var k0 = colOf[rec.idx[q]]; if (k0 >= 0) bits[k0 >> 5] |= 1 << (k0 & 31); }
-      rows.push({ bits: bits, data: new Uint8Array(rec.data) });
+      for (var q = 0; q < rec.idx.length; q++) { var k0 = pos[rec.idx[q]]; if (k0 >= 0) M[r0 * W + (k0 >> 5)] |= 1 << (k0 & 31); }
+      D.set(rec.data, r0 * S);
+      r0++;
     }
+    nr = r0;
+    var order = new Int32Array(nr); // row permutation, instead of moving rows around
+    for (var i = 0; i < nr; i++) order[i] = i;
     var r = 0;
-    for (var col = 0; col < n && r < rows.length; col++) {
+    for (var col = 0; col < n && r < nr; col++) {
       var w = col >> 5, m = 1 << (col & 31), piv = -1;
-      for (var i = r; i < rows.length; i++) if (rows[i].bits[w] & m) { piv = i; break; }
-      if (piv < 0) return; // rank-deficient: need more packets
-      var tmp = rows[r]; rows[r] = rows[piv]; rows[piv] = tmp;
-      var P = rows[r];
-      for (var i2 = 0; i2 < rows.length; i2++) {
-        if (i2 !== r && (rows[i2].bits[w] & m)) {
-          var B = rows[i2].bits;
-          for (var x = w; x < W; x++) B[x] ^= P.bits[x];
-          xorInto(rows[i2].data, P.data);
+      for (i = r; i < nr; i++) if (M[order[i] * W + w] & m) { piv = i; break; }
+      if (piv < 0) return false; // rank-deficient: need more packets
+      var tmp = order[r]; order[r] = order[piv]; order[piv] = tmp;
+      var P = order[r], po = P * W, pdo = P * SW;
+      for (var i2 = 0; i2 < nr; i2++) {
+        var R2 = order[i2];
+        if (i2 !== r && (M[R2 * W + w] & m)) {
+          var ro = R2 * W, rdo = R2 * SW;
+          for (var x = w; x < W; x++) M[ro + x] ^= M[po + x];
+          if (S & 3) xorInto(D.subarray(R2 * S, R2 * S + S), D.subarray(P * S, P * S + S));
+          else for (var y = 0; y < SW; y++) D32[rdo + y] ^= D32[pdo + y]; // whole words (Beam's S = 284)
         }
       }
       r++;
     }
-    if (r < n) return;
-    for (var k = 0; k < n; k++) { this.chunks[cols[k]] = rows[k].data; }
-    this.known = this.K;
+    if (r < n) return false;
+    // row r holds column r's chunk; copy out of the scratch (it gets reused)
+    var cols = this.miss.slice(0, n);
+    for (var k = 0; k < n; k++) { var row = order[k]; this.chunks[cols[k]] = D.slice(row * S, row * S + S); }
+    this.known = this.K; this.nMiss = 0;
     this.recs = []; this.alive = 0;
+    return true;
   };
   Decoder.prototype.finish = function () {
     if (this.known < this.K || this.blob) return;
@@ -393,6 +450,11 @@
     var blob = unpackBlob(b.subarray(0, this.L));
     if (!blob) { this.reset(); return; } // corrupted somehow: start over cleanly
     this.blob = blob;
+    // Done and checked: drop everything only the decoding needed (for a 50 MB file, well over 100 MB).
+    // After this only blob, K, S, L, useful, total and session are read.
+    this.chunks = null; this.byChunk = null; this.recs = []; this.alive = 0;
+    this.miss = null; this.pos = null; this.seen = new SeenSet();
+    this.solveRows = null; this.solveData = null;
   };
   // 0..1. Counts useful packets, so it moves smoothly even before peeling cascades.
   Decoder.prototype.progress = function () {

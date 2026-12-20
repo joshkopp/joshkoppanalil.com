@@ -1,8 +1,10 @@
 /* Beam's sound back-channel: the phone tells the sender how it's doing, through the air.
  *
- * A message is 16 bits: status (2) · share of sent packets that arrived, 0-15 (4) · low 10 bits of the
- * session id (10, so two senders in one room mix up only 1 time in 1024), plus a 4-bit checksum.
- * It's sent as 7 tones of 40 ms with 10 ms gaps (350 ms): two preamble tones, then 5 data tones,
+ * A message is 24 bits: status (2) · share of sent packets that arrived, 0-63 (6) · the sender's full
+ * 16-bit session id (16), plus a CRC-8 over all three bytes. A phone only steers the sender whose
+ * packets it is reading (two senders in a room share a session id 1 time in 65,536), and noise has
+ * to pass both the CRC and the session match to be taken as a message.
+ * It's sent as 10 tones of 40 ms with 10 ms gaps (500 ms): two preamble tones, then 8 data tones,
  * each one of 16 frequencies between 15.0 and 17.25 kHz (4 bits a tone). That band is high enough
  * to be barely audible, and low enough for ordinary phone speakers and laptop microphones.
  * Works in the browser (window.BeamSound) and in Node (module.exports) for tests.
@@ -13,16 +15,29 @@
   var TONE = 0.040, GAP = 0.010, SYM = TONE + GAP;
   var STATUS = { searching: 0, reading: 1, done: 2 };
 
+  var ND = 8; // data tones per message
+  var YMAX = 63; // 'yield' (share of sent packets that arrived) is sent as 0..63
+  function crc8(bytes) { // CRC-8, polynomial 0x07, starting at 0x5A so an all-zero message isn't valid
+    var c = 0x5A;
+    for (var i = 0; i < bytes.length; i++) {
+      c ^= bytes[i];
+      for (var k = 0; k < 8; k++) c = c & 0x80 ? ((c << 1) ^ 0x07) & 255 : (c << 1) & 255;
+    }
+    return c;
+  }
   function pack(m) {
-    var bits = ((m.status & 3) << 14) | ((m.yield & 15) << 10) | (m.session & 1023);
-    var nib = [(bits >> 12) & 15, (bits >> 8) & 15, (bits >> 4) & 15, bits & 15];
-    nib.push((nib[0] ^ nib[1] ^ nib[2] ^ nib[3] ^ 5) & 15);
+    var b = [((m.status & 3) << 6) | (m.yield & 63), (m.session >> 8) & 255, m.session & 255];
+    b.push(crc8(b));
+    var nib = [];
+    b.forEach(function (x) { nib.push(x >> 4, x & 15); });
     return nib;
   }
   function unpack(nib) {
-    if (((nib[0] ^ nib[1] ^ nib[2] ^ nib[3] ^ 5) & 15) !== nib[4]) return null;
-    var bits = (nib[0] << 12) | (nib[1] << 8) | (nib[2] << 4) | nib[3];
-    return { status: (bits >> 14) & 3, yield: (bits >> 10) & 15, session: bits & 1023 };
+    if (nib.length !== ND) return null;
+    var b = [];
+    for (var i = 0; i < 4; i++) b.push((nib[i * 2] << 4) | nib[i * 2 + 1]);
+    if (crc8(b.slice(0, 3)) !== b[3]) return null;
+    return { status: b[0] >> 6, yield: b[0] & 63, session: (b[1] << 8) | b[2] };
   }
   // The frequencies to play, in order (Hz). Each lasts TONE seconds, followed by GAP of silence.
   function tones(m) { return [P1, P2].concat(pack(m).map(function (n) { return F0 + n * DF; })); }
@@ -78,14 +93,14 @@
       look();
     }
     var cooldown = 0;
-    // Find "P1 then P2", then read the 5 data tones at their expected times after P2.
+    // Find "P1 then P2", then read the ND data tones at their expected times after P2.
     function look() {
       if (cooldown > 0) { cooldown--; return; }
       var hps = SYM / 0.005;                      // hops per symbol (10)
-      var need = Math.round(hps * 6.5);           // P2 center + 5 data symbols must be in the history
+      var need = Math.round(hps * (ND + 1.5));    // P2 center + the data symbols must be in the history
       if (hist.length < need + hps * 2) return;
-      // P2 run whose center sits exactly 5 symbols + half a window before the newest hop
-      var c2 = hist.length - 1 - Math.round(hps * 5) - Math.round(TONE / 0.005 / 2);
+      // P2 run whose center sits exactly ND symbols + half a window before the newest hop
+      var c2 = hist.length - 1 - Math.round(hps * ND) - Math.round(TONE / 0.005 / 2);
       if (c2 < hps) return;
       var runP2 = 0, runP1 = 0;
       for (var d = -2; d <= 2; d++) if (hist[c2 + d] && hist[c2 + d].k === 1) runP2++;
@@ -95,7 +110,7 @@
       var bc = c2, bv = -1;
       for (d = -3; d <= 3; d++) { var h = hist[c2 + d]; if (h && h.p[1] > bv) { bv = h.p[1]; bc = c2 + d; } }
       var nib = [];
-      for (var sIdx = 1; sIdx <= 5; sIdx++) {
+      for (var sIdx = 1; sIdx <= ND; sIdx++) {
         var at = bc + Math.round(sIdx * hps);
         var hh = hist[at];
         if (!hh) return;
@@ -133,7 +148,7 @@
     return out;
   }
 
-  var BeamSound = { STATUS: STATUS, play: play, Listener: Listener, synth: synth, pack: pack, unpack: unpack, tones: tones, LENGTH: 7 * SYM };
+  var BeamSound = { STATUS: STATUS, play: play, Listener: Listener, synth: synth, pack: pack, unpack: unpack, tones: tones, LENGTH: (2 + ND) * SYM, YMAX: YMAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = BeamSound;
   else G.BeamSound = BeamSound;
 })(typeof self !== 'undefined' ? self : this);

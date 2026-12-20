@@ -155,7 +155,7 @@ footer a{color:var(--mute);text-decoration:none}
 #offline{font:400 12px/1.6 var(--mono);color:var(--dim)}
 
 /* ---------- receiver debug readout (tap the bottom panel 3 times) ---------- */
-.dbg{position:absolute;left:12px;top:calc(max(14px,env(safe-area-inset-top)) + 54px);z-index:3;margin:0;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.14);font:400 11px/1.55 var(--mono);color:#d8d6cf;white-space:pre;pointer-events:none;max-width:calc(100% - 24px);overflow:hidden}
+.dbg{position:absolute;left:12px;top:calc(max(14px,env(safe-area-inset-top)) + 54px);z-index:3;margin:0;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.14);font:400 11px/1.55 var(--mono);color:#d8d6cf;white-space:pre-wrap;pointer-events:none;max-width:calc(100% - 24px);max-height:calc(100% - 170px);overflow:hidden}
 
 /* ---------- audio mode ---------- */
 .audiolink{display:inline-flex;align-items:center;gap:8px;margin-top:18px;text-decoration:none;font-size:14px}
@@ -549,6 +549,7 @@ function updateMeta(size) {
 // on any display: 60 fps on a 144 Hz screen alternates 2 and 3 refreshes (rounding to a whole
 // number of refreshes would give 72 fps there, too fast for a 60 fps camera, and 45 fps at 90 Hz).
 function loop(t) {
+  if (document.hidden) { S.raf = 0; S.paused = true; return; } // (visibilitychange restarts it)
   S.raf = requestAnimationFrame(loop);
   if (S.prevT) S.frameMs = S.frameMs * 0.95 + Math.min(50, t - S.prevT) * 0.05;
   S.prevT = t;
@@ -674,7 +675,7 @@ function autoStep(dir) {
   setMode(MODES[LADDER[i]]);
 }
 function onPhoneStatus(m) {
-  if (!A.on || !S.enc || m.session !== (S.enc.session & 1023)) return; // someone else's phone (1 in 1024 chance of a mix-up)
+  if (!A.on || !S.enc || m.session !== S.enc.session) return; // someone else's phone (full 16-bit session id)
   const now = performance.now();
   A.heard = now;
   if (m.status === BeamSound.STATUS.done) return delivered();
@@ -687,7 +688,7 @@ function onPhoneStatus(m) {
   }
   A.search = 0;
   // y: share of what we sent that the phone actually got. Times this mode's rate = real throughput.
-  const y = m.yield / 15, name = LADDER[A.idx], rate = modeRate(MODES[name]);
+  const y = m.yield / BeamSound.YMAX, name = LADDER[A.idx], rate = modeRate(MODES[name]);
   const got = y * rate;
   A.n++;
   A.got[name] = A.n === 1 ? got : A.got[name] * 0.6 + got * 0.4; // smoothed packets/s delivered
@@ -730,7 +731,7 @@ $('stop').addEventListener('click', () => { stopBeam(); show('vPick'); });
 function stopBeam() {
   stopAuto();
   $('speed').querySelectorAll('button').forEach(x => { if (x.dataset.mode === 'auto' && x.getAttribute('aria-checked') === 'true') { x.setAttribute('aria-checked', 'false'); $('speed').querySelector('[data-mode=normal]').setAttribute('aria-checked', 'true'); S.mode = MODES.normal; } });
-  cancelAnimationFrame(S.raf); S.raf = 0; S.enc = null; S.blob = null;
+  cancelAnimationFrame(S.raf); S.raf = 0; S.paused = false; S.enc = null; S.blob = null;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   keepAwake(false);
 }
@@ -738,7 +739,7 @@ function stopBeam() {
 /* ---------- receive ---------- */
 const R = {
   stream: null, dec: new B.Decoder(), workers: [], busy: 0, seq: 0, on: false,
-  wc: { t: 0, cam: 0, skip: 0, useful: 0, trial: null, until: 0 }, grab: document.createElement('canvas'), bufs: [], t0: 0, lastHit: 0, lastFound: 0, started: 0, foreign: 0, vfc: 0
+  wc: { t: 0, cam: 0, skip: 0, useful: 0, trial: null, until: 0 }, cap: new Map(), grab: document.createElement('canvas'), bufs: [], t0: 0, lastHit: 0, lastFound: 0, started: 0, foreign: 0, vfc: 0
 };
 // Decoders: start with two and add more only when they pay off. Core count says little about how
 // many decoders a phone can run next to its camera before it runs hot, so every few seconds, if
@@ -748,7 +749,8 @@ function addWorker(gpu = R.workers.length === 0) {
   const w = new Worker('/beam/worker.js');
   w.idle = false; // until it's warmed up
   w.busyAt = 0; // set while it has a frame (warming up can be slow on a slow network)
-  w.onmessage = e => { w.busyAt = 0; onDecoded(w, e.data); };
+  w.gen = R.token;
+  w.onmessage = e => { if (w.dead) return; w.busyAt = 0; onDecoded(w, e.data); };
   // a decoder that crashes is replaced (on the CPU, in case the GPU was the cause)
   w.onerror = w.onmessageerror = () => replaceWorker(w);
   w.postMessage({ warm: true, gpu }); // one GPU owner; the rest stay on the CPU
@@ -783,10 +785,10 @@ async function startRecv(firstPacket) {
   show('vRecv');
   $('rErr').hidden = true;
   soundCtx(); // while we still have the tap that opened the receiver (iOS needs it for sound)
-  R.dec = new B.Decoder(); R.tuned = null; R.adaptSeq = 0; R.idSess = null; DBG.idPrev = DBG.idMax = -1; DBG.lat = []; R.kind = ''; R.qrScale = 1; R.qrMiss = 0; R.big = false; R.finished = false; R.listening = 0; R.win = null; R.t0 = 0; R.lastHit = 0; R.lastFound = 0; R.foreign = 0; R.started = performance.now();
+  R.dec = new B.Decoder(); R.tuned = null; R.adaptSeq = 0; R.cap.clear(); R.idSess = null; DBG.idPrev = DBG.idMax = -1; DBG.lat = []; DBG.e2e = []; R.kind = ''; R.qrScale = 1; R.qrMiss = 0; R.big = false; R.finished = false; R.listening = 0; R.win = null; R.t0 = 0; R.lastHit = 0; R.lastFound = 0; R.foreign = 0; R.started = performance.now();
   setTitle(); setTip('Point at the code on the other screen');
+  const token = R.token = (R.token || 0) + 1; // a new generation before any decoder is made for it
   makeWorkers();
-  const token = R.token = (R.token || 0) + 1;
   if (firstPacket) { firstPacket.forEach(take); if (R.dec.blob) return; }
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     return camError('This browser can\'t use the camera here. Open joshkoppanalil.com/beam in Safari or Chrome.');
@@ -829,9 +831,11 @@ $('rRetry').addEventListener('click', () => { stopRecv(); startRecv(); });
 $('rClose').addEventListener('click', home);
 
 function stopRecv() {
+  // new generation first, so any frame still in flight (a bitmap being made, a decode under way)
+  // sees it's stale and is dropped, before its worker goes away
+  R.on = false; R.token = (R.token || 0) + 1;
   clearInterval(R.reporter); clearInterval(DBG.timer); clearInterval(R.wtimer);
   endWorkers();
-  R.on = false; R.token = (R.token || 0) + 1;
   if (R.stream) { R.stream.getTracks().forEach(t => t.stop()); R.stream = null; }
   $('cam').srcObject = null;
   keepAwake(false);
@@ -846,7 +850,7 @@ function pump() {
     if ('requestVideoFrameCallback' in v) v.requestVideoFrameCallback(pump); else requestAnimationFrame(pump);
   };
   const w = R.workers.find(x => x.idle);
-  if (v.videoWidth) { DBG.cam++; R.wc.cam++; if (!w) { DBG.skipped++; R.wc.skip++; } }
+  if (v.videoWidth) { DBG.cam++; R.wc.cam++; if (!w) { DBG.noWorker++; R.wc.skip++; } }
   if (!w || !v.videoWidth) { next(); return; }
   const crop = cropRect(v);
   // How many pixels to decode. Color codes: full camera resolution, up to 2880 px on the long side
@@ -857,16 +861,21 @@ function pump() {
   const DW = Math.round(crop.w * sc), DH = Math.round(crop.h * sc);
   w.idle = false; w.busyAt = performance.now();
   DBG.crop = DW + '×' + DH;
-  const seq = ++R.seq, token = R.token;
+  const seq = ++R.seq, token = R.token, tCap = performance.now();
   // Fast path: crop + scale on the GPU, hand the bitmap to the worker; the page never touches the pixels.
   if (w.offscreen && !R.noBitmap && window.createImageBitmap) {
     createImageBitmap(v, crop.x, crop.y, crop.w, crop.h, { resizeWidth: DW, resizeHeight: DH, resizeQuality: 'medium' })
       .then(bmp => {
-        // the receiver stopped (or this decoder was replaced) while the bitmap was being made
-        if (token !== R.token || w.dead) { bmp.close(); return; }
+        // The receiver stopped or restarted, or this decoder was replaced, while the bitmap was made:
+        // drop it. (And never touch the decoder: it isn't part of the current receiver.)
+        if (!R.on || token !== R.token || w.dead || w.gen !== R.token) { bmp.close(); DBG.stale++; return; }
+        R.cap.set(seq, { cap: tCap, bmp: performance.now() });
         w.postMessage({ seq, w: DW, h: DH, bitmap: bmp }, [bmp]);
       })
-      .catch(() => { R.noBitmap = true; w.idle = true; w.busyAt = 0; });
+      .catch(() => {
+        if (token !== R.token || w.dead) { DBG.stale++; return; }
+        DBG.bmpFail++; R.noBitmap = true; w.idle = true; w.busyAt = 0;
+      });
     next();
     return;
   }
@@ -875,6 +884,7 @@ function pump() {
   const ctx = g.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(v, crop.x, crop.y, crop.w, crop.h, 0, 0, DW, DH);
   const img = ctx.getImageData(0, 0, DW, DH);
+  R.cap.set(seq, { cap: tCap, bmp: performance.now() });
   w.postMessage({ seq, w: DW, h: DH, buf: img.data.buffer }, [img.data.buffer]);
   next();
 }
@@ -906,12 +916,13 @@ function adaptScale(m) {
 function onDecoded(w, m) {
   w.idle = true;
   if (m.warm) { w.offscreen = !!m.offscreen; return; }
-  if (m.bitmapFailed) { R.noBitmap = true; return; }
+  if (m.bitmapFailed) { R.noBitmap = true; DBG.bmpFail++; R.cap.delete(m.seq); return; }
   if (!R.on) return;
+  stageTimes(m);
   R.frames = (R.frames || 0) + 1; R.good = (R.good || 0) + (m.good || 0); R.tiles = (R.tiles || 0) + (m.tiles || 0);
   DBG.frames++; DBG.ms += m.ms || 0; DBG.good += m.good || 0; DBG.tiles += m.tiles || 0;
   if (m.ms) { DBG.lat.push(m.ms); if (DBG.lat.length > 90) DBG.lat.shift(); }
-  if (m.packets) { DBG.code = (m.levels === 4 ? '64-color ' : '8-color ') + m.layout + (m.packets.length ? '' : ' (unread)'); DBG.ldpc = m.ldpc || DBG.ldpc; DBG.seen = performance.now(); }
+  if (m.packets) { DBG.code = (m.levels === 4 ? '64-color ' : '8-color ') + m.layout + (m.packets.length ? '' : ' (unread)'); DBG.ldpc = (m.ldpc || DBG.ldpc) + (m.gpuLost ? ` (GPU lost ${m.gpuLost}×)` : ''); DBG.seen = performance.now(); }
   else if (m.text && B.parse(m.text)) { DBG.code = 'QR'; DBG.seen = performance.now(); }
   else if (m.far) { DBG.code = 'color code, too far'; DBG.seen = performance.now(); }
   const W = R.win || (R.win = { t: performance.now(), good: 0, tiles: 0, found: 0, qrOk: 0, frames: 0, color: 0, miss: 0 });
@@ -946,7 +957,7 @@ function onDecoded(w, m) {
 function take(pk) {
   if (R.finished) return; // the rest of a frame's packets after the file is complete
   if (pk.listening) {
-    R.listening = performance.now(); R.sessLo = pk.session & 1023;
+    R.listening = performance.now(); R.sess = pk.session;
     // which of the sender's packets got through (its ids count up), for the report to an Auto sender
     if (R.idSess !== pk.session) { R.idSess = pk.session; R.idPrev = null; R.ids = new Set(); R.idMax = -1; R.idMin = Infinity; }
     R.ids.add(pk.id); if (pk.id > R.idMax) R.idMax = pk.id; if (pk.id < R.idMin) R.idMin = pk.id;
@@ -968,7 +979,26 @@ function take(pk) {
 function setTip(t) { $('rTip').textContent = t; }
 
 /* ---------- debug readout: tap the bottom panel three times (or open /beam/#debug) ---------- */
-const DBG = { on: false, cam: 0, skipped: 0, frames: 0, ms: 0, good: 0, tiles: 0, code: '', seen: 0, ldpc: '', crop: '', t: 0, timer: 0, lat: [], ids: new Set(), idMax: -1, idPrev: -1 };
+const DBG = { on: false, cam: 0, noWorker: 0, bmpFail: 0, stale: 0, frames: 0, ms: 0, good: 0, tiles: 0, code: '', seen: 0, ldpc: '', crop: '', t: 0, timer: 0, lat: [], e2e: [], ids: new Set(), idMax: -1, idPrev: -1, st: null };
+function stageReset() { DBG.st = { n: 0, bitmap: 0, toWorker: 0, pixels: 0, color: 0, qr: 0, back: 0, ldpcCpu: 0, nCpu: 0, gpuUp: 0, gpuCompute: 0, gpuWait: 0, gpuCopy: 0, nGpu: 0, stamps: false }; }
+stageReset();
+// Where the time goes for each frame, from the moment the page grabs it to its result arriving back.
+// The worker reports absolute times (its timeOrigin + now), so both clocks line up.
+function stageTimes(m) {
+  const rec = R.cap.get(m.seq);
+  R.cap.delete(m.seq);
+  if (R.cap.size > 300) R.cap.clear(); // frames whose decoder was replaced never come back
+  if (!rec || !m.T) return;
+  const now = performance.now(), T = m.T, S = DBG.st, o = performance.timeOrigin;
+  DBG.e2e.push(now - rec.cap); if (DBG.e2e.length > 90) DBG.e2e.shift();
+  S.n++;
+  S.bitmap += rec.bmp - rec.cap;
+  S.toWorker += Math.max(0, T.recv - o - rec.bmp);
+  S.pixels += T.pixels || 0; S.color += T.color || 0; S.qr += T.qr || 0;
+  S.back += Math.max(0, now - (T.done - o));
+  if (T.ldpcCpu) { S.ldpcCpu += T.ldpcCpu; S.nCpu++; }
+  if (T.gpu) { S.gpuUp += T.gpu.upload; S.gpuCompute += T.gpu.compute; S.gpuWait += T.gpu.wait; S.gpuCopy += T.gpu.copy; S.nGpu++; S.stamps = T.gpu.stamps; }
+}
 try { DBG.on = localStorage.getItem('beamDebug') === '1'; } catch (_) {}
 function setDebug(on) {
   DBG.on = on;
@@ -990,7 +1020,9 @@ function drawDebug() {
   const now = performance.now(), secs = Math.max(0.2, (now - DBG.t) / 1000);
   const tr = R.stream && R.stream.getVideoTracks()[0], st = tr && tr.getSettings ? tr.getSettings() : {};
   const d = R.dec, el = R.t0 ? (now - R.t0) / 1000 : 0;
-  const lat = DBG.lat.slice().sort((a, b) => a - b), pct = f => lat.length ? Math.round(lat[Math.min(lat.length - 1, Math.floor(lat.length * f))]) : '-';
+  const pctOf = a => { const s = a.slice().sort((x, y) => x - y); return f => s.length ? Math.round(s[Math.min(s.length - 1, Math.floor(s.length * f))]) : '-'; };
+  const pct = pctOf(DBG.lat), pe = pctOf(DBG.e2e), S = DBG.st, avg = (v, n) => n ? (v / n).toFixed(1) : '-';
+  const skip = k => DBG.cam ? Math.round(100 * DBG[k] / DBG.cam) + '%' : '0%';
   // share of the sender's packets (ids count up) since the last refresh that actually arrived
   let got = 0; DBG.ids.forEach(id => { if (id > DBG.idPrev) got++; });
   const deliv = DBG.idPrev >= 0 && DBG.idMax > DBG.idPrev ? Math.round(100 * Math.min(1, got / (DBG.idMax - DBG.idPrev))) + '%' : '-';
@@ -998,8 +1030,12 @@ function drawDebug() {
   const lines = [
     `camera   ${st.width || '?'}×${st.height || '?'} @ ${st.frameRate ? Math.round(st.frameRate) : '?'} fps${R.tuned ? ' (asked for ' + R.tuned + ')' : ''}`,
     `crop     ${DBG.crop || '-'}`,
-    `frames   ${(DBG.cam / secs).toFixed(0)}/s in · ${(DBG.frames / secs).toFixed(1)}/s read · ${DBG.cam ? Math.round(100 * DBG.skipped / DBG.cam) : 0}% skipped`,
+    `frames   ${(DBG.cam / secs).toFixed(0)}/s in · ${(DBG.frames / secs).toFixed(1)}/s read`,
+    `skipped  ${skip('noWorker')} no free decoder · ${skip('bmpFail')} bitmap failed · ${skip('stale')} after stop`,
     `decode   ${DBG.frames ? Math.round(DBG.ms / DBG.frames) : '-'} ms/frame (p50 ${pct(0.5)}, p95 ${pct(0.95)}) · ${R.workers.length} workers`,
+    `total    capture→result p50 ${pe(0.5)}, p95 ${pe(0.95)} ms`,
+    `stages   bitmap ${avg(S.bitmap, S.n)} · to worker ${avg(S.toWorker, S.n)} · pixels ${avg(S.pixels, S.n)} · color ${avg(S.color, S.n)} · qr ${avg(S.qr, S.n)} · back ${avg(S.back, S.n)} ms`,
+    `ldpc ms  cpu ${avg(S.ldpcCpu, S.nCpu)}/frame · gpu upload ${avg(S.gpuUp, S.nGpu)}, compute ${S.stamps ? avg(S.gpuCompute, S.nGpu) : 'n/a'}, readback wait ${avg(S.gpuWait, S.nGpu)}, copy ${avg(S.gpuCopy, S.nGpu)}`,
     `code     ${now - DBG.seen < 1500 ? DBG.code : 'none'}`,
     `tiles    ${DBG.tiles ? Math.round(100 * DBG.good / DBG.tiles) + '% (' + DBG.good + '/' + DBG.tiles + ')' : '-'}`,
     `ldpc     ${DBG.ldpc || '-'}`,
@@ -1009,7 +1045,7 @@ function drawDebug() {
   ];
   $('dbg').textContent = lines.join('\n');
   // per-window numbers start over each time
-  DBG.t = now; DBG.cam = DBG.skipped = DBG.frames = DBG.ms = DBG.good = DBG.tiles = 0;
+  DBG.t = now; DBG.cam = DBG.noWorker = DBG.bmpFail = DBG.stale = DBG.frames = DBG.ms = DBG.good = DBG.tiles = 0; stageReset();
 }
 // Sound back-channel: when the sender is in Auto (its packets say it's listening), tell it how we're
 // doing about once a second with a short, very high chirp.
@@ -1040,7 +1076,7 @@ function reportStatus(done) {
     R.idPrev = Math.max(from, R.idMax); R.ids.clear();
   }
   if (done) st = BeamSound.STATUS.done;
-  BeamSound.play(ctx, { status: st, yield: Math.round(y * 15), session: R.sessLo }, 0.3);
+  BeamSound.play(ctx, { status: st, yield: Math.round(y * BeamSound.YMAX), session: R.sess }, 0.3);
   R.win = null;
 }
 // Each color mode wants something different from the camera: 8-color Turbo flashes at 60 fps and
@@ -1078,7 +1114,7 @@ async function finish() {
   R.finished = true;
   const b = R.dec.blob, secs = (performance.now() - R.t0) / 1000;
   // tell an Auto sender we're done (three times, in case one gets lost)
-  if (R.listening && performance.now() - R.listening < 5000) [0, 450, 900].forEach(t => setTimeout(() => reportStatus(true), t));
+  if (R.listening && performance.now() - R.listening < 5000) [0, 650, 1300].forEach(t => setTimeout(() => reportStatus(true), t)); // each message is 0.5 s
   stopRecv();
   if (navigator.vibrate) navigator.vibrate(30);
   let data = b.data;
@@ -1125,7 +1161,13 @@ function button(label, pri, fn) {
 $('again').addEventListener('click', () => startRecv());
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') return;
+  // Sender: stop drawing while the tab is hidden (nobody can see the code). The encoder keeps its
+  // place; on return the schedule starts fresh from now, so there's never a backlog of frames.
+  if (document.visibilityState !== 'visible') {
+    if (S.enc && S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; S.paused = true; }
+    return;
+  }
+  if (S.enc && S.paused) { S.paused = false; S.due = 0; S.prevT = 0; cancelAnimationFrame(S.raf); S.raf = requestAnimationFrame(loop); }
   if (S.enc || R.on) keepAwake(true);
   if (R.on && R.stream && R.stream.getVideoTracks().every(t => t.readyState === 'ended')) { stopRecv(); startRecv(); }
 });

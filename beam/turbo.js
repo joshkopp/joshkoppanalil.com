@@ -898,9 +898,11 @@
   function cpuLdpc(req) {
     return req.llrs.map(function (l) { return req.ld.decode(l, req.iters, req.maxUnsat); });
   }
+  var now = typeof performance !== 'undefined' ? function () { return performance.now(); } : Date.now;
   function runSync(g) {
-    var st = g.next();
-    while (!st.done) st = g.next(cpuLdpc(st.value));
+    var st = g.next(), ms = 0;
+    while (!st.done) { var t = now(), out = cpuLdpc(st.value); ms += now() - t; st = g.next(out); }
+    if (st.value && typeof st.value === 'object') st.value.ldpcMs = ms; // time spent in LDPC, for the debug readout
     return st.value;
   }
   // Same, with LDPC batches handed to `ldpc` (returns a promise of the results), e.g. the GPU.
