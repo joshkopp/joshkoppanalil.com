@@ -155,7 +155,8 @@ footer a{color:var(--mute);text-decoration:none}
 #offline{font:400 12px/1.6 var(--mono);color:var(--dim)}
 
 /* ---------- receiver debug readout (tap the bottom panel 3 times) ---------- */
-.dbg{position:absolute;left:12px;top:calc(max(14px,env(safe-area-inset-top)) + 54px);z-index:3;margin:0;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.14);font:400 11px/1.55 var(--mono);color:#d8d6cf;white-space:pre-wrap;pointer-events:none;max-width:calc(100% - 24px);max-height:calc(100% - 170px);overflow:hidden}
+.dbgsave{position:absolute;left:12px;top:calc(max(14px,env(safe-area-inset-top)) + 54px);z-index:4;height:36px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.72);color:#fff;font:500 13px var(--body)}
+.dbg{position:absolute;left:12px;top:calc(max(14px,env(safe-area-inset-top)) + 98px);z-index:3;margin:0;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.72);border:1px solid rgba(255,255,255,.14);font:400 11px/1.55 var(--mono);color:#d8d6cf;white-space:pre-wrap;pointer-events:none;max-width:calc(100% - 24px);max-height:calc(100% - 214px);overflow:hidden}
 
 /* ---------- audio mode ---------- */
 .audiolink{display:inline-flex;align-items:center;gap:8px;margin-top:18px;text-decoration:none;font-size:14px}
@@ -308,6 +309,7 @@ footer a{color:var(--mute);text-decoration:none}
   <video id="cam" playsinline muted autoplay></video>
   <div class="aim" id="aim"><i></i><i></i><i></i><i></i></div>
   <pre class="dbg" id="dbg" hidden></pre>
+  <button class="dbgsave" id="dbgSave" type="button" hidden>Save camera frames</button>
   <div class="rtop">
     <button class="ib" id="rClose" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     <span id="rTip">Point at the code on the other screen</span>
@@ -922,7 +924,7 @@ function onDecoded(w, m) {
   R.frames = (R.frames || 0) + 1; R.good = (R.good || 0) + (m.good || 0); R.tiles = (R.tiles || 0) + (m.tiles || 0);
   DBG.frames++; DBG.ms += m.ms || 0; DBG.good += m.good || 0; DBG.tiles += m.tiles || 0;
   if (m.ms) { DBG.lat.push(m.ms); if (DBG.lat.length > 90) DBG.lat.shift(); }
-  if (m.packets) { DBG.code = (m.levels === 4 ? '64-color ' : '8-color ') + m.layout + (m.packets.length ? '' : ' (unread)'); DBG.ldpc = (m.ldpc || DBG.ldpc) + (m.gpuLost ? ` (GPU lost ${m.gpuLost}×)` : ''); DBG.seen = performance.now(); }
+  if (m.packets) { DBG.code = (m.levels === 4 ? '64-color ' : '8-color ') + m.layout + (m.packets.length ? '' : ' (unread)'); DBG.ldpc = (m.ldpc || DBG.ldpc) + (m.gpuLost ? ` (GPU lost ${m.gpuLost}×)` : '') + (m.wide ? ' · wide sampling' : ''); DBG.seen = performance.now(); }
   else if (m.text && B.parse(m.text)) { DBG.code = 'QR'; DBG.seen = performance.now(); }
   else if (m.far) { DBG.code = 'color code, too far'; DBG.seen = performance.now(); }
   const W = R.win || (R.win = { t: performance.now(), good: 0, tiles: 0, found: 0, qrOk: 0, frames: 0, color: 0, miss: 0 });
@@ -1003,7 +1005,7 @@ try { DBG.on = localStorage.getItem('beamDebug') === '1'; } catch (_) {}
 function setDebug(on) {
   DBG.on = on;
   try { localStorage.setItem('beamDebug', on ? '1' : '0'); } catch (_) {}
-  $('dbg').hidden = !on;
+  $('dbg').hidden = !on; $('dbgSave').hidden = !on;
   clearInterval(DBG.timer);
   if (on) { DBG.t = performance.now(); DBG.timer = setInterval(drawDebug, 500); drawDebug(); }
 }
@@ -1015,6 +1017,34 @@ function setDebug(on) {
     if (taps.length >= 3) { taps = []; setDebug(!DBG.on); }
   });
 })();
+// Debug: save a few full-resolution camera frames (the part under the aim box, exactly what the decoder
+// is given before any scaling), with the readout, so a failing setup can be reproduced and fixed offline.
+$('dbgSave').addEventListener('click', async e => {
+  e.stopPropagation();
+  const v = $('cam'), b = $('dbgSave');
+  if (!R.on || !v.videoWidth) return;
+  b.disabled = true;
+  const files = [], crop = cropRect(v), c = document.createElement('canvas');
+  c.width = Math.round(crop.w); c.height = Math.round(crop.h);
+  const x = c.getContext('2d');
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  for (let i = 0; i < 4; i++) {
+    b.textContent = `Saving ${i + 1}/4…`;
+    x.drawImage(v, crop.x, crop.y, crop.w, crop.h, 0, 0, c.width, c.height);
+    const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+    if (blob) files.push(new File([blob], `beam-frame-${stamp}-${i + 1}.png`, { type: 'image/png' }));
+    await new Promise(res => setTimeout(res, 120)); // a few different frames, not the same one
+  }
+  const tr = R.stream && R.stream.getVideoTracks()[0], st = tr && tr.getSettings ? tr.getSettings() : {};
+  const info = [$('dbg').textContent, '', `video ${v.videoWidth}x${v.videoHeight}, crop x${Math.round(crop.x)} y${Math.round(crop.y)} ${c.width}x${c.height}`,
+    `settings ${JSON.stringify(st)}`, navigator.userAgent].join('\n');
+  files.push(new File([info], `beam-frame-${stamp}-info.txt`, { type: 'text/plain' }));
+  b.textContent = 'Save camera frames'; b.disabled = false;
+  try {
+    if (navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files, title: 'Beam camera frames' }); return; }
+  } catch (err) { if (err && err.name === 'AbortError') return; }
+  files.forEach(f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
+});
 function drawDebug() {
   if (!DBG.on || !R.on) return;
   const now = performance.now(), secs = Math.max(0.2, (now - DBG.t) / 1000);

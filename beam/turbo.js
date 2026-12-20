@@ -459,12 +459,16 @@
   /* ---------- receiver ---------- */
   // Sample one camera frame through homography H at rotation r. Returns what later steps need.
   // Sample one camera frame through a homography. `swap`: the frame appears turned 90° in the image.
-  function sampler(d, w, h, geo, swap) {
+  // wide: average each cell over at least 3×3 camera pixels. Phone cameras can alias the screen's RGB
+  // subpixel stripes into false colors (moiré); a single-pixel sample then reads nonsense, while an
+  // average over the cell's middle cancels most of it. It costs some sharpness on blurry frames, so
+  // the worker picks per phone (see wideSampling in worker.js).
+  function sampler(d, w, h, geo, swap, wide) {
     var OW = swap ? NY : NX, OH = swap ? NX : NY;
     var src = [[0, 0], [OW, 0], [OW, OH], [0, OH], [M, M], [OW - M, M], [OW - M, OH - M], [M, OH - M]];
     var H = homography(src, geo.oc.concat(geo.ic));
     if (!H) return null;
-    var cellPx = (geo.width / OW + geo.height / OH) / 2, rad = Math.max(0, Math.min(2, Math.floor(cellPx * 0.2)));
+    var cellPx = (geo.width / OW + geo.height / OH) / 2, rad = Math.max(wide ? 1 : 0, Math.min(2, Math.floor(cellPx * 0.2)));
     var H0 = H[0], H1 = H[1], H2 = H[2], H3 = H[3], H4 = H[4], H5 = H[5], H6 = H[6], H7 = H[7];
     function into(x, y, r, out, o) { // average RGB around the center of frame cell (x, y)
       var cx0 = x + 0.5, cy0 = y + 0.5, u, v;
@@ -917,9 +921,10 @@
     }
   }
   // Decode one camera frame: find the margin, work out which layout it is, read every tile.
-  function decode(d, w, h) { return runSync(decodeGen(d, w, h)); }
-  function decodeWith(d, w, h, ldpc) { return runAsync(decodeGen(d, w, h), ldpc); }
-  function* decodeGen(d, w, h) {
+  function decode(d, w, h, opt) { return runSync(decodeGen(d, w, h, opt)); }
+  function decodeWith(d, w, h, ldpc, opt) { return runAsync(decodeGen(d, w, h, opt), ldpc); }
+  function* decodeGen(d, w, h, opt) {
+    var wide = !!(opt && opt.wide);
     var geo = findCorners(d, w, h);
     if (!geo) return { found: false };
     // The margin is M cells wide, so it gives the cell size; width and height then give the grid.
@@ -937,7 +942,7 @@
     // geometry + orientation per candidate shape; best QR correlation wins
     var best = null;
     cand.forEach(function (c) {
-      var Ly = layout(c.tx, c.ty, 2), S = Ly.sampler(d, w, h, geo, c.swap);
+      var Ly = layout(c.tx, c.ty, 2), S = Ly.sampler(d, w, h, geo, c.swap, wide);
       if (!S) return;
       if (S.cellPx < 2.4) { if (!best) best = { far: true }; return; }
       var o = Ly.orient(S);

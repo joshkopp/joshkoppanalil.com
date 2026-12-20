@@ -56,9 +56,23 @@ function gpuLost() {
   GPU.retried = true; GPU.ready = null;
   gpuWarm().then(function () { if (GPU.dev && !GPU.dev.lost) GPU.use = had === 'cpu' ? 'cpu' : had; });
 }
+// Sampling width (see sampler() in turbo.js). Some phone cameras alias the screen's subpixels into
+// false colors: then a frame is found but no tile reads with single-pixel samples, and averaging
+// fixes it. Blurry cameras are the other way round. So when a color frame is found but reads nothing,
+// it's tried again the other way; whichever reads tiles becomes this decoder's default.
+var WIDE = false;
 async function colorDecode(px, w, h, force) {
-  if (force === 'cpu') return Turbo.decode(px, w, h); // the benchmark page picks for itself
-  if (force === 'gpu') { await gpuWarm(); return GPU.dev ? Turbo.decodeWith(px, w, h, GPU.dev.ldpc) : null; }
+  var t = await colorDecodeOnce(px, w, h, force, WIDE);
+  if (t && t.found && !t.far && !t.lost && t.tiles && !t.good) {
+    var t2 = await colorDecodeOnce(px, w, h, force, !WIDE);
+    if (t2 && t2.good > 0) { WIDE = !WIDE; t2.retried = true; return t2; }
+  }
+  return t;
+}
+async function colorDecodeOnce(px, w, h, force, wide) {
+  var opt = { wide: wide };
+  if (force === 'cpu') return Turbo.decode(px, w, h, opt); // the benchmark page picks for itself
+  if (force === 'gpu') { await gpuWarm(); return GPU.dev ? Turbo.decodeWith(px, w, h, GPU.dev.ldpc, opt) : null; }
   var which = GPU.use;
   if (!which) { // still comparing: alternate, 4 frames each
     var tg = GPU.times.gpu, tc = GPU.times.cpu;
@@ -68,9 +82,9 @@ async function colorDecode(px, w, h, force) {
     } else which = tg.length <= tc.length ? 'gpu' : 'cpu';
   }
   if (which === 'gpu' && GPU.dev && GPU.dev.lost) which = GPU.use = 'cpu';
-  if (which === 'gpu' && !GPU.dev) return Turbo.decode(px, w, h); // GPU not ready yet
+  if (which === 'gpu' && !GPU.dev) return Turbo.decode(px, w, h, opt); // GPU not ready yet
   var t0 = performance.now(), t;
-  t = which === 'gpu' ? await Turbo.decodeWith(px, w, h, GPU.dev.ldpc) : Turbo.decode(px, w, h);
+  t = which === 'gpu' ? await Turbo.decodeWith(px, w, h, GPU.dev.ldpc, opt) : Turbo.decode(px, w, h, opt);
   // only frames that went as far as error correction say anything about which is faster
   if (!GPU.use && t && t.tiles) GPU.times[which].push(performance.now() - t0);
   return t;
@@ -105,7 +119,7 @@ self.onmessage = async function (e) {
   try { t = await colorDecode(px, m.w, m.h, m.force); }
   catch (_) { // the GPU failed (lost, or an error): this frame and all later ones go to the CPU
     if (!m.force) GPU.use = 'cpu';
-    try { t = Turbo.decode(px, m.w, m.h); } catch (_2) { t = null; }
+    try { t = Turbo.decode(px, m.w, m.h, { wide: WIDE }); } catch (_2) { t = null; }
   }
   var t2 = performance.now(); T.color = t2 - t1;
   if (t && t.ldpcMs) T.ldpcCpu = t.ldpcMs;
@@ -114,7 +128,7 @@ self.onmessage = async function (e) {
   if (t && t.found && !t.far && !t.lost) { // a color frame: never needs the QR reader
     var bufs = t.packets.map(function (p) { return p.buffer; });
     T.done = performance.timeOrigin + performance.now();
-    self.postMessage({ seq: m.seq, turbo: true, packets: bufs, good: t.good, tiles: t.tiles, layout: t.layout, levels: t.levels, tx: t.tx, ty: t.ty, found: true, ldpc: m.force || GPU.use || (GPU.dev ? 'testing' : 'cpu'), gpuLost: GPU.lostCount || 0, ms: performance.now() - t0, T: T }, bufs);
+    self.postMessage({ seq: m.seq, turbo: true, packets: bufs, good: t.good, tiles: t.tiles, layout: t.layout, levels: t.levels, tx: t.tx, ty: t.ty, found: true, ldpc: m.force || GPU.use || (GPU.dev ? 'testing' : 'cpu'), gpuLost: GPU.lostCount || 0, wide: WIDE, ms: performance.now() - t0, T: T }, bufs);
     return;
   }
   try {
