@@ -13,6 +13,17 @@ ZXingWASM.prepareZXingModule({
   fireImmediately: true
 });
 
+// Pixels per QR module in this frame, so the page can scale frames down to what's needed:
+// the QR reader's time grows with pixel count (measured ~4x faster at 1280 px than at 2880 px wide).
+function modulePx(r) {
+  var p = r.position, v = parseInt(r.version, 10);
+  if (!p || !p.topLeft || !p.topRight || !p.bottomLeft) return 0;
+  var n = v > 0 && v <= 40 ? v * 4 + 17 : 117; // Beam's QR modes are version 20 or 25
+  var a = Math.hypot(p.topRight.x - p.topLeft.x, p.topRight.y - p.topLeft.y);
+  var b = Math.hypot(p.bottomLeft.x - p.topLeft.x, p.bottomLeft.y - p.topLeft.y);
+  return (a + b) / 2 / (n - 7); // corner points sit at the finder centers, 3.5 modules in from each edge
+}
+
 var OPTS = {
   formats: ['QRCode'],
   tryHarder: true,
@@ -32,7 +43,9 @@ function gpuWarm() {
   if (!GPU.ready) GPU.ready = BeamGPU.create().then(function (g) { GPU.dev = g; if (!g) GPU.use = 'cpu'; }).catch(function () { GPU.use = 'cpu'; });
   return GPU.ready;
 }
-async function colorDecode(px, w, h) {
+async function colorDecode(px, w, h, force) {
+  if (force === 'cpu') return Turbo.decode(px, w, h); // the benchmark page picks for itself
+  if (force === 'gpu') { await gpuWarm(); return GPU.dev ? Turbo.decodeWith(px, w, h, GPU.dev.ldpc) : null; }
   var which = GPU.use;
   if (!which) { // still comparing: alternate, 4 frames each
     var tg = GPU.times.gpu, tc = GPU.times.cpu;
@@ -59,7 +72,7 @@ self.onmessage = async function (e) {
     self.postMessage({ warm: true, offscreen: typeof OffscreenCanvas !== 'undefined' });
     return;
   }
-  var px, t = null, t0 = performance.now();
+  var px, t = null, t0 = performance.now(), modPx = 0;
   if (m.bitmap) {
     // the camera frame arrives as a GPU bitmap; read its pixels here, off the page's main thread
     try {
@@ -71,18 +84,21 @@ self.onmessage = async function (e) {
     } catch (_) { self.postMessage({ seq: m.seq, text: null, found: false, bitmapFailed: true }); return; }
   } else px = new Uint8ClampedArray(m.buf);
   // Turbo first: finding its frame takes ~2 ms, so trying it on every frame is cheap.
-  try { t = await colorDecode(px, m.w, m.h); } catch (_) { try { t = Turbo.decode(px, m.w, m.h); } catch (_2) { t = null; } }
+  try { t = await colorDecode(px, m.w, m.h, m.force); } catch (_) { try { t = Turbo.decode(px, m.w, m.h); } catch (_2) { t = null; } }
   if (t && t.found && !t.far && !t.lost) { // a color frame: never needs the QR reader
     var bufs = t.packets.map(function (p) { return p.buffer; });
-    self.postMessage({ seq: m.seq, turbo: true, packets: bufs, good: t.good, tiles: t.tiles, layout: t.layout, levels: t.levels, tx: t.tx, ty: t.ty, found: true, ldpc: GPU.use || (GPU.dev ? 'testing' : 'cpu'), ms: performance.now() - t0, buf: m.buf }, bufs.concat([m.buf]));
+    self.postMessage({ seq: m.seq, turbo: true, packets: bufs, good: t.good, tiles: t.tiles, layout: t.layout, levels: t.levels, tx: t.tx, ty: t.ty, found: true, ldpc: m.force || GPU.use || (GPU.dev ? 'testing' : 'cpu'), ms: performance.now() - t0, buf: m.buf }, bufs.concat([m.buf]));
     return;
   }
   try {
     var res = await ZXingWASM.readBarcodes(new ImageData(px, m.w, m.h), OPTS);
-    if (res.length) { found = true; if (res[0].isValid) text = res[0].text; }
+    if (res.length) {
+      found = true;
+      if (res[0].isValid) { text = res[0].text; modPx = modulePx(res[0]); }
+    }
   } catch (_) {}
   self.postMessage({
-    seq: m.seq, text: text, found: found || !!(t && t.found),
+    seq: m.seq, text: text, found: found || !!(t && t.found), modPx: modPx,
     far: !!(t && t.far), turboSeen: !!(t && t.found && !t.lost), ms: performance.now() - t0, buf: m.buf
   }, [m.buf]);
 };

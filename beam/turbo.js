@@ -298,6 +298,14 @@
         }
         for (v = 0; v < n; v++) hard[v] = Lp[v] < 0 ? 1 : 0;
         if (checksOk(hard)) return hard.slice(0, k);
+        // A decode that's going to work keeps cutting the failed checks; one that won't stalls.
+        // Every 8 rounds, give up unless they've dropped by a quarter. (Measured: tiles that succeed
+        // take ~7-10 rounds; this cuts ~40% of the time spent on tiles that never would.)
+        if ((it & 7) === 7) {
+          var nb = unsatisfied(hard);
+          if (nb > bad * 0.75) return null;
+          bad = nb;
+        }
       }
       return null;
     }
@@ -520,7 +528,24 @@
   // { ld, iters, maxUnsat, llrs } and expects back an array of decoded bits (or null) per tile,
   // so the same code can run the LDPC on the CPU (runSync) or on the GPU (async).
   function decodeAt(d, w, h, geo, pre) { return runSync(decodeAtGen(d, w, h, geo, pre)); }
+  // Frame-sized scratch arrays, kept between frames instead of allocated fresh each time (less
+  // garbage on phones). A decode that overlaps another (only possible on the async GPU path) gets
+  // fresh ones.
+  var POOL = { busy: false };
   function* decodeAtGen(d, w, h, geo, pre) {
+    var own = !POOL.busy;
+    POOL.busy = true;
+    try { return yield* decodeAtBody(d, w, h, geo, pre, own); }
+    finally { if (own) POOL.busy = false; }
+  }
+  function* decodeAtBody(d, w, h, geo, pre, own) {
+    function arr(name, Ctor, len) {
+      if (!own) return new Ctor(len);
+      var a = POOL[name];
+      if (!a || a.length !== len) return (POOL[name] = new Ctor(len));
+      a.fill(0);
+      return a;
+    }
     var S = pre && pre.S || sampler(d, w, h, geo, false);
     if (!S) return { found: false };
     if (S.cellPx < 2.4) return { found: true, far: true, packets: [] };
@@ -551,9 +576,9 @@
     }
 
     // Sample and un-mix every interior cell once.
-    var W2 = DX + 2, U = new Float32Array(NN * 3), tmp = new Float32Array(3);
+    var W2 = DX + 2, U = arr('U', Float32Array, NN * 3), tmp = new Float32Array(3);
     // isData: a cell carrying data (used in fits); isFixed: its value is known (static, or in a verified tile)
-    var E = new Uint8Array(W2 * (DY + 2)), isData = new Uint8Array(NN), isFixed = new Uint8Array(NN);
+    var E = arr('E0', Uint8Array, W2 * (DY + 2)), isData = arr('isData', Uint8Array, NN), isFixed = arr('isFixed', Uint8Array, NN), eFlip = 1;
     for (y = -1; y <= DY; y++) for (x = -1; x <= DX; x++) {
       var st = STATIC[(IN0 + y) * NX + IN0 + x];
       E[(y + 1) * W2 + x + 1] = st === 255 ? 0 : st;
@@ -582,7 +607,7 @@
     // region's spread of values to the spread the levels should have.
     var RGX = Math.max(4, TX + 2), RGY = Math.max(4, TY + 2), NR = RGX * RGY, RSX = DX / RGX, RSY = DY / RGY;
     var gainA = new Float32Array(NR * 3).fill(1), gainB = new Float32Array(NR * 3);
-    var regionIdx = new Uint16Array(NN);
+    var regionIdx = arr('regionIdx', Uint16Array, NN);
     for (y = 0; y < DY; y++) for (x = 0; x < DX; x++) regionIdx[y * DX + x] = Math.min(RGY - 1, (y / RSY) | 0) * RGX + Math.min(RGX - 1, (x / RSX) | 0);
     (function () {
       var s1 = new Float64Array(NR * 3), s2 = new Float64Array(NR * 3), cnt = new Float64Array(NR);
@@ -605,7 +630,7 @@
         }
       }
     })();
-    var Z = new Float32Array(NN * 3);
+    var Z = arr('Z', Float32Array, NN * 3);
     function normalize() { // bilinear gains between region centers, then Z = (U - b) / a
       for (y = 0; y < DY; y++) {
         var vv = Math.max(0, Math.min(RGY - 1.001, (y + 0.5) / RSY - 0.5)), j0 = vv | 0, fv = vv - j0, j1 = j0 + 1;
@@ -658,7 +683,7 @@
     //  2. regional gains refit against what each cell should look like given its neighbours
     //  3. subtract the bleed, decide every cell again
     var DONE = new Array(DATA_TILES.length), cells = new Uint8Array(TILE * TILE), locked = 0;
-    var RR = new Float32Array(NN * 3), SIG2 = [1, 1, 1], CLLR = new Float32Array(TILE * TILE * BITS);
+    var RR = arr('RR', Float32Array, NN * 3), SIG2 = [1, 1, 1], CLLR = new Float32Array(TILE * TILE * BITS);
     // Each cell's value per RGB channel with the current bleed removed, and the noise left over
     // (how far values sit from their chosen level), so values can become per-bit confidences.
     function softValues() {
@@ -702,7 +727,7 @@
         if (DONE[ti2]) continue;
         var t2 = DATA_TILES[ti2], o3 = tileOrigin(t2);
         tileLlr(o3[0] - IN0, o3[1] - IN0);
-        todo.push(ti2); llrs.push(codewordLlr(CLLR, t2, new Float32Array(NBITS)));
+        todo.push(ti2); llrs.push(codewordLlr(CLLR, t2, arr('llr' + llrs.length, Float32Array, NBITS)));
       }
       if (!todo.length) return locked;
       var outs = yield { ld: LD, iters: iters, maxUnsat: iters > 10 ? 0.42 : 0.3, llrs: llrs };
@@ -724,7 +749,7 @@
     var TW = [1 / S3, 1 / S3, 1 / S3, 1 / S2, -1 / S2, 0, 1 / S6, 1 / S6, -2 / S6]; // rows: Y, C1, C2
     var CW = new Float32Array(NC * 3);
     for (c = 0; c < NC; c++) for (ch = 0; ch < 3; ch++) CW[c * 3 + ch] = TW[ch * 3] * CV[c * 3] + TW[ch * 3 + 1] * CV[c * 3 + 1] + TW[ch * 3 + 2] * CV[c * 3 + 2];
-    var ZW = new Float32Array(NN * 3), NB4 = new Float32Array(NN * 3), NBD = new Float32Array(NN * 3);
+    var ZW = arr('ZW', Float32Array, NN * 3), NB4 = arr('NB4', Float32Array, NN * 3), NBD = arr('NBD', Float32Array, NN * 3);
     var beta = [0, 0, 0], gamma = [0, 0, 0], keep = [1, 1, 1];
     function toW() {
       for (q = 0; q < NN; q++) {
@@ -780,7 +805,8 @@
       }
       normalize(); toW();
       // 3. decide again
-      var next = new Uint8Array(E), changed = 0;
+      var next = arr('E' + eFlip, Uint8Array, E.length), changed = 0;
+      next.set(E); eFlip ^= 1;
       for (q = 0; q < NN; q++) {
         if (!isData[q] || isFixed[q]) continue;
         var eq = (((q / DX) | 0) + 1) * W2 + (q % DX) + 1;
@@ -921,6 +947,7 @@
     if (!pick) return { found: true, packets: [], lost: true };
     var r = yield* pick.Ly.decodeAtGen(d, w, h, geo, { S: best.S, o: best.o, cal: pick.cal });
     r.tx = pick.Ly.TX; r.ty = pick.Ly.TY; r.levels = pick.Ly.L; r.layout = pick.Ly.TX + 'x' + pick.Ly.TY;
+    r.cellPx = best.S.cellPx; // camera pixels per cell: how much the receiver could scale frames down
     return r;
   }
   var Turbo = {

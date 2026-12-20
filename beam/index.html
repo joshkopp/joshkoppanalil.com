@@ -611,13 +611,15 @@ $('speed').addEventListener('click', e => {
 
 /* ---------- Auto: the phone reports back by sound; climb to the fastest mode it can keep up with ---------- */
 const LADDER = ['normal', 'ultra', 'turbo', 'hyper', 'ludicrous'];
-const A = { on: false, idx: 2, good: 0, bad: 0, search: 0, switchedAt: 0, blocked: {}, heard: 0 };
+const A = { on: false, idx: 2, good: 0, bad: 0, search: 0, switchedAt: 0, blocked: {}, heard: 0, got: {}, probe: null, n: 0 };
+// packets a second each mode sends
+function modeRate(mode) { return mode.tiles ? lay(mode).PER_FRAME * lay(mode).UNITS * mode.fps : qrUnits(mode.code) * mode.fps; }
 function autoHint(extra) {
   $('bhint').innerHTML = '<b>Auto</b> · ' + LADDER[A.idx][0].toUpperCase() + LADDER[A.idx].slice(1) + ' · ' + extra;
 }
 async function startAuto() {
   if (A.on) return;
-  A.on = true; A.idx = 2; A.good = A.bad = A.search = 0; A.blocked = {}; A.heard = 0; A.switchedAt = performance.now();
+  A.on = true; A.idx = 2; A.good = A.bad = A.search = A.n = 0; A.blocked = {}; A.got = {}; A.probe = null; A.heard = 0; A.switchedAt = performance.now();
   setMode(MODES[LADDER[A.idx]]);
   if (S.enc) S.enc.listening = true;
   autoHint('listening for your phone. Allow the microphone, turn your phone\'s volume up and point it here.');
@@ -665,7 +667,10 @@ function autoStep(dir) {
   const now = performance.now();
   while (i >= 0 && i < LADDER.length && (A.blocked[LADDER[i]] || 0) > now) i += dir;
   if (i < 0 || i >= LADDER.length || i === A.idx) return;
-  A.idx = i; A.good = A.bad = A.search = 0; A.switchedAt = now;
+  // stepping up is a trial: it has to beat what we measured where we came from
+  A.probe = dir > 0 ? { from: A.idx, fromGot: A.got[LADDER[A.idx]] || 0 } : null;
+  A.idx = i; A.good = A.bad = A.search = A.n = 0; A.switchedAt = now;
+  A.got[LADDER[i]] = 0;
   setMode(MODES[LADDER[i]]);
 }
 function onPhoneStatus(m) {
@@ -681,13 +686,32 @@ function onPhoneStatus(m) {
     return;
   }
   A.search = 0;
-  const y = m.yield / 15;
-  autoHint(`your phone is reading ${Math.round(y * 100)}% of it.`);
-  if (y >= 0.85) { A.bad = 0; if (++A.good >= 2) autoStep(+1); }
-  else if (y < 0.5) {
+  // y: share of what we sent that the phone actually got. Times this mode's rate = real throughput.
+  const y = m.yield / 15, name = LADDER[A.idx], rate = modeRate(MODES[name]);
+  const got = y * rate;
+  A.n++;
+  A.got[name] = A.n === 1 ? got : A.got[name] * 0.6 + got * 0.4; // smoothed packets/s delivered
+  autoHint(`your phone is getting ${Math.round(y * 100)}% of it (${fmtBytes(Math.round(A.got[name] * B.UNIT_S))}/s).`);
+  // A trial of a faster mode: after a few reports, keep it only if it really delivers more than the
+  // mode we came from; otherwise go back and leave it alone for a while (no flip-flopping).
+  if (A.probe && A.n >= 3) {
+    const p = A.probe;
+    A.probe = null;
+    if (A.got[name] < p.fromGot * 1.1) { A.blocked[name] = now + 45000; autoStep(-1); return; }
+  }
+  // Try the next mode up whenever this one is going decently. Not only when it's near-perfect: a phone
+  // whose camera runs at 30 fps can never get more than half of Turbo's 60, yet may do better in
+  // Hyper. The trial above decides whether it stays.
+  if (y >= 0.45) { A.bad = 0; if (++A.good >= 2 && !A.probe) autoStep(+1); }
+  else {
+    // Step down only when the slower mode would deliver more even if the phone got all of it.
+    // (A phone getting a fifth of Turbo still receives several times more than all of Ultra.)
+    const lower = A.idx > 0 ? MODES[LADDER[A.idx - 1]] : null;
     A.good = 0;
-    if (++A.bad >= 2 || y < 0.2) { A.blocked[LADDER[A.idx]] = now + 30000; autoStep(-1); }
-  } else A.good = A.bad = 0;
+    if (lower && A.got[name] < modeRate(lower) * 0.9) {
+      if (++A.bad >= 2 || y === 0) { A.blocked[name] = now + 30000; autoStep(-1); }
+    } else A.bad = 0;
+  }
 }
 function delivered() {
   const secs = S.started ? (performance.now() - S.started) / 1000 : 0;
@@ -732,7 +756,7 @@ async function startRecv(firstPacket) {
   show('vRecv');
   $('rErr').hidden = true;
   soundCtx(); // while we still have the tap that opened the receiver (iOS needs it for sound)
-  R.dec = new B.Decoder(); R.tuned = null; R.finished = false; R.listening = 0; R.win = null; R.t0 = 0; R.lastHit = 0; R.lastFound = 0; R.foreign = 0; R.started = performance.now();
+  R.dec = new B.Decoder(); R.tuned = null; R.idSess = null; DBG.idPrev = DBG.idMax = -1; DBG.lat = []; R.kind = ''; R.qrScale = 1; R.qrMiss = 0; R.big = false; R.finished = false; R.listening = 0; R.win = null; R.t0 = 0; R.lastHit = 0; R.lastFound = 0; R.foreign = 0; R.started = performance.now();
   setTitle(); setTip('Point at the code on the other screen');
   makeWorkers();
   const token = R.token = (R.token || 0) + 1;
@@ -795,8 +819,12 @@ function pump() {
   if (v.videoWidth) { DBG.cam++; if (!w) DBG.skipped++; }
   if (!w || !v.videoWidth) { next(); return; }
   const crop = cropRect(v);
-  // decode at full camera resolution, up to 2880 px on the long side
-  const sc = Math.min(1, 2880 / Math.max(crop.w, crop.h)), DW = Math.round(crop.w * sc), DH = Math.round(crop.h * sc);
+  // How many pixels to decode. Color codes: full camera resolution, up to 2880 px on the long side
+  // (3840 once a Ludicrous code is seen: its decoding time hardly depends on pixels, and scaling it
+  // down measurably loses tiles). QR codes: only as many pixels as the code needs (see qrScale).
+  const cap = R.big ? 3840 : 2880;
+  const sc = Math.min(1, cap / Math.max(crop.w, crop.h)) * (R.kind === 'qr' ? R.qrScale : 1);
+  const DW = Math.round(crop.w * sc), DH = Math.round(crop.h * sc);
   w.idle = false;
   DBG.crop = DW + '×' + DH;
   const seq = ++R.seq;
@@ -828,6 +856,19 @@ function cropRect(v) {
   x = Math.max(0, Math.min(vw - w, x)); y = Math.max(0, Math.min(vh - h, y));
   return { x, y, w, h };
 }
+// QR frames: the reader's time grows with pixels (~73 ms at 2880 px wide vs ~17 ms at 1280, measured),
+// and it reads just as well at ~4 px per module (measured on simulated 4K frames: same reads, ~25% less
+// time per frame). So once a QR is read, scale frames to ~4 px per module, but only when that saves at
+// least a fifth (near full size, resampling costs more reads than it saves). If a few frames in a row
+// then come back empty, go back to full size to find the code again.
+function adaptScale(m) {
+  if (m.packets) { R.kind = 'color'; R.qrScale = 1; if (m.tx === 14) R.big = true; return; }
+  if (m.text && m.modPx > 0 && B.parse(m.text)) {
+    R.kind = 'qr'; R.qrMiss = 0;
+    const s = R.qrScale * 4 / m.modPx;
+    R.qrScale = s > 0.8 ? 1 : Math.max(0.25, s);
+  } else if (R.kind === 'qr' && R.qrScale < 1 && ++R.qrMiss >= 4) { R.qrScale = 1; R.qrMiss = 0; }
+}
 function onDecoded(w, m) {
   w.idle = true;
   if (m.warm) { w.offscreen = !!m.offscreen; return; }
@@ -835,6 +876,7 @@ function onDecoded(w, m) {
   if (!R.on) return;
   R.frames = (R.frames || 0) + 1; R.good = (R.good || 0) + (m.good || 0); R.tiles = (R.tiles || 0) + (m.tiles || 0);
   DBG.frames++; DBG.ms += m.ms || 0; DBG.good += m.good || 0; DBG.tiles += m.tiles || 0;
+  if (m.ms) { DBG.lat.push(m.ms); if (DBG.lat.length > 90) DBG.lat.shift(); }
   if (m.packets) { DBG.code = (m.levels === 4 ? '64-color ' : '8-color ') + m.layout + (m.packets.length ? '' : ' (unread)'); DBG.ldpc = m.ldpc || DBG.ldpc; DBG.seen = performance.now(); }
   else if (m.text && B.parse(m.text)) { DBG.code = 'QR'; DBG.seen = performance.now(); }
   else if (m.far) { DBG.code = 'color code, too far'; DBG.seen = performance.now(); }
@@ -846,6 +888,7 @@ function onDecoded(w, m) {
   window.beamFrames = R.frames + ' ' + R.good + '/' + R.tiles + (m.ldpc ? ' ' + m.ldpc : ''); // frames and tiles read, for testing
   const now = performance.now();
   if (m.found) R.lastFound = now;
+  adaptScale(m);
   if (m.packets) {
     if (m.levels) tuneCamera(m.levels);
     for (const buf of m.packets) { const pk = B.parseBytes(new Uint8Array(buf)); if (pk) take(pk); }
@@ -866,7 +909,13 @@ function onDecoded(w, m) {
 }
 function take(pk) {
   if (R.finished) return; // the rest of a frame's packets after the file is complete
-  if (pk.listening) { R.listening = performance.now(); R.sessLo = pk.session & 15; }
+  if (pk.listening) {
+    R.listening = performance.now(); R.sessLo = pk.session & 15;
+    // which of the sender's packets got through (its ids count up), for the report to an Auto sender
+    if (R.idSess !== pk.session) { R.idSess = pk.session; R.idPrev = null; R.ids = new Set(); R.idMax = -1; R.idMin = Infinity; }
+    R.ids.add(pk.id); if (pk.id > R.idMax) R.idMax = pk.id; if (pk.id < R.idMin) R.idMin = pk.id;
+  }
+  if (DBG.on) { DBG.ids.add(pk.id); if (pk.id > DBG.idMax) DBG.idMax = pk.id; }
   const before = R.dec.useful;
   const r = R.dec.push(pk);
   const now = performance.now();
@@ -883,7 +932,7 @@ function take(pk) {
 function setTip(t) { $('rTip').textContent = t; }
 
 /* ---------- debug readout: tap the bottom panel three times (or open /beam/#debug) ---------- */
-const DBG = { on: false, cam: 0, skipped: 0, frames: 0, ms: 0, good: 0, tiles: 0, code: '', seen: 0, ldpc: '', crop: '', t: 0, timer: 0 };
+const DBG = { on: false, cam: 0, skipped: 0, frames: 0, ms: 0, good: 0, tiles: 0, code: '', seen: 0, ldpc: '', crop: '', t: 0, timer: 0, lat: [], ids: new Set(), idMax: -1, idPrev: -1 };
 try { DBG.on = localStorage.getItem('beamDebug') === '1'; } catch (_) {}
 function setDebug(on) {
   DBG.on = on;
@@ -905,15 +954,20 @@ function drawDebug() {
   const now = performance.now(), secs = Math.max(0.2, (now - DBG.t) / 1000);
   const tr = R.stream && R.stream.getVideoTracks()[0], st = tr && tr.getSettings ? tr.getSettings() : {};
   const d = R.dec, el = R.t0 ? (now - R.t0) / 1000 : 0;
+  const lat = DBG.lat.slice().sort((a, b) => a - b), pct = f => lat.length ? Math.round(lat[Math.min(lat.length - 1, Math.floor(lat.length * f))]) : '-';
+  // share of the sender's packets (ids count up) since the last refresh that actually arrived
+  let got = 0; DBG.ids.forEach(id => { if (id > DBG.idPrev) got++; });
+  const deliv = DBG.idPrev >= 0 && DBG.idMax > DBG.idPrev ? Math.round(100 * Math.min(1, got / (DBG.idMax - DBG.idPrev))) + '%' : '-';
+  if (DBG.idMax >= 0) DBG.idPrev = DBG.idMax; DBG.ids.clear();
   const lines = [
     `camera   ${st.width || '?'}×${st.height || '?'} @ ${st.frameRate ? Math.round(st.frameRate) : '?'} fps${R.tuned ? ' (asked for ' + R.tuned + ')' : ''}`,
     `crop     ${DBG.crop || '-'}`,
     `frames   ${(DBG.cam / secs).toFixed(0)}/s in · ${(DBG.frames / secs).toFixed(1)}/s read · ${DBG.cam ? Math.round(100 * DBG.skipped / DBG.cam) : 0}% skipped`,
-    `decode   ${DBG.frames ? Math.round(DBG.ms / DBG.frames) : '-'} ms/frame · ${R.workers.length} workers`,
+    `decode   ${DBG.frames ? Math.round(DBG.ms / DBG.frames) : '-'} ms/frame (p50 ${pct(0.5)}, p95 ${pct(0.95)}) · ${R.workers.length} workers`,
     `code     ${now - DBG.seen < 1500 ? DBG.code : 'none'}`,
     `tiles    ${DBG.tiles ? Math.round(100 * DBG.good / DBG.tiles) + '% (' + DBG.good + '/' + DBG.tiles + ')' : '-'}`,
     `ldpc     ${DBG.ldpc || '-'}`,
-    `packets  ${d.K ? d.useful + ' / ' + d.K + ' needed' : '-'}`,
+    `packets  ${d.K ? d.useful + ' / ' + d.K + ' needed' : '-'} · ${deliv} of sent arriving`,
     `speed    ${el > 1 && d.K ? fmtBytes(Math.round(d.useful * d.S / el)) + '/s' : '-'}`,
     `auto     ${R.listening && now - R.listening < 3000 ? 'sender listening, chirping' : 'off'}`
   ];
@@ -938,10 +992,17 @@ function reportStatus(done) {
   if (!ctx || ctx.state !== 'running' || !R.listening) return;
   const w = R.win || {}, secs = Math.max(0.3, (performance.now() - (w.t || performance.now())) / 1000);
   let y = 0, st = BeamSound.STATUS.searching;
-  if (w.color || w.miss) { // color frames: share of tiles read, counting unreadable frames as zero
-    const per = w.color ? w.tiles / w.color : 1;
-    y = w.good / Math.max(1, w.tiles + w.miss * per); st = BeamSound.STATUS.reading;
-  } else if (w.found) { y = w.qrOk / w.found; st = BeamSound.STATUS.reading; }
+  if (w.color || w.miss || w.found) st = BeamSound.STATUS.reading;
+  // What we report: the share of everything the sender sent since the last report that actually got
+  // through. Packet ids count up, so that's ids received / ids sent. Unlike the share of tiles read,
+  // it also counts the frames this phone was too slow to look at, so the sender can tell when a
+  // faster mode only means more frames dropped.
+  if (R.ids && R.ids.size) {
+    const from = R.idPrev != null ? R.idPrev : R.idMin - 1;
+    let got = 0; R.ids.forEach(id => { if (id > from) got++; });
+    y = R.idMax > from ? Math.min(1, got / (R.idMax - from)) : 0;
+    R.idPrev = Math.max(from, R.idMax); R.ids.clear();
+  }
   if (done) st = BeamSound.STATUS.done;
   BeamSound.play(ctx, { status: st, yield: Math.round(y * 15), fps: Math.min(7, Math.round((w.frames || 0) / secs / 5)), session: R.sessLo }, 0.3);
   R.win = null;

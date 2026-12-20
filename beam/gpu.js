@@ -71,7 +71,7 @@
     var pl = device.createPipelineLayout({ bindGroupLayouts: [layout] });
     function pipe(name) { return device.createComputePipeline({ layout: pl, compute: { module: module, entryPoint: name } }); }
     var P = { checks: pipe('checks'), bits: pipe('bits'), pack: pipe('pack') };
-    var graphs = new Map(), scratch = null;
+    var graphs = new Map(), scratch = null, staging = null;
 
     function buf(data, usage) {
       var b = device.createBuffer({ size: Math.max(16, data.byteLength), usage: usage | GPUBufferUsage.COPY_DST });
@@ -132,17 +132,19 @@
       });
       if (!send.length || lost) return out;
       var g = graph(ld), b = send.length, sc = room(g, b);
-      var flat = new Float32Array(n * b);
-      send.forEach(function (i, j) { flat.set(req.llrs[i], j * n); });
-      device.queue.writeBuffer(sc.llr, 0, flat);
-      device.queue.writeBuffer(sc.lt, 0, flat);
-      device.queue.writeBuffer(sc.r, 0, new Float32Array(g.E * b));
+      // one staging array, kept and regrown as needed (not a new one per batch)
+      if (!staging || staging.length < n * b) staging = new Float32Array(n * b);
+      send.forEach(function (i, j) { staging.set(req.llrs[i], j * n); });
+      device.queue.writeBuffer(sc.llr, 0, staging, 0, n * b);
+      device.queue.writeBuffer(sc.lt, 0, staging, 0, n * b);
       device.queue.writeBuffer(sc.params, 0, new Uint32Array([n, g.m, g.E, b, g.words, 0, 0, 0]));
       var bind = device.createBindGroup({
         layout: layout,
         entries: [sc.params, g.cstart, g.ev, g.vstart, g.vedge, sc.llr, sc.r, sc.lt, sc.hard].map(function (x, i) { return { binding: i, resource: { buffer: x } }; })
       });
-      var enc = device.createCommandEncoder(), pass = enc.beginComputePass();
+      var enc = device.createCommandEncoder();
+      enc.clearBuffer(sc.r, 0, g.E * b * 4); // check messages start at zero, cleared on the GPU
+      var pass = enc.beginComputePass();
       pass.setBindGroup(0, bind);
       // flooding needs about twice the rounds of the CPU's layered schedule
       for (var it = 0; it < req.iters * 2; it++) {
