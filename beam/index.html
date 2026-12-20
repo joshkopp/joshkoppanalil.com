@@ -827,7 +827,7 @@ async function startRecv(firstPacket) {
   show('vRecv');
   $('rErr').hidden = true;
   soundCtx(); // while we still have the tap that opened the receiver (iOS needs it for sound)
-  R.dec = new B.Decoder(); R.tuned = null; R.adaptSeq = 0; R.cap.clear(); R.idSess = null; DBG.idPrev = DBG.idMax = -1; DBG.lat = []; DBG.e2e = []; R.kind = ''; R.qrScale = 1; R.qrMiss = 0; R.qrMod = 0; R.big = false; R.finished = false; R.listening = 0; R.win = null; R.t0 = 0; R.lastHit = 0; R.lastFound = 0; R.foreign = 0; R.started = performance.now();
+  R.dec = new B.Decoder(); R.tuned = null; R.adaptSeq = 0; R.cap.clear(); R.idSess = null; DBG.idPrev = DBG.idMax = -1; DBG.lat = []; DBG.e2e = []; R.kind = ''; R.qrScale = 1; R.qrMiss = 0; R.qrMod = 0; R.unread = 0; R.turboRes = false; R.big = false; R.finished = false; R.listening = 0; R.win = null; R.t0 = 0; R.lastHit = 0; R.lastFound = 0; R.foreign = 0; R.started = performance.now();
   setTitle(); setTip('Point at the code on the other screen');
   const token = R.token = (R.token || 0) + 1; // a new generation before any decoder is made for it
   makeWorkers();
@@ -986,7 +986,13 @@ function onDecoded(w, m) {
   // than the last one used may steer the frame size
   if (m.seq > (R.adaptSeq || 0)) { R.adaptSeq = m.seq; adaptScale(m); }
   if (m.packets) {
-    if (m.levels) tuneCamera(m.levels);
+    if (m.levels) tuneCamera(m.levels === 2 && R.turboRes ? 4 : m.levels);
+    // Turbo found but unread for a while at 1080p: go to 4K and stay there. Phone cameras blur color
+    // far more than brightness, over a few pixels (chroma subsampling and color noise reduction); at
+    // 4K each cell spans twice the pixels. In simulation, color blur that stops Turbo completely at
+    // 1080p (0 packets) still let 4K read 91% of it.
+    if (m.packets.length) R.unread = 0;
+    else if (m.levels === 2 && R.tuned === 'fps' && !R.turboRes && ++R.unread >= 15 && performance.now() - (R.tunedAt || 0) > 1500) { R.turboRes = true; tuneCamera(4); }
     for (const buf of m.packets) { const pk = B.parseBytes(new Uint8Array(buf)); if (pk) take(pk); }
     // a widescreen frame read with the phone upright: suggest turning it (every few seconds at most)
     if (m.tx && m.tx !== m.ty && innerHeight > innerWidth && performance.now() - (R.sidewaysTip || 0) > 4000) { R.sidewaysTip = performance.now(); setTip('Turn your phone sideways for full speed'); }
@@ -1186,7 +1192,7 @@ function qrCamera(camMod) {
 async function tuneCamera(levels) {
   const want = levels === 2 ? 'fps' : 'res';
   if (!R.stream || R.tuned === want) return;
-  R.tuned = want;
+  R.tuned = want; R.tunedAt = performance.now();
   const track = R.stream.getVideoTracks()[0], st = track.getSettings ? track.getSettings() : {};
   try {
     if (want === 'fps' && (st.frameRate || 30) < 50) {
