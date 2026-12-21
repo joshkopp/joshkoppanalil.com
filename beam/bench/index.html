@@ -75,7 +75,8 @@ const MODES = [
 const GRIDS = [
   { name: 'Mega', v: 22, gx: 3, gy: 2, units: 3, fps: 24, cam: [1920, 1080] },
   { name: 'Giga', v: 25, gx: 3, gy: 2, units: 4, fps: 24, cam: [1920, 1080] },
-  { name: 'Tera', v: 25, gx: 4, gy: 2, units: 4, fps: 24, cam: [3840, 2160] }
+  { name: 'Tera', v: 25, gx: 4, gy: 2, units: 4, fps: 24, cam: [3840, 2160] },
+  { name: 'Peta', v: 37, gx: 3, gy: 2, units: 8, fps: 24, cam: [3840, 2160] }
 ];
 const cores = navigator.hardwareConcurrency || 0, hasGpu = !!navigator.gpu;
 const RESULTS = [];
@@ -199,7 +200,7 @@ function step(msg) { done++; $('prog').style.width = Math.min(100, 100 * done / 
 
 async function run() {
   $('run').disabled = true; $('copy').hidden = true; $('out').innerHTML = ''; RESULTS.length = 0;
-  $('progBox').hidden = false; done = 0; total = 10 + GRIDS.length + (gpuOk ? 2 : 0);
+  $('progBox').hidden = false; done = 0; total = 11 + GRIDS.length + (gpuOk ? 2 : 0);
   RESULTS.push('# Beam benchmark', $('dev').textContent, '');
   const w = await makeWorker();
   const summary = [];
@@ -245,8 +246,28 @@ async function run() {
     g.lat = pct(lat, 0.5); g.yield = all ? read / all : 0; g.per = g.gx * g.gy * g.units * B.UNIT_S / 1024;
     rows1b.push({ v: g.lat, cells: [g.name + ` (${g.gx * g.gy} QR)`, `${W}×${H}`, ms(pct(lat, 0.5)), ms(pct(lat, 0.95)), Math.round(100 * g.yield) + '%'] });
   }
-  section('Several QR codes a frame', 'Mega, Giga and Tera frames (black and white, so they survive the screen-and-camera problems that can stop the color codes), decoded at the size the receiver uses.',
+  section('Several QR codes a frame', 'Mega, Giga, Tera and Peta frames (black and white, so they survive the screen-and-camera problems that can stop the color codes), decoded at the size the receiver uses.',
     ['Mode', 'Pixels', 'p50', 'p95', 'Codes read'], rows1b);
+
+  // 1c. RaptorQ: how long the phone needs to set up and to solve a block (the receiver does the
+  // solve on the page, so this is how long the page pauses once per 2.3 MB of file)
+  step('RaptorQ…');
+  const rqRows = [];
+  if (await B.loadRQ('/beam/rq.wasm')) {
+    for (const size of [280 * 1024, 2300 * 1024]) {
+      const raw = new Uint8Array(size); for (let i = 0; i < size; i += 7) raw[i] = i & 255;
+      const blob1 = B.packBlob({ kind: 2, name: 'x', type: '', size }, raw);
+      let t0 = performance.now(); const e1 = new B.Encoder(blob1, B.UNIT_S); const setup = performance.now() - t0;
+      const d1 = new B.Decoder(); let st, n = 0, worst = 0;
+      for (let id = e1.K; st !== 'done' && n < e1.K * 2; id++) { // repair packets only: the hardest case
+        const pk = B.parseBytes(e1.packet(id)); const a = performance.now(); st = d1.push(pk); worst = Math.max(worst, performance.now() - a); n++;
+      }
+      e1.close();
+      rqRows.push({ v: worst, cells: [(size >= 1048576 ? (size / 1048576).toFixed(1) + ' MB' : Math.round(size / 1024) + ' KB'), String(e1.K), `${n} (${n - e1.K >= 0 ? '+' : ''}${n - e1.K})`, ms(setup), ms(worst)] });
+    }
+  }
+  section('Fountain code (RaptorQ)', 'Packets the phone needed to rebuild a file from repair packets alone, and the time the sender takes to set up and the receiver to solve (the page pauses that long, once per 2.3 MB).',
+    ['File', 'Packets in file', 'Needed', 'Sender setup', 'Receiver solve'], rqRows);
 
   // 2. resolution: does decoding fewer pixels help?
   step('Trying resolutions…');
@@ -317,7 +338,8 @@ async function run() {
   RESULTS.push('## Estimated receive speed');
   // parallel throughput was measured on Hyper frames; other modes scale by their decode time
   const giga30 = Object.assign({}, GRIDS[1], { name: 'Giga 30 (Auto, 60 fps cameras)', fps: 30 }); // same frames, faster
-  for (const mode of GRIDS.slice(0, 2).concat(giga30, GRIDS.slice(2), MODES)) {
+  const giga60 = Object.assign({}, GRIDS[1], { name: 'Giga 60 (Auto, 60 fps cameras)', fps: 60 });
+  for (const mode of GRIDS.slice(0, 2).concat(giga30, giga60, GRIDS.slice(2), MODES)) {
     const rate = Math.min(mode.fps, bestFps * MODES[1].lat / Math.max(1, mode.lat));
     const v = rate * mode.per * mode.yield;
     const line = `${mode.name}: decodes ~${rate.toFixed(0)} of ${mode.fps} frames/s → up to ${kb(v)} if the camera keeps up`;
