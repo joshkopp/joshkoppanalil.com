@@ -379,11 +379,14 @@ function meshFeature(f, opts = {}) {
 
 /* ---------- scene ---------- */
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: false });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+let renderer = null;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+} catch { renderer = null; }   // no WebGL: lookups and the .glb download still work, there's just nothing drawn
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b0b0c);
 const camera = new THREE.PerspectiveCamera(35, 1, .1, 20000);
@@ -449,7 +452,7 @@ function band() {
 }
 function resize() {
   const w = innerWidth, h = innerHeight;
-  renderer.setSize(w, h, false); camera.aspect = w / h;
+  renderer?.setSize(w, h, false); camera.aspect = w / h;
   camera.setViewOffset(w, h, 0, band().offY, w, h);
   camera.updateProjectionMatrix();
 }
@@ -457,7 +460,8 @@ addEventListener('resize', resize); resize();
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (reduce) controls.autoRotate = false;
-renderer.setAnimationLoop(t => {
+if (!renderer) status('This browser has 3D (WebGL) turned off, so the model can’t be drawn here. Lookups and the .glb download still work.', 'err');
+renderer?.setAnimationLoop(t => {
   const k = reduce ? 0 : Math.sin(t / 900);
   holder.position.y = lift + k * size * .025;
   blob.material.opacity = .2 - k * .05;
@@ -522,7 +526,7 @@ out geom;`);
     resize();
     setModel(g);
     current = { b, geo, g };
-    status(parts.length ? `Built from ${parts.length} mapped parts.` : 'Done. Drag to spin it.');
+    status((parts.length ? `Built from ${parts.length} mapped parts.` : 'Done. Drag to spin it.') + (renderer ? '' : ' (3D is off in this browser, so it can’t be drawn here.)'));
   } catch (e) {
     if (id !== runId) return;
     status(e.message || 'Something went wrong.', 'err');
