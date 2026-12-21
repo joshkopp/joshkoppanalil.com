@@ -23,7 +23,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://api.fontshare.com/v2/css?f[]=panchang@500,600,700&f[]=supreme@400,500,700&f[]=tanker@400&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wdth,wght@75..112.5,300..500&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@125,800&family=Archivo:wght@500;800&family=Atkinson+Hyperlegible:wght@400;700&family=Azeret+Mono:wght@400;500&family=Courier+Prime&family=Fragment+Mono&family=Gochi+Hand&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;600&family=IM+Fell+English&family=Instrument+Sans:wght@500;700&family=Libre+Caslon+Text:wght@400;700&family=Nanum+Pen+Script&family=Plus+Jakarta+Sans:wght@500;800&family=Public+Sans:wght@400;800&family=Red+Hat+Mono:wght@500&family=Schibsted+Grotesk:wght@500;800&family=Share+Tech+Mono&family=Tinos:wght@400;700&family=Barlow:wght@500;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@125,800&family=Archivo:wght@500;800&family=Atkinson+Hyperlegible:wght@400;700&family=Azeret+Mono:wght@400;500&family=Courier+Prime&family=Fragment+Mono&family=Gochi+Hand&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;600&family=IM+Fell+English&family=Instrument+Sans:wght@500;700&family=Libre+Caslon+Text:wght@400;700&family=Nanum+Pen+Script&family=Plus+Jakarta+Sans:wght@500;800&family=Public+Sans:wght@400;800&family=Red+Hat+Mono:wght@500&family=Schibsted+Grotesk:wght@500;800&family=Share+Tech+Mono&family=Tinos:wght@400;700&display=swap" rel="stylesheet">
 <script>document.documentElement.classList.add('js')</script>
 <style>
 :root{
@@ -312,10 +312,17 @@ h1 .acc{color:var(--acc)}
 .a3-ft{display:flex;justify-content:space-between;gap:12px;font:500 max(9px,1.7cqw)/1 "IBM Plex Mono",monospace;letter-spacing:.08em;text-transform:uppercase;color:#9a9a96;animation:rmFt 7s infinite}
 .a3-ft b{font-weight:500;color:#d6ff3d}
 
-/* Auto Tag: paper-white arena, a blue chaser with its view cone, red balls on their predicted paths */
+/* Auto Tag: paper-white field with a ramp platform and two hills, a blue chaser with its view cone, red balls on their predicted paths */
+@font-face{font-family:Doto;src:url(/autotag/fonts/doto.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Funnel Sans";src:url(/autotag/fonts/funnel-sans.woff2) format("woff2");font-weight:300 800;font-display:swap}
+@font-face{font-family:"Victor Mono";src:url(/autotag/fonts/victor-mono.woff2) format("woff2");font-weight:100 700;font-display:swap}
 .t-at{--c-bg:#f3f2ee;--c-pv:#e7e5df;--c-ink:#141416;--c-mute:#6c6b70;--c-acc:#2563ff;--c-on:#fff;--c-line:rgba(20,20,22,.1);--c-glow:rgba(37,99,255,.35);
-  --c-h:"Barlow Condensed","Arial Narrow",sans-serif;--c-hw:700;--c-b:"Barlow",system-ui,sans-serif;--c-m:"Barlow",system-ui,sans-serif}
-.t-at h3{text-transform:uppercase;letter-spacing:.01em}
+  --c-h:Doto,"Funnel Sans",sans-serif;--c-hw:800;--c-b:"Funnel Sans",system-ui,sans-serif;--c-m:"Victor Mono",ui-monospace,monospace}
+.t-at h3{text-transform:uppercase;letter-spacing:.02em;font-variation-settings:"ROND" 100}
+.at-h{fill:none;stroke:rgba(120,92,52,.32);stroke-width:.9}
+.at-h.ft{stroke-dasharray:2 2.5;stroke:rgba(120,92,52,.25)}
+.at-h.tp{stroke:rgba(120,92,52,.55)}
+.at-ht{fill:rgba(120,92,52,.85);font:500 7px "Victor Mono",ui-monospace,monospace;text-anchor:middle}
 .at{position:absolute;inset:0;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:2.4cqw;padding:5cqw 6cqw 4.6cqw}
 .at svg{width:100%;height:100%;display:block;overflow:visible}
 .at-f{fill:#f8f7f3;stroke:#cfccc4;stroke-width:1.2}
@@ -327,9 +334,9 @@ h1 .acc{color:var(--acc)}
 .at-cone{fill:rgba(37,99,255,.13);stroke:rgba(37,99,255,.3);stroke-width:.8}
 .at-b{fill:#2563ff;stroke:#fff;stroke-width:1.4}
 .at-say rect{fill:#141416}
-.at-say text{fill:#fff;font:600 9.5px "Barlow",system-ui,sans-serif;opacity:0}
+.at-say text{fill:#fff;font:600 9.5px "Funnel Sans",system-ui,sans-serif;opacity:0}
 .at-say circle{fill:#2563ff}
-.at-ft{display:flex;justify-content:space-between;gap:12px;font:600 max(10px,1.9cqw)/1 "Barlow",system-ui,sans-serif;color:#6c6b70}
+.at-ft{display:flex;justify-content:space-between;gap:12px;font:400 max(9.5px,1.75cqw)/1 "Victor Mono",ui-monospace,monospace;color:#6c6b70}
 .at-ft b{font-weight:600;color:#141416}
 
 /* Beam: black room, a flashing code, a phone catching it */
@@ -644,12 +651,16 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
         <span class="go">Open <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
       </div>
     </a>
-    <a data-cursor="open" class="card t-at feat" data-t="auto tag robots game of tag chasers red balls blue kalman filter tracking prediction memory data association path planning a star search camera delay noise view cone line of sight frc autonomous decision making three.js 3d 2d simulation team radio" href="/autotag/">
+    <a data-cursor="open" class="card t-at feat" data-t="auto tag robots game of tag chasers red balls blue kalman filter imm two models tracking prediction memory data association hungarian algorithm path planning a star search camera delay noise view cone line of sight hills terrain 3d coordinates maths math frc autonomous decision making three.js 3d 2d simulation team radio" href="/autotag/">
       <div class="pv" aria-hidden="true"><div class="at">
   <svg viewBox="-6 -6 332 172" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
     <rect class="at-f" x="0" y="0" width="320" height="160" rx="8"/>
-    <path class="at-l" d="M160 0V160"/><circle class="at-l" cx="160" cy="80" r="30"/>
-    <g class="at-p"><circle cx="160" cy="80" r="16"/><rect x="70" y="40" width="36" height="12" rx="2"/><rect x="214" y="108" width="36" height="12" rx="2"/><rect x="66" y="104" width="12" height="32" rx="2"/><rect x="242" y="24" width="12" height="32" rx="2"/></g>
+    <path class="at-l" d="M160 0V160"/>
+    <g><rect class="at-h ft" x="98" y="28" width="124" height="104" rx="40"/><rect class="at-h" x="108" y="38" width="104" height="84" rx="30"/><rect class="at-h" x="118" y="48" width="84" height="64" rx="20"/><rect class="at-h" x="128" y="58" width="64" height="44" rx="10"/><rect class="at-h tp" x="138" y="68" width="44" height="24" rx="1"/>
+      <circle class="at-h ft" cx="268" cy="114" r="36"/><circle class="at-h" cx="268" cy="114" r="27"/><circle class="at-h" cx="268" cy="114" r="18"/><circle class="at-h" cx="268" cy="114" r="9"/>
+      <circle class="at-h ft" cx="52" cy="46" r="36"/><circle class="at-h" cx="52" cy="46" r="27"/><circle class="at-h" cx="52" cy="46" r="18"/><circle class="at-h" cx="52" cy="46" r="9"/>
+      <text class="at-ht" x="160" y="82.5">z 0.45</text></g>
+    <g class="at-p"><rect x="66" y="98" width="12" height="36" rx="2"/><rect x="242" y="26" width="12" height="36" rx="2"/></g>
     <path id="atA" class="at-tr" d="M40 40L140 120"/><path id="atB" class="at-tr" d="M300 30L190 130"/><path id="atC" class="at-tr" d="M200 150L300 110"/>
     <path id="atK" fill="none" d="M24 80L90 80L160 48L245 80L270 122"/>
     <path class="at-pr" d="M40 40L90 80"><animate attributeName="opacity" dur="8s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.3"/></path><path class="at-pr" d="M300 30L245 80"><animate attributeName="opacity" dur="8s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.3;0.6"/></path><path class="at-pr" d="M200 150L270 122"><animate attributeName="opacity" dur="8s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.6;0.875"/></path>
@@ -661,13 +672,13 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
     <circle r="5.5" fill="#ff3b2f" stroke="#fff" stroke-width="1.2"><animateMotion dur="8s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0.7;1" keyTimes="0;0.875;1"><mpath href="#atC"/></animateMotion><animate attributeName="fill" dur="8s" repeatCount="indefinite" calcMode="discrete" values="#ff3b2f;#2563ff" keyTimes="0;0.875"/></circle>
     <circle class="at-b" r="6"><animateMotion dur="8s" repeatCount="indefinite" calcMode="linear" rotate="auto" keyPoints="0;0.2335;0.5058;0.8270;1;1" keyTimes="0;0.3;0.45;0.6;0.875;1"><mpath href="#atK"/></animateMotion></circle>
     <g class="at-say"><rect x="6" y="6" width="150" height="19" rx="9.5"/><circle cx="16" cy="15.5" r="3"/>
-      <text x="24" y="19">Going for #1, there in 1.6 s<animate attributeName="opacity" dur="8s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.3"/></text><text x="24" y="19">Around the pillar to #2<animate attributeName="opacity" dur="8s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.3;0.6"/></text><text x="24" y="19">Going for #3, there in 0.9 s<animate attributeName="opacity" dur="8s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.6;0.875"/></text><text x="24" y="19">All three tagged in 7.0 s<animate attributeName="opacity" dur="8s" repeatCount="indefinite" calcMode="discrete" values="0;1" keyTimes="0;0.875"/></text></g>
+      <text x="24" y="19">Going for #1, there in 1.6 s<animate attributeName="opacity" dur="8s" repeatCount="indefinite" calcMode="discrete" values="1;0" keyTimes="0;0.3"/></text><text x="24" y="19">Over the ramp to #2<animate attributeName="opacity" dur="8s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.3;0.6"/></text><text x="24" y="19">Going for #3, there in 0.9 s<animate attributeName="opacity" dur="8s" repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes="0;0.6;0.875"/></text><text x="24" y="19">All three tagged in 7.0 s<animate attributeName="opacity" dur="8s" repeatCount="indefinite" calcMode="discrete" values="0;1" keyTimes="0;0.875"/></text></g>
   </svg>
-  <div class="at-ft"><span>camera <b>80°</b> wide, <b>110 ms</b> late</span><span>no peeking at the real balls</span></div>
+  <div class="at-ft"><span>sees <b>r, b, e</b> → <b>x, y, z</b></span><span>every number, live</span></div>
 </div><i class="wp"></i></div>
       <div class="tx">
         <h3><span>Auto Tag</span></h3>
-        <p class="desc">Robots playing tag with only their own cameras: late, noisy, and limited to what's in front of them. They remember every ball they've seen, predict where it's going, pick the one they can catch soonest and plan around pillars. Watch in 3D, or see their mind in 2D.</p>
+        <p class="desc">Robots playing tag on a field with hills, using only their own cameras: late, noisy, and limited to what's in front of them. They turn each sighting into x, y, z, track every ball with a two-model Kalman filter, predict where it's going and chase the one they can catch soonest. Every number they work out is shown live.</p>
         <span class="go">Open <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
       </div>
     </a>
