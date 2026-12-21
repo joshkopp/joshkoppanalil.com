@@ -305,6 +305,7 @@ footer a{color:var(--mute);text-decoration:none}
       <button type="button" role="radio" data-mode="mega" aria-checked="false">Mega</button>
       <button type="button" role="radio" data-mode="giga" aria-checked="false">Giga</button>
       <button type="button" role="radio" data-mode="tera" aria-checked="false">Tera</button>
+      <button type="button" role="radio" data-mode="peta" aria-checked="false">Peta</button>
       <button type="button" role="radio" data-mode="turbo" aria-checked="false">Turbo</button>
       <button type="button" role="radio" data-mode="hyper" aria-checked="false">Hyper</button>
       <button type="button" role="radio" data-mode="ludicrous" aria-checked="false">Ludicrous</button>
@@ -364,9 +365,9 @@ const $ = id => document.getElementById(id);
 const B = window.Beam;
 // Normal code: version 20 (97×97 modules, ~600 bytes a frame, medium error correction).
 // Ultra code: version 25 (117×117, ~1.2 KB a frame, light error correction). Twice the data, needs the phone closer.
-const CODES = { std: { v: 20, ecl: 'M' }, mid: { v: 22, ecl: 'L' }, dense: { v: 25, ecl: 'L' } };
+const CODES = { std: { v: 20, ecl: 'M' }, mid: { v: 22, ecl: 'L' }, dense: { v: 25, ecl: 'L' }, big: { v: 37, ecl: 'L' } };
 const MAX_BYTES = 50 * 1024 * 1024;
-const OVERHEAD = 1.08;                       // fountain codes need a few % more frames than chunks
+const OVERHEAD = 1.08;                       // the LT code needs a few % more frames than chunks (RaptorQ: ~none)
 const mobile = matchMedia('(pointer:coarse)').matches;
 
 /* ---------- views ---------- */
@@ -548,7 +549,12 @@ const MODES = {
   // Auto only: Giga at 30 frames a second, for phones filming at 60 (it gets all of it there in
   // simulation; a 30 fps camera gets about half, so Auto tries it and keeps it only if it's faster)
   giga30:    { fps: 30, code: CODES.dense, grid: [3, 2], label: 'Giga 30' },
+  // Auto only: Giga at 60 frames a second, for phones filming at 60 that can decode that fast
+  giga60:    { fps: 60, code: CODES.dense, grid: [3, 2], label: 'Giga 60' },
   tera:      { fps: 24, code: CODES.dense, grid: [4, 2], hint: 'Tera: eight dense QR codes at once. <b>Needs a phone that films in 4K. Phone sideways, fill the box, hold very steady.</b>' },
+  // Six big QR codes (version 37: 8 packets each, the most data per module of any size): 44% more
+  // modules a frame than Tera, in a 3:2 shape that fits laptop screens and turns to fit phones in Fill.
+  peta:      { fps: 24, code: CODES.big, grid: [3, 2], hint: 'Peta: six big QR codes at once, the most a QR mode carries. <b>Needs a phone that films in 4K. Tap Fill, phone sideways, fill the box, hold very steady.</b>' },
   turbo:     { fps: 60, tiles: [10, 6], levels: 2, hint: 'Turbo is Beam\'s own 8-color code at 60 frames a second. <b>Hold your phone sideways, fill the box with it and hold steady.</b> Scan the small QR with your phone\'s camera to open the receiver.' },
   hyper:     { fps: 30, tiles: [10, 6], levels: 4, hint: 'Hyper uses 64 colors, twice Turbo. <b>Phone sideways, close enough that it fills the box.</b> Works best on newer phones.' },
   ludicrous: { fps: 30, tiles: [14, 8], levels: 4, hint: 'Ludicrous: 64 colors, 111 tiles a frame. <b>Needs a recent phone with a sharp camera. Phone sideways, fill the box, hold very steady.</b> If it stalls, use Hyper.' }
@@ -558,11 +564,14 @@ const S = { enc: null, blob: null, mode: MODES.normal, id: 0, last: 0, frameMs: 
 function lay(mode) { return Turbo.layout(mode.tiles[0], mode.tiles[1], mode.levels); }
 // One encoder for the whole transfer: every mode speaks the same 299-byte unit, so switching modes keeps going.
 function encoderFor() { return new B.Encoder(S.blob, B.UNIT_S); }
+// RaptorQ (rq.wasm): load it right away; senders wait for it briefly, receivers read both codes.
+const rqReady = B.loadRQ('/beam/rq.wasm');
 async function startBeam(meta, bytes) {
   if (bytes.length > 2 << 20) { $('pickMsg').classList.add('busy'); $('pickMsg').textContent = 'Packing…'; }
   const z = await squeeze(bytes);
   $('pickMsg').classList.remove('busy'); $('pickMsg').textContent = '';
   S.blob = B.packBlob({ kind: meta.kind, name: meta.name, type: meta.type, size: bytes.length, deflated: !!(z && z.deflated), zstd: !!(z && z.zstd) }, z ? z.data : bytes);
+  await Promise.race([rqReady, new Promise(r => setTimeout(r, 3000))]); // without it: the older LT code
   S.enc = encoderFor();
   S.enc.listening = A.on;
   S.started = performance.now();
@@ -580,7 +589,7 @@ function perFrame() { return S.mode.tiles ? lay(S.mode).PER_FRAME * lay(S.mode).
 function updateMeta(size) {
   if (!S.enc) return;
   if (size != null) S.size = size;
-  const frames = Math.ceil(S.enc.K * OVERHEAD / perFrame());
+  const frames = Math.ceil(S.enc.K * (S.enc.rq ? 1.002 : OVERHEAD) / perFrame());
   const secs = frames / S.mode.fps;
   $('bMeta').textContent = `${fmtBytes(S.size)} · ${frames} frame${frames > 1 ? 's' : ''} · about ${fmtTime(secs)}`;
 }
@@ -673,7 +682,9 @@ $('speed').addEventListener('click', e => {
 });
 
 /* ---------- Auto: the phone reports back by sound; climb to the fastest mode it can keep up with ---------- */
-const LADDER = ['normal', 'ultra', 'mega', 'giga', 'giga30', 'tera', 'turbo', 'hyper', 'ludicrous'];
+// Rungs by camera: Giga 30 and 60 want a 60 fps camera, Tera and Peta want 4K. Auto keeps a faster
+// rung only when it measures more data arriving, so the order between them matters little.
+const LADDER = ['normal', 'ultra', 'mega', 'giga', 'giga30', 'giga60', 'tera', 'peta', 'turbo', 'hyper', 'ludicrous'];
 const A = { on: false, idx: 2, good: 0, bad: 0, search: 0, switchedAt: 0, blocked: {}, heard: 0, got: {}, probe: null, n: 0 };
 // packets a second each mode sends
 function modeRate(mode) { return mode.tiles ? lay(mode).PER_FRAME * lay(mode).UNITS * mode.fps : qrPerFrame(mode) * mode.fps; }
@@ -807,7 +818,9 @@ $('stop').addEventListener('click', () => { stopBeam(); show('vPick'); });
 function stopBeam() {
   stopAuto();
   $('speed').querySelectorAll('button').forEach(x => { if (x.dataset.mode === 'auto' && x.getAttribute('aria-checked') === 'true') { x.setAttribute('aria-checked', 'false'); $('speed').querySelector('[data-mode=normal]').setAttribute('aria-checked', 'true'); S.mode = MODES.normal; } });
-  cancelAnimationFrame(S.raf); S.raf = 0; S.paused = false; S.enc = null; S.blob = null;
+  cancelAnimationFrame(S.raf); S.raf = 0; S.paused = false;
+  if (S.enc && S.enc.close) S.enc.close(); // RaptorQ keeps its blocks in rq.wasm memory
+  S.enc = null; S.blob = null;
   setFill(false);
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   keepAwake(false);

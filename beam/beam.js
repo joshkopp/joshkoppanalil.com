@@ -1,9 +1,14 @@
 /* Beam core: turns a file into an endless stream of QR frames and back.
  *
- * Each frame is one packet of a fountain code (LT code). The first K packets
- * are the file's chunks in order; every packet after that is a random XOR of a
- * few chunks. The receiver can miss any frames it likes: once it has caught
- * about K good ones, it can solve for the whole file.
+ * Each frame is one packet of a fountain code. The first K packets are the
+ * file's chunks in order; every packet after that is a repair packet. The
+ * receiver can miss any frames it likes: once it has caught about K good ones,
+ * it can solve for the whole file.
+ *
+ * Two codes: RaptorQ (RFC 6330, packets version 3, from rq.wasm), which needs
+ * exactly K packets almost every time (K+1 nearly always), and the older LT
+ * code (version 2, plain JS), which needs a few percent more. Senders use
+ * RaptorQ when rq.wasm has loaded; receivers read both.
  *
  * Each frame is also a working link to the receiver page:
  *   https://joshkoppanalil.com/beam/#<packet in a URL-safe base-43 alphabet>
@@ -15,7 +20,8 @@
 (function (G) {
   'use strict';
 
-  var VERSION = 2; // 2: new degree mix for big files; a v1 page can't read v2 packets or the other way round
+  var VERSION = 2;    // LT packets (2: new degree mix for big files; v1 pages can't read them)
+  var VERSION_RQ = 3; // RaptorQ packets
   var HEADER = 11;   // ver u8, session u16, blob length u32, packet id u32
   var TRAILER = 4;   // crc32 of header + payload
   var LINK = 'https://joshkoppanalil.com/beam/#';
@@ -204,8 +210,39 @@
     return lo;
   }
 
+  /* ---------- RaptorQ (rq.wasm) ---------- */
+  // A tiny WebAssembly module around the `raptorq` crate (source in beam/rq/). Loaded once; until it
+  // is, senders use the LT code and RaptorQ packets wait.
+  var RQ = null;
+  function rqInit(bytes) {
+    var inst = new WebAssembly.Instance(new WebAssembly.Module(bytes), {});
+    RQ = inst.exports;
+    return true;
+  }
+  var rqLoading = null;
+  function rqLoad(url) {
+    if (RQ) return Promise.resolve(true);
+    if (!rqLoading) {
+      rqLoading = fetch(url).then(function (r) { if (!r.ok) throw new Error('rq.wasm ' + r.status); return r.arrayBuffer(); })
+        .then(function (b) { return WebAssembly.instantiate(b, {}); })
+        .then(function (res) { RQ = res.instance.exports; return true; })
+        .catch(function () { rqLoading = null; return false; });
+    }
+    return rqLoading;
+  }
+  function rqMem() { return new Uint8Array(RQ.memory.buffer); }
+  // RaptorQ symbols go out whitened (XORed with a stream from session and id), so a file of zeros
+  // (or the zero padding at the end of the last block) still makes busy, scannable codes.
+  function whiten(body, session, id) {
+    var w = new Uint32Array(body.buffer, body.byteOffset, body.length >> 2);
+    var x = (Math.imul(session + 1, 0x9E3779B1) ^ Math.imul(id + 0x632BE5AB, 0x85EBCA77)) | 0;
+    if (!x) x = 1;
+    for (var i = 0; i < w.length; i++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; w[i] ^= x; }
+  }
+
   /* ---------- Encoder ---------- */
   function Encoder(blob, S) {
+    if (RQ && S % 4 === 0 && blob.length < 0x7fffffff) return this.initRQ(blob, S);
     this.blob = blob;
     this.S = S;
     this.L = blob.length;
@@ -224,18 +261,52 @@
     if (blob.byteOffset % 4) this.blob = blob.slice(); // XOR 32 bits at a time needs aligned chunks
     this.body = new Uint8Array(S); // scratch, aligned for the same reason
   }
+  // RaptorQ: the blocks' repair symbols are made in rq.wasm; source symbols come straight from the file.
+  Encoder.prototype.initRQ = function (blob, S) {
+    this.rq = true; this.blob = blob; this.S = S; this.L = blob.length;
+    this.K = Math.max(1, Math.ceil(blob.length / S));
+    this.session = (Math.random() * 65536) | 0;
+    var p = RQ.rq_alloc(blob.length);
+    rqMem().set(blob, p);
+    this.h = RQ.rq_enc_new(p, blob.length, S); // takes the copy and frees it once set up
+    this.Z = RQ.rq_blocks(blob.length, S);
+    this.start = []; this.bk = [];
+    for (var b = 0; b < this.Z; b++) { this.start.push(RQ.rq_enc_block_start(this.h, b)); this.bk.push(RQ.rq_enc_block_k(this.h, b)); }
+    this.buf = RQ.rq_alloc(S);
+    this.body = new Uint8Array(S);
+  };
+  Encoder.prototype.close = function () {
+    if (this.rq && this.h && RQ) { RQ.rq_enc_drop(this.h); RQ.rq_free(this.buf, this.S); this.h = 0; }
+  };
+  Encoder.prototype.symbolRQ = function (id) { // whitened symbol `id` in this.body
+    var S = this.S, z = this.Z, sbn = id % z, esi = Math.floor(id / z), body = this.body;
+    if (esi < this.bk[sbn]) {
+      var from = this.start[sbn] + esi * S, to = Math.min(this.L, from + S);
+      body.fill(0);
+      if (from < to) body.set(this.blob.subarray(from, to));
+    } else {
+      RQ.rq_enc_repair(this.h, sbn, esi, this.buf);
+      body.set(rqMem().subarray(this.buf, this.buf + S));
+    }
+    whiten(body, this.session, id);
+    return body;
+  };
   Encoder.prototype.chunk = function (i) {
     return this.tail && i === this.K - 1 ? this.tail : this.blob.subarray(i * this.S, (i + 1) * this.S);
   };
   Encoder.prototype.packet = function (id) {
     var S = this.S, p = new Uint8Array(HEADER + S + TRAILER), v = new DataView(p.buffer);
-    p[0] = VERSION | (this.listening ? 0x80 : 0); // top bit: the sender is listening for the phone (Auto)
+    p[0] = (this.rq ? VERSION_RQ : VERSION) | (this.listening ? 0x80 : 0); // top bit: the sender is listening for the phone (Auto)
     v.setUint16(1, this.session);
     v.setUint32(3, this.L);
     v.setUint32(7, id >>> 0);
-    var body = this.body, idx = indicesFor(id >>> 0, this.K, this.session);
-    body.fill(0);
-    for (var i = 0; i < idx.length; i++) xorInto(body, this.chunk(idx[i]));
+    var body = this.body;
+    if (this.rq) this.symbolRQ(id >>> 0);
+    else {
+      var idx = indicesFor(id >>> 0, this.K, this.session);
+      body.fill(0);
+      for (var i = 0; i < idx.length; i++) xorInto(body, this.chunk(idx[i]));
+    }
     p.set(body, HEADER); // the packet's body sits at an odd offset, so it's built aligned and copied in
     v.setUint32(HEADER + S, crc32(p, 0, HEADER + S));
     return p;
@@ -272,10 +343,11 @@
     var v = new DataView(p.buffer, p.byteOffset, p.length);
     var S = p.length - HEADER - TRAILER;
     if (v.getUint32(HEADER + S) !== crc32(p, 0, HEADER + S)) return null;
-    if ((p[0] & 0x7F) !== VERSION) { Beam.otherVersion = p[0] & 0x7F; return null; } // a real Beam packet from an older/newer page
+    var ver = p[0] & 0x7F;
+    if (ver !== VERSION && ver !== VERSION_RQ) { Beam.otherVersion = ver; return null; } // a real Beam packet from an older/newer page
     var L = v.getUint32(3);
     if (L < 13 || L > 64 * 1024 * 1024) return null;
-    return { session: v.getUint16(1), L: L, S: S, K: Math.max(1, Math.ceil(L / S)), id: v.getUint32(7), body: p.subarray(HEADER, HEADER + S), listening: !!(p[0] & 0x80) };
+    return { v: ver, session: v.getUint16(1), L: L, S: S, K: Math.max(1, Math.ceil(L / S)), id: v.getUint32(7), body: p.subarray(HEADER, HEADER + S), listening: !!(p[0] & 0x80) };
   }
 
   /* ---------- Decoder ---------- */
@@ -306,6 +378,8 @@
 
   function Decoder() { this.reset(); }
   Decoder.prototype.reset = function () {
+    if (this.rqh && RQ) { RQ.rq_dec_drop(this.rqh); RQ.rq_free(this.rqbuf, this.S); }
+    this.rqh = 0; this.v = 0;
     this.session = null; this.K = 0; this.S = 0; this.L = 0;
     this.chunks = null; this.known = 0;
     // Packets still waiting on 2+ unknown chunks. Each keeps a count and the XOR of its unknown chunk
@@ -322,7 +396,11 @@
   };
   Decoder.prototype.start = function (pk) {
     this.reset();
-    this.session = pk.session; this.K = pk.K; this.S = pk.S; this.L = pk.L;
+    this.session = pk.session; this.K = pk.K; this.S = pk.S; this.L = pk.L; this.v = pk.v;
+    if (pk.v === VERSION_RQ) { // RaptorQ: rq.wasm keeps the packets and solves each block when it has enough
+      this.rqh = RQ.rq_dec_new(pk.L, pk.S); this.rqbuf = RQ.rq_alloc(pk.S);
+      return;
+    }
     this.chunks = new Array(pk.K).fill(null);
     this.byChunk = new Array(pk.K).fill(null); // lists of waiting packets per chunk, made on first use
     this.miss = new Int32Array(pk.K); this.pos = new Int32Array(pk.K);
@@ -337,9 +415,10 @@
   // Feed one parsed packet. Returns 'new' | 'dup' | 'switched' | 'other' | 'done'.
   Decoder.prototype.push = function (pk) {
     if (!pk) return 'other';
+    if (pk.v === VERSION_RQ && !RQ) return 'other'; // rq.wasm still loading
     var switched = false;
     if (this.session === null) { this.start(pk); }
-    else if (pk.session !== this.session || pk.L !== this.L || pk.S !== this.S) {
+    else if (pk.session !== this.session || pk.L !== this.L || pk.S !== this.S || pk.v !== this.v) {
       // A different transfer. Switch after a few in a row, so one stray frame can't wipe progress.
       if (this.stranger === pk.session) this.strangerHits++; else { this.stranger = pk.session; this.strangerHits = 1; }
       if (this.strangerHits < 3) return 'other';
@@ -349,6 +428,7 @@
     if (this.blob) return 'done';
     this.total++;
     if (!this.seen.add(pk.id)) return 'dup';
+    if (this.rqh) return this.pushRQ(pk, switched);
 
     var idx = indicesFor(pk.id, this.K, this.session), data = new Uint8Array(pk.body), unknown = [];
     for (var i = 0; i < idx.length; i++) {
@@ -370,6 +450,21 @@
     }
     this.finish();
     return this.blob ? 'done' : (switched ? 'switched' : 'new');
+  };
+  Decoder.prototype.pushRQ = function (pk, switched) {
+    this.useful++;
+    var body = new Uint8Array(pk.body); // aligned copy
+    whiten(body, this.session, pk.id);
+    rqMem().set(body, this.rqbuf);
+    if (RQ.rq_dec_add(this.rqh, pk.id, this.rqbuf)) {
+      var r = RQ.rq_dec_result(this.rqh), b = rqMem().slice(r, r + this.L);
+      var blob = unpackBlob(b);
+      RQ.rq_dec_drop(this.rqh); RQ.rq_free(this.rqbuf, this.S); this.rqh = 0; // done: give the memory back
+      if (!blob) { this.reset(); return 'other'; }
+      this.blob = blob; this.known = this.K; this.seen = new SeenSet();
+      return 'done';
+    }
+    return switched ? 'switched' : 'new';
   };
   // Peeling: a chunk is known, so strip it out of every packet that uses it.
   Decoder.prototype.learn = function (first, firstData) {
@@ -467,6 +562,7 @@
   Decoder.prototype.progress = function () {
     if (!this.K) return 0;
     if (this.blob) return 1;
+    if (this.v === VERSION_RQ) return Math.min(0.99, this.useful / this.K);
     return Math.min(0.99, Math.max(this.known / this.K, this.useful / (this.K * 1.04)));
   };
 
@@ -474,7 +570,8 @@
     LINK: LINK, HEADER: HEADER, TRAILER: TRAILER, UNIT: UNIT, UNIT_S: UNIT_S,
     crc32: crc32, enc43: enc43, dec43: dec43, indicesFor: indicesFor,
     packBlob: packBlob, unpackBlob: unpackBlob, capacity: capacity,
-    Encoder: Encoder, Decoder: Decoder, parse: parse, parseBytes: parseBytes
+    Encoder: Encoder, Decoder: Decoder, parse: parse, parseBytes: parseBytes,
+    loadRQ: rqLoad, initRQ: rqInit, hasRQ: function () { return !!RQ; }
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Beam;
   else G.Beam = Beam;
