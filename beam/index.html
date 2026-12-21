@@ -103,7 +103,8 @@ textarea:focus{outline:none;border-color:var(--acc)}
 .beam.fill #qr{border-radius:0}
 .filltip{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:21;padding:9px 16px;border-radius:999px;background:rgba(24,24,28,.9);border:1px solid var(--line2);color:var(--ink);font-size:14px;pointer-events:none;opacity:0;transition:opacity .35s;white-space:nowrap}
 .filltip.on{opacity:1}
-#fs{width:auto;padding:0 14px;gap:8px;grid-auto-flow:column;font-size:14px;font-weight:600}
+#fs,#shrink{width:auto;padding:0 14px;gap:8px;grid-auto-flow:column;font-size:14px;font-weight:600}
+#shrink b{color:var(--acc);font-weight:600}
 .fname{display:grid;gap:2px;min-width:0;max-width:min(420px,90vw)}
 .fname b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fname span{font:400 12px/1.4 var(--mono);color:var(--mute)}
@@ -310,6 +311,7 @@ footer a{color:var(--mute);text-decoration:none}
       <button type="button" role="radio" data-mode="hyper" aria-checked="false">Hyper</button>
       <button type="button" role="radio" data-mode="ludicrous" aria-checked="false">Ludicrous</button>
     </div>
+    <button class="ib" id="shrink" type="button" hidden title="Sends a smaller JPEG copy of the photo (at most 2560 px, without location or other metadata) instead of the original"></button>
     <button class="ib" id="fs" type="button" title="Fill the screen with the code"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Fill</button>
     <button class="stop" id="stop" type="button">Stop</button>
     <p class="bhint" id="bhint">On your phone, <b>open the camera, point it here and tap the link.</b> Keep the whole code in view.</p>
@@ -527,7 +529,38 @@ async function sendFile(f) {
   if (f.size > MAX_BYTES) { $('pickMsg').textContent = `That's ${fmtBytes(f.size)}. Beam tops out at 50 MB.`; return; }
   if (f.size === 0) { $('pickMsg').textContent = 'That file is empty.'; return; }
   const bytes = new Uint8Array(await f.arrayBuffer());
-  startBeam({ kind: 0, name: f.name || 'file', type: f.type || '' }, bytes);
+  await startBeam({ kind: 0, name: f.name || 'file', type: f.type || '' }, bytes);
+  offerSmallerPhoto(f, S.blob);
+}
+// Photos: offer a smaller copy (blastQR's idea of shrinking images before sending). A 12-megapixel
+// phone photo of 3-5 MB is usually 0.5-1 MB as a 2560 px JPEG, so it arrives several times faster.
+// Only offered, never automatic: the copy loses resolution and metadata.
+async function offerSmallerPhoto(f, blob) {
+  $('shrink').hidden = true;
+  if (!/^image\/(jpeg|png|heic|heif|webp|avif|bmp|tiff)$/i.test(f.type || '') || f.size < 300 * 1024) return;
+  const small = await shrinkPhoto(f);
+  if (!small || small.length > f.size * 0.7 || S.blob !== blob) return; // not worth it, or already sending something else
+  const b = $('shrink');
+  b.innerHTML = `Smaller photo <b>${fmtBytes(small.length)}</b>`;
+  b.hidden = false;
+  b.onclick = () => {
+    b.hidden = true;
+    const name = (f.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg';
+    startBeam({ kind: 0, name, type: 'image/jpeg' }, small); // a new transfer: the phone switches over to it
+  };
+}
+async function shrinkPhoto(f) {
+  try {
+    const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' });
+    const k = Math.min(1, 2560 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    const x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); // transparent PNGs: white, not black
+    x.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+    const out = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82));
+    return out ? new Uint8Array(await out.arrayBuffer()) : null;
+  } catch (_) { return null; } // a format this browser can't open (HEIC outside Safari, say)
 }
 function sendText(t) {
   t = (t || '').trim();
@@ -572,6 +605,7 @@ async function startBeam(meta, bytes) {
   $('pickMsg').classList.remove('busy'); $('pickMsg').textContent = '';
   S.blob = B.packBlob({ kind: meta.kind, name: meta.name, type: meta.type, size: bytes.length, deflated: !!(z && z.deflated), zstd: !!(z && z.zstd) }, z ? z.data : bytes);
   await Promise.race([rqReady, new Promise(r => setTimeout(r, 3000))]); // without it: the older LT code
+  if (S.enc && S.enc.close) S.enc.close(); // (sending a new copy over a transfer in progress)
   S.enc = encoderFor();
   S.enc.listening = A.on;
   S.started = performance.now();
@@ -579,6 +613,9 @@ async function startBeam(meta, bytes) {
   $('bName').textContent = meta.kind === 1 ? 'Text' : meta.name;
   show('vBeam');
   updateMeta(bytes.length);
+  // A big file on the default Normal mode would take minutes: point at the faster modes.
+  if (S.mode === MODES.normal && !A.on && S.enc.K / perFrame() / S.mode.fps > 45)
+    $('bhint').innerHTML = 'This takes a while in Normal. <b>Try Mega or Giga: six QR codes at once, about 20 times faster</b>, or Auto to find the fastest your phone can keep up with.';
   layout();
   keepAwake(true);
   cancelAnimationFrame(S.raf);
@@ -817,6 +854,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && S.fill) setFill(fal
 $('stop').addEventListener('click', () => { stopBeam(); show('vPick'); });
 function stopBeam() {
   stopAuto();
+  $('shrink').hidden = true;
   $('speed').querySelectorAll('button').forEach(x => { if (x.dataset.mode === 'auto' && x.getAttribute('aria-checked') === 'true') { x.setAttribute('aria-checked', 'false'); $('speed').querySelector('[data-mode=normal]').setAttribute('aria-checked', 'true'); S.mode = MODES.normal; } });
   cancelAnimationFrame(S.raf); S.raf = 0; S.paused = false;
   if (S.enc && S.enc.close) S.enc.close(); // RaptorQ keeps its blocks in rq.wasm memory
