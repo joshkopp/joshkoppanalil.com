@@ -289,6 +289,29 @@ h1 .acc{color:var(--acc)}
 .rm-ft span+span b{color:#ff6f61}
 @keyframes rmFt{0%,40%{opacity:.2}50%,92%{opacity:1}100%{opacity:.2}}
 
+/* Address to 3D: graphite night, a white model floating over a glow */
+.t-a3{--c-bg:#101012;--c-pv:radial-gradient(70% 80% at 50% 62%,#202024,#09090a 72%);--c-ink:#f4f4f1;--c-mute:#9a9a96;--c-acc:#d6ff3d;--c-on:#1a2100;--c-line:rgba(255,255,255,.1);--c-glow:rgba(214,255,61,.3);
+  --c-h:"Archivo",system-ui,sans-serif;--c-hw:800;--c-b:"Archivo",system-ui,sans-serif;--c-m:"IBM Plex Mono",ui-monospace,monospace}
+.t-a3 h3{letter-spacing:-.03em}
+.a3{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:2cqw;padding:5cqw 6cqw}
+.a3-q{justify-self:start;display:flex;align-items:center;gap:1.6cqw;padding:1.4cqw 2.4cqw;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);font:500 max(10px,2.3cqw)/1 "IBM Plex Mono",monospace;color:#f4f4f1;white-space:nowrap}
+.a3-q span{display:inline-block;overflow:hidden;width:0;animation:a3Type 7s steps(16) infinite}
+.a3-q i{width:1px;height:1.1em;background:#d6ff3d;animation:blink 1s steps(2) infinite}
+@keyframes a3Type{0%{width:0}22%,100%{width:16ch}}
+.a3 svg{width:100%;height:100%;display:block;overflow:visible}
+.a3-b{animation:a3Float 4.2s ease-in-out infinite}
+.a3-b g{opacity:0;transform-box:view-box;animation:a3Rise 7s var(--ease) infinite}
+.a3-b g:nth-child(2){animation-delay:.25s}.a3-b g:nth-child(3){animation-delay:.5s}.a3-b g:nth-child(4){animation-delay:.7s}
+.a3-t{fill:#f4f4f1}.a3-l{fill:#c9c8c2}.a3-r{fill:#8f8e89}
+.a3-b polygon{stroke:#111;stroke-width:.6;stroke-linejoin:round}
+.a3-sp{stroke:#f4f4f1;stroke-width:1.6;stroke-linecap:round}
+@keyframes a3Float{50%{transform:translateY(-5px)}}
+@keyframes a3Rise{0%,24%{opacity:0;transform:translateY(14px)}34%,92%{opacity:1;transform:none}100%{opacity:0}}
+.a3-glow{fill:url(#a3g);animation:a3Glow 4.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes a3Glow{50%{transform:scale(.86);opacity:.7}}
+.a3-ft{display:flex;justify-content:space-between;gap:12px;font:500 max(9px,1.7cqw)/1 "IBM Plex Mono",monospace;letter-spacing:.08em;text-transform:uppercase;color:#9a9a96;animation:rmFt 7s infinite}
+.a3-ft b{font-weight:500;color:#d6ff3d}
+
 /* Beam: black room, a flashing code, a phone catching it */
 .t-bm{--c-bg:#0e0e11;--c-pv:radial-gradient(80% 90% at 30% 50%,#1b1a12,#09090b 70%);--c-ink:#f5f3ee;--c-mute:#9b9aa3;--c-acc:#ffe14d;--c-on:#1c1700;--c-line:rgba(255,255,255,.1);--c-glow:rgba(255,225,77,.35);
   --c-h:"Instrument Sans",system-ui,sans-serif;--c-hw:700;--c-b:"Instrument Sans",system-ui,sans-serif;--c-m:"Martian Mono",ui-monospace,monospace}
@@ -577,6 +600,27 @@ footer a{color:var(--ink)}footer a:hover{color:var(--acc-2)}
       <div class="tx">
         <h3><span>Beam</span></h3>
         <p class="desc">Send a file from your screen to your phone with nothing but light. My own 64-color barcode with LDPC error correction, a decoder that learns each camera's blur and color mixing frame by frame, and an Auto mode where the phone chirps back how it's doing. No Wi-Fi, no app, no cable.</p>
+        <span class="go">Open <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
+      </div>
+    </a>
+    <a data-cursor="open" class="card t-a3 feat rev" data-t="address to 3d building model floating three.js webgl openstreetmap osm overpass nominatim geocoding map architecture skyscraper house extrude roof glb export us address" href="/building/">
+      <div class="pv" aria-hidden="true"><div class="a3">
+  <div class="a3-q"><span>350 5th Ave, NY</span><i></i></div>
+  <svg viewBox="30 -16 240 190" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+    <defs><radialGradient id="a3g"><stop offset="0" stop-color="#d6ff3d" stop-opacity=".45"/><stop offset=".55" stop-color="#d6ff3d" stop-opacity=".1"/><stop offset="1" stop-color="#d6ff3d" stop-opacity="0"/></radialGradient></defs>
+    <ellipse class="a3-glow" cx="150" cy="164" rx="70" ry="14"/>
+    <g class="a3-b">
+      <g><polygon class="a3-l" points="102.7,113.8 157.3,145.3 157.3,124.3 102.7,92.8"/><polygon class="a3-r" points="197.3,122.2 157.3,145.3 157.3,124.3 197.3,101.2"/><polygon class="a3-t" points="142.7,69.7 197.3,101.2 157.3,124.3 102.7,92.8"/></g>
+      <g><polygon class="a3-l" points="120.9,94.9 153.6,113.8 153.6,50.8 120.9,31.9"/><polygon class="a3-r" points="179.1,99.1 153.6,113.8 153.6,50.8 179.1,36.1"/><polygon class="a3-t" points="146.4,17.2 179.1,36.1 153.6,50.8 120.9,31.9"/></g>
+      <g><polygon class="a3-l" points="133.6,33.0 151.8,43.5 151.8,24.5 133.6,14.0"/><polygon class="a3-r" points="166.4,35.0 151.8,43.5 151.8,24.5 166.4,16.1"/><polygon class="a3-t" points="148.2,5.6 166.4,16.1 151.8,24.5 133.6,14.0"/></g>
+      <g><line class="a3-sp" x1="150" y1="15" x2="150" y2="-4"/></g>
+    </g>
+  </svg>
+  <div class="a3-ft"><span>height <b>443 m</b></span><span>parts <b>3</b></span></div>
+</div><i class="wp"></i></div>
+      <div class="tx">
+        <h3><span>Address → 3D</span></h3>
+        <p class="desc">Type any US address and that building floats up as a 3D model you can spin. It pulls the outline, height and roof from OpenStreetMap, builds skyscrapers section by section, and lets you download the model.</p>
         <span class="go">Open <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 10 10 2M4 2h6v6"/></svg></span>
       </div>
     </a>

@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b0b0c">
+<title>Address to 3D: any US building as a 3D model · Josh Koppanalil</title>
+<meta name="description" content="Type any US address and get a floating 3D model of that building you can spin and download, built from OpenStreetMap data. Built by Josh Koppanalil.">
+<link rel="canonical" href="https://joshkoppanalil.com/building/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Address to 3D: any US building as a 3D model">
+<meta property="og:description" content="Type an address, watch that building float up in 3D. Spin it, then download it.">
+<meta property="og:url" content="https://joshkoppanalil.com/building/">
+<meta property="og:image" content="https://joshkoppanalil.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script data-goatcounter="https://joshkopp.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0b0c;--ink:#f2f2f0;--dim:#8d8d8a;--line:#2b2b2e;--panel:rgba(18,18,20,.82)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+header{position:fixed;top:0;left:0;right:0;padding:16px 16px 0;display:flex;flex-direction:column;gap:10px;z-index:2;pointer-events:none}
+header>*{pointer-events:auto}
+h1{margin:0;font-weight:800;font-size:clamp(24px,4.5vw,40px);letter-spacing:-.02em;line-height:1.05;pointer-events:none}
+h1 span{color:var(--dim);font-weight:400}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;max-width:640px}
+.all{font-size:14px;font-weight:600;color:var(--dim);text-decoration:none;padding:10px 0}
+.all:hover{color:var(--ink)}
+form{display:flex;gap:8px;max-width:640px}
+input{flex:1;font:inherit;font-size:16px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+input:focus{outline:2px solid var(--ink);outline-offset:1px}
+button,.btn{font:inherit;font-size:15px;font-weight:600;padding:0 16px;min-height:44px;border-radius:12px;border:0;background:var(--ink);color:var(--bg);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,.btn:focus-visible,.chip:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;max-width:100%}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;font-size:13px;font-weight:600;padding:0 12px;min-height:34px;border-radius:99px;background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+#status{font-size:14px;color:var(--dim);min-height:21px}
+#status.err{color:#ff8a7a}
+#status .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ink);margin-right:8px;vertical-align:1px;animation:p 1s ease-in-out infinite}
+@keyframes p{50%{opacity:.2}}
+
+#info{position:fixed;left:16px;bottom:16px;width:min(360px,calc(100% - 32px));background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);z-index:2;transition:opacity .3s,transform .3s}
+#info[hidden]{display:block;opacity:0;transform:translateY(12px);pointer-events:none}
+#info h2{margin:0 0 2px;font-size:19px;line-height:1.2;font-weight:800}
+#addr{margin:0 0 12px;font-size:13px;color:var(--dim);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 14px}
+dl div{border-top:1px solid var(--line);padding-top:6px}
+dt{font-size:13px;color:var(--dim)}
+dd{margin:0;font-weight:600;font-size:16px;line-height:1.25}
+dd small{display:block;font-weight:400;font-size:13px;color:var(--dim)}
+#note{font-size:13px;color:var(--dim);margin:-6px 0 12px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+#credit{position:fixed;right:10px;bottom:8px;font-size:13px;color:var(--dim);z-index:1}
+#credit a{color:inherit}
+#hint{position:fixed;right:16px;bottom:34px;font-size:13px;color:var(--dim);z-index:1}
+@media(max-width:600px){#hint{display:none}#info{bottom:36px}#credit{left:16px;right:auto}}
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<header>
+  <div class="top"><h1>Address <span>→</span> 3D</h1><a class="all" href="/allproj/">All projects</a></div>
+  <form id="f" autocomplete="off">
+    <input id="q" type="search" placeholder="Any US address, e.g. 350 5th Ave, New York" aria-label="US address" enterkeyhint="go">
+    <button id="go" type="submit">Build</button>
+  </form>
+  <div class="chips" id="chips"></div>
+  <div id="status">Type an address. The model is built from OpenStreetMap data.</div>
+</header>
+
+<section id="info" hidden aria-live="polite">
+  <h2 id="name"></h2>
+  <p id="addr"></p>
+  <dl>
+    <div><dt>Height</dt><dd id="h"></dd></div>
+    <div><dt>Floors</dt><dd id="lv"></dd></div>
+    <div><dt>Type</dt><dd id="type"></dd></div>
+  </dl>
+  <p id="note"></p>
+  <div class="row">
+    <button id="dl" type="button">Download .glb</button>
+    <a id="osm" class="btn ghost" target="_blank" rel="noopener">View on OSM</a>
+  </div>
+</section>
+
+<div id="hint">Drag to spin · scroll to zoom</div>
+<div id="credit">Data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+{
+/* ---------- UI ---------- */
+const $ = id => document.getElementById(id);
+const EXAMPLES = [
+  ['Empire State Building', '350 5th Ave, New York, NY'],
+  ['Willis Tower', '233 S Wacker Dr, Chicago, IL'],
+  ['White House', '1600 Pennsylvania Ave NW, Washington, DC'],
+  ['Flatiron Building', '175 5th Ave, New York, NY'],
+];
+$('chips').innerHTML = EXAMPLES.map((e, i) => `<button class="chip" type="button" data-i="${i}">${e[0]}</button>`).join('');
+$('chips').addEventListener('click', e => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  $('q').value = EXAMPLES[+b.dataset.i][1];
+  run($('q').value);
+});
+$('f').addEventListener('submit', e => { e.preventDefault(); const v = $('q').value.trim(); if (v) { $('q').blur(); run(v); } });
+
+function status(msg, kind) {
+  const s = $('status');
+  s.className = kind === 'err' ? 'err' : '';
+  s.innerHTML = kind === 'busy' ? '<span class="dot"></span>' : '';
+  s.append(msg);
+}
+
+/* ---------- data: geocode + Overpass ---------- */
+async function geocode(q) {
+  const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (m) return { lat: +m[1], lon: +m[2], label: q, house: null };
+  const url = 'https://nominatim.openstreetmap.org/search?' + new URLSearchParams({
+    q, format: 'jsonv2', countrycodes: 'us', limit: '1', addressdetails: '1', 'accept-language': 'en'
+  });
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`Address lookup failed (${r.status}). Try again in a few seconds.`);
+  const j = await r.json();
+  if (!j.length) throw new Error("Couldn't find that address in the US.");
+  const g = j[0];
+  return { lat: +g.lat, lon: +g.lon, label: g.display_name, house: g.address?.house_number || null };
+}
+
+const OVERPASS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+];
+async function overpass(query) {
+  let last;
+  for (const u of OVERPASS) {
+    try {
+      const r = await fetch(u, { method: 'POST', body: new URLSearchParams({ data: query }) });
+      if (r.ok) return await r.json();
+      last = new Error(`Map server busy (${r.status}). Try again in a moment.`);
+    } catch (e) { last = e; }
+  }
+  throw last || new Error('Map servers unreachable.');
+}
+
+/* ---------- geometry helpers (local meters, x = east, y = north) ---------- */
+const eq = (a, b) => Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9;
+
+function joinRings(ways) {
+  const pool = ways.map(w => w.slice()), rings = [];
+  while (pool.length) {
+    let cur = pool.shift(), guard = 0;
+    while (!eq(cur[0], cur[cur.length - 1]) && guard++ < 2000) {
+      const end = cur[cur.length - 1];
+      const i = pool.findIndex(w => eq(w[0], end) || eq(w[w.length - 1], end));
+      if (i < 0) break;
+      let w = pool.splice(i, 1)[0];
+      if (!eq(w[0], end)) w = w.reverse();
+      cur = cur.concat(w.slice(1));
+    }
+    if (cur.length >= 4 && eq(cur[0], cur[cur.length - 1])) rings.push(cur);
+  }
+  return rings;
+}
+
+function toFeature(el) {
+  const pts = g => (g || []).filter(Boolean).map(p => [p.lon, p.lat]);
+  let outers = [], inners = [];
+  if (el.type === 'way') {
+    const r = pts(el.geometry);
+    if (r.length >= 4 && eq(r[0], r[r.length - 1])) outers = [r];
+  } else if (el.type === 'relation') {
+    const o = [], n = [];
+    for (const m of el.members || []) if (m.type === 'way' && m.geometry) (m.role === 'inner' ? n : o).push(pts(m.geometry));
+    outers = joinRings(o); inners = joinRings(n);
+  }
+  if (!outers.length) return null;
+  return { id: el.id, type: el.type, tags: el.tags || {}, outers, inners };
+}
+
+function projector(lat0, lon0) {
+  const kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110540;
+  const p = ([lon, lat]) => [(lon - lon0) * kx, (lat - lat0) * ky];
+  const ring = r => {
+    const out = [];
+    for (const q of r.map(p)) if (!out.length || Math.hypot(q[0] - out[out.length - 1][0], q[1] - out[out.length - 1][1]) > 0.01) out.push(q);
+    if (out.length > 1 && eq(out[0], out[out.length - 1])) out.pop();
+    return out;
+  };
+  return f => ({ ...f, P: { outers: f.outers.map(ring).filter(r => r.length >= 3), inners: f.inners.map(ring).filter(r => r.length >= 3) } });
+}
+
+const area = r => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] + r[i][0]) * (r[j][1] - r[i][1]); return Math.abs(a / 2); };
+function inRing(pt, r) {
+  let c = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i], [xj, yj] = r[j];
+    if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+function distRing(pt, r) {
+  let d = Infinity;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [ax, ay] = r[j], [bx, by] = r[i], dx = bx - ax, dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((pt[0] - ax) * dx + (pt[1] - ay) * dy) / (dx * dx + dy * dy || 1)));
+    d = Math.min(d, Math.hypot(pt[0] - ax - t * dx, pt[1] - ay - t * dy));
+  }
+  return d;
+}
+const centroid = r => { let x = 0, y = 0; for (const p of r) { x += p[0]; y += p[1]; } return [x / r.length, y / r.length]; };
+const fArea = f => f.P.outers.reduce((s, r) => s + area(r), 0);
+
+function pickBuilding(feats, house) {
+  const O = [0, 0];
+  const dist = f => f.P.outers.some(r => inRing(O, r)) ? 0 : Math.min(...f.P.outers.map(r => distRing(O, r)));
+  if (house) {
+    const m = feats.filter(f => f.tags['addr:housenumber'] === house).sort((a, b) => dist(a) - dist(b));
+    if (m.length) return m[0];
+  }
+  const inside = feats.filter(f => dist(f) === 0).sort((a, b) => fArea(a) - fArea(b));
+  if (inside.length) return inside[0];
+  return feats.slice().sort((a, b) => dist(a) - dist(b))[0] || null;
+}
+
+/* ---------- OSM tags -> dimensions ---------- */
+const LV = 3.2;
+const num = v => { const n = parseFloat(v); return isFinite(n) ? n : null; };
+function len(v) {
+  if (v == null) return null;
+  const s = String(v).trim().toLowerCase().replace(',', '.');
+  let m = s.match(/^(\d+(?:\.\d+)?)\s*'\s*(?:(\d+(?:\.\d+)?)\s*")?$/);
+  if (m) return (+m[1] + (m[2] ? +m[2] / 12 : 0)) * 0.3048;
+  m = s.match(/^(-?\d+(?:\.\d+)?)\s*(m|meters?|metres?|ft|feet|foot)?$/);
+  if (!m) return num(s);
+  return /^f/.test(m[2] || '') ? +m[1] * 0.3048 : +m[1];
+}
+const GABLE_GUESS = new Set(['house', 'detached', 'semidetached_house', 'bungalow', 'cabin', 'farm', 'terrace', 'garage', 'shed', 'hut', 'barn']);
+const LOW = new Set([...GABLE_GUESS, 'residential', 'garages', 'carport', 'roof', 'kiosk', 'church', 'chapel']);
+
+function dims(t) {
+  const kind = t.building && t.building !== 'yes' ? t.building : (t['building:part'] && t['building:part'] !== 'yes' ? t['building:part'] : '');
+  let h = len(t.height), minH = len(t.min_height);
+  const lv = num(t['building:levels']), mlv = num(t['building:min_level']);
+  const hTag = h != null;
+  let shape = (t['roof:shape'] || '').toLowerCase(), roofGuess = false, est = false;
+  if (!shape && GABLE_GUESS.has(kind)) { shape = 'gabled'; roofGuess = true; }
+  if (minH == null) minH = mlv != null ? mlv * LV : 0;
+  let wall;
+  if (hTag) wall = h;
+  else if (lv != null) wall = Math.max(lv, 1) * LV;
+  else { est = true; wall = (LOW.has(kind) || roofGuess ? 2 : 3) * LV; }
+  const rh = len(t['roof:height']) ?? (num(t['roof:levels']) != null ? num(t['roof:levels']) * LV : null);
+  return { kind, wall, minH, hTag, shape, rh, roofGuess, est, levels: lv, wallColor: t['building:colour'], roofColor: t['roof:colour'] };
+}
+
+/* ---------- mesh building ---------- */
+const V = (p, y) => new THREE.Vector3(p[0], y, -p[1]);   // local (east,north) + height -> three
+function triGeo(tris) {
+  const a = [];
+  for (const t of tris) for (const v of t) a.push(v.x, v.y, v.z);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3));
+  g.computeVertexNormals();
+  return g;
+}
+const quad = (a, b, c, d) => [[a, b, c], [a, c, d]];
+
+function quadRoof(r, base, top, hipped) {
+  let [a, b, c, d] = r;
+  const L = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+  if (L(b, c) > L(a, b)) [a, b, c, d] = [b, c, d, a];          // ab = long side
+  const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+  let r1 = mid(b, c), r2 = mid(d, a);
+  if (hipped) {
+    const ridge = L(r1, r2), inset = Math.min(L(b, c) / 2, ridge / 2);
+    const ux = (r2[0] - r1[0]) / (ridge || 1), uy = (r2[1] - r1[1]) / (ridge || 1);
+    r1 = [r1[0] + ux * inset, r1[1] + uy * inset];
+    r2 = [r2[0] - ux * inset, r2[1] - uy * inset];
+  }
+  const A = V(a, base), B = V(b, base), C = V(c, base), D = V(d, base), R1 = V(r1, top), R2 = V(r2, top);
+  return triGeo([...quad(A, B, R1, R2), ...quad(C, D, R2, R1), [B, C, R1], [D, A, R2]]);
+}
+
+function stackRoof(r, base, rh, dome) {
+  const c = centroid(r), steps = dome ? 8 : 1, tris = [];
+  const ringAt = k => {
+    const t = k / steps, s = dome ? Math.cos(t * Math.PI / 2) : 1 - t, y = base + rh * (dome ? Math.sin(t * Math.PI / 2) : t);
+    return r.map(p => V([c[0] + (p[0] - c[0]) * s, c[1] + (p[1] - c[1]) * s], y));
+  };
+  let lo = ringAt(0);
+  for (let k = 1; k <= steps; k++) {
+    const hi = ringAt(k);
+    for (let i = 0; i < r.length; i++) {
+      const j = (i + 1) % r.length;
+      if (k === steps) tris.push([lo[i], lo[j], hi[i]]);
+      else tris.push(...quad(lo[i], lo[j], hi[j], hi[i]));
+    }
+    lo = hi;
+  }
+  return triGeo(tris);
+}
+
+function simplifyQuad(r) {      // drop near-collinear points so 5–6 point rectangles still count as quads
+  const out = r.filter((p, i) => {
+    const a = r[(i - 1 + r.length) % r.length], b = r[(i + 1) % r.length];
+    const v1 = [p[0] - a[0], p[1] - a[1]], v2 = [b[0] - p[0], b[1] - p[1]];
+    const cross = Math.abs(v1[0] * v2[1] - v1[1] * v2[0]) / ((Math.hypot(...v1) * Math.hypot(...v2)) || 1);
+    return cross > 0.08;
+  });
+  return out.length >= 3 ? out : r;
+}
+
+const WALL = '#e8e6e1', ROOF = '#b5b1a8';
+function colorOf(s, fallback) {
+  const c = new THREE.Color(fallback);
+  if (s) { const ctx = colorOf.ctx ||= document.createElement('canvas').getContext('2d'); ctx.fillStyle = '#010203'; ctx.fillStyle = s; if (ctx.fillStyle !== '#010203') c.setStyle(ctx.fillStyle); }
+  return c;
+}
+
+function meshFeature(f, opts = {}) {
+  const d = dims(f.tags), group = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({ color: colorOf(d.wallColor, WALL), roughness: .85, metalness: 0 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: colorOf(d.roofColor, opts.flatRoofColor ? WALL : ROOF), roughness: .9, side: THREE.DoubleSide });
+  const lineMat = new THREE.LineBasicMaterial({ color: 0x111111, transparent: true, opacity: .35 });
+  let maxTop = 0;
+
+  for (const outer of f.P.outers) {
+    const holes = f.P.inners.filter(h => inRing(h[0], outer));
+    const q = holes.length ? outer : simplifyQuad(outer);
+    const short = (() => { const b = new THREE.Box2().setFromPoints(outer.map(p => new THREE.Vector2(...p))); const s = b.getSize(new THREE.Vector2()); return Math.min(s.x, s.y); })();
+
+    let shape = d.shape;
+    const roofable = !holes.length && ['gabled', 'hipped', 'pyramidal', 'dome', 'onion', 'cone', 'half-hipped', 'gambrel', 'mansard'].includes(shape);
+    if (roofable && (shape === 'gabled' || shape === 'hipped' || shape === 'half-hipped' || shape === 'gambrel' || shape === 'mansard') && q.length !== 4) shape = 'pyramidal';
+    let rh = roofable ? (d.rh ?? Math.min(short * (shape === 'dome' ? .5 : .35), shape === 'dome' ? 30 : 5)) : 0;
+    let wallTop = d.hTag ? d.wall - rh : d.wall;
+    if (wallTop < d.minH + 1) { wallTop = d.minH + Math.max(1, (d.wall - d.minH) * .6); rh = Math.max(0, (d.hTag ? d.wall : wallTop + rh) - wallTop); }
+
+    const s = new THREE.Shape(outer.map(p => new THREE.Vector2(p[0], p[1])));
+    for (const h of holes) s.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(p[0], p[1]))));
+    const g = new THREE.ExtrudeGeometry(s, { depth: Math.max(.2, wallTop - d.minH), bevelEnabled: false, steps: 1 });
+    g.rotateX(-Math.PI / 2); g.translate(0, d.minH, 0);
+    const m = new THREE.Mesh(g, wallMat); m.castShadow = m.receiveShadow = true;
+    group.add(m, new THREE.LineSegments(new THREE.EdgesGeometry(g, 25), lineMat));
+
+    if (roofable && rh > .2) {
+      const rg = (shape === 'gabled' || shape === 'hipped' || shape === 'half-hipped' || shape === 'gambrel' || shape === 'mansard')
+        ? quadRoof(q, wallTop, wallTop + rh, shape !== 'gabled')
+        : stackRoof(outer, wallTop, rh, shape === 'dome' || shape === 'onion');
+      const rm = new THREE.Mesh(rg, roofMat); rm.castShadow = rm.receiveShadow = true;
+      group.add(rm, new THREE.LineSegments(new THREE.EdgesGeometry(rg, 25), lineMat));
+    }
+    maxTop = Math.max(maxTop, wallTop + rh);
+  }
+  return { group, top: maxTop, d };
+}
+
+/* ---------- scene ---------- */
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: false });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0b0c);
+const camera = new THREE.PerspectiveCamera(35, 1, .1, 20000);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.autoRotate = true; controls.autoRotateSpeed = .8; controls.enablePan = false;
+const stopSpin = () => { controls.autoRotate = false; clearTimeout(stopSpin.t); stopSpin.t = setTimeout(() => controls.autoRotate = true, 6000); };
+controls.addEventListener('start', stopSpin);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x303034, 1.4));
+const sun = new THREE.DirectionalLight(0xffffff, 2.4);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0005; sun.shadow.normalBias = .02;
+scene.add(sun, sun.target);
+const rim = new THREE.DirectionalLight(0x9fb4ff, .6); scene.add(rim);
+
+const blobTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(.5, 'rgba(255,255,255,.16)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
+})();
+const blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: .22 }));
+blob.rotation.x = -Math.PI / 2; scene.add(blob);
+
+const holder = new THREE.Group(); scene.add(holder);
+let model = null, size = 10, lift = 2, born = 0;
+
+function setModel(group) {
+  if (model) { holder.remove(model); model.traverse(o => { o.geometry?.dispose(); }); }
+  const box = new THREE.Box3().setFromObject(group), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
+  group.position.set(-c.x, -box.min.y, -c.z);
+  model = new THREE.Group(); model.add(group); holder.add(model);
+  size = Math.max(s.x, s.y, s.z); lift = size * .12; born = performance.now();
+
+  const foot = Math.hypot(s.x, s.z) * 1.15;
+  blob.scale.set(foot, foot, 1);
+
+  const { frac } = band();
+  const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const fit = Math.min(Math.atan(tv * frac), Math.atan(tv * camera.aspect * .92));
+  const r = Math.hypot(s.x, s.y, s.z) / 2, dist = r / Math.sin(fit) * 1.02;
+  const target = new THREE.Vector3(0, lift + s.y / 2, 0);
+  controls.target.copy(target);
+  const dir = new THREE.Vector3(1, .55, 1.25).normalize();
+  camera.position.copy(target).addScaledVector(dir, dist);
+  camera.near = dist / 200; camera.far = dist * 20; camera.updateProjectionMatrix();
+  controls.minDistance = r * .6; controls.maxDistance = dist * 4;
+
+  const sh = Math.max(s.x, s.y, s.z) * .9;
+  Object.assign(sun.shadow.camera, { left: -sh, right: sh, top: sh, bottom: -sh, near: .1, far: sh * 8 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.position.set(sh * 1.2, sh * 2.4, sh * 1.6); sun.target.position.set(0, lift, 0);
+  rim.position.set(-sh * 2, sh, -sh * 2);
+}
+
+// the free strip between the header and the info card, so the model sits there instead of under the UI
+function band() {
+  const h = innerHeight, top = document.querySelector('header').getBoundingClientRect().bottom + 8;
+  const info = $('info'), wide = innerWidth > 900;
+  const bottom = !info.hidden && !wide ? h - info.getBoundingClientRect().top + 8 : 40;
+  const free = Math.max(h * .3, h - top - bottom);
+  return { frac: free / h, offY: h / 2 - (top + free / 2) };
+}
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h;
+  camera.setViewOffset(w, h, 0, band().offY, w, h);
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (reduce) controls.autoRotate = false;
+renderer.setAnimationLoop(t => {
+  const k = reduce ? 0 : Math.sin(t / 900);
+  holder.position.y = lift + k * size * .025;
+  blob.material.opacity = .2 - k * .05;
+  blob.scale.z = 1;
+  const a = Math.min(1, (performance.now() - born) / 700), e = reduce ? 1 : 1 + 2.2 * Math.pow(a - 1, 3) + 1.2 * Math.pow(a - 1, 2);
+  if (model) model.scale.setScalar(Math.max(.001, e));
+  controls.update();
+  renderer.render(scene, camera);
+});
+
+/* placeholder house so the page isn't empty */
+{
+  const f = { tags: { building: 'house', 'building:levels': '2' }, P: { outers: [[[-6, -4.5], [6, -4.5], [6, 4.5], [-6, 4.5]]], inners: [] } };
+  setModel(meshFeature(f).group);
+}
+
+/* ---------- main flow ---------- */
+let runId = 0, current = null;
+async function run(q) {
+  const id = ++runId;
+  $('go').disabled = true;
+  try {
+    status('Finding the address…', 'busy');
+    const geo = await geocode(q);
+    if (id !== runId) return;
+
+    status('Pulling building data…', 'busy');
+    const { lat, lon } = geo;
+    const j = await overpass(`[out:json][timeout:25];
+is_in(${lat},${lon})->.a;
+(way(pivot.a)["building"];rel(pivot.a)["building"];
+ way(around:45,${lat},${lon})["building"];rel(around:45,${lat},${lon})["building"];);
+out geom;`);
+    if (id !== runId) return;
+    const P = projector(lat, lon);
+    const seen = new Set();
+    const feats = (j.elements || []).filter(e => !seen.has(e.type + e.id) && seen.add(e.type + e.id) && e.tags?.building !== 'no')
+      .map(toFeature).filter(Boolean).map(P).filter(f => f.P.outers.length);
+    const b = pickBuilding(feats, geo.house);
+    if (!b) throw new Error('No building is mapped at that spot in OpenStreetMap yet.');
+
+    status('Checking for building parts…', 'busy');
+    let lats = [], lons = [];
+    for (const r of b.outers) for (const [x, y] of r) { lons.push(x); lats.push(y); }
+    const pad = .0002, bb = [Math.min(...lats) - pad, Math.min(...lons) - pad, Math.max(...lats) + pad, Math.max(...lons) + pad].map(v => v.toFixed(7)).join(',');
+    let parts = [];
+    try {
+      const pj = await overpass(`[out:json][timeout:25];(way["building:part"](${bb});rel["building:part"](${bb}););out geom;`);
+      parts = (pj.elements || []).filter(e => e.tags?.['building:part'] !== 'no').map(toFeature).filter(Boolean).map(P)
+        .filter(f => f.P.outers.length && b.P.outers.some(r => inRing(centroid(f.P.outers[0]), r)));
+    } catch { /* parts are a bonus; fall back to the outline */ }
+    if (id !== runId) return;
+
+    status('Building the model…', 'busy');
+    const g = new THREE.Group();
+    let top = 0;
+    if (parts.length) for (const p of parts) { const m = meshFeature(p); g.add(m.group); top = Math.max(top, m.top); }
+    const main = meshFeature(b);
+    if (!parts.length) { g.add(main.group); top = main.top; }
+    g.name = b.tags.name || 'building';
+    showInfo(b, main.d, top, parts.length, geo);
+    resize();
+    setModel(g);
+    current = { b, geo, g };
+    status(parts.length ? `Built from ${parts.length} mapped parts.` : 'Done. Drag to spin it.');
+  } catch (e) {
+    if (id !== runId) return;
+    status(e.message || 'Something went wrong.', 'err');
+  } finally {
+    if (id === runId) $('go').disabled = false;
+  }
+}
+
+function showInfo(b, d, top, nParts, geo) {
+  const t = b.tags, street = [t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' ');
+  $('name').textContent = t.name || street || geo.label.split(',').slice(0, 2).join(',');
+  $('addr').textContent = geo.label;
+  const ft = Math.round(top / .3048);
+  $('h').innerHTML = '';
+  $('h').append(`${top < 20 ? top.toFixed(1) : Math.round(top)} m`);
+  const sm = document.createElement('small'); sm.textContent = `${ft} ft${d.est && !nParts ? ' · est.' : ''}`; $('h').append(sm);
+  $('lv').textContent = d.levels != null ? String(d.levels) : '—';
+  const kind = (d.kind || 'building').replace(/_/g, ' ');
+  $('type').textContent = kind.charAt(0).toUpperCase() + kind.slice(1);
+  const notes = [];
+  if (d.est && !nParts) notes.push('No height is mapped, so it’s estimated.');
+  if (d.roofGuess && !nParts) notes.push('Roof shape is a guess.');
+  $('note').textContent = notes.join(' ');
+  $('note').hidden = !notes.length;
+  $('osm').href = `https://www.openstreetmap.org/${b.type}/${b.id}`;
+  $('info').hidden = false;
+}
+
+$('dl').addEventListener('click', () => {
+  if (!current) return;
+  const btn = $('dl'); btn.disabled = true;
+  const meshes = new THREE.Group();
+  current.g.updateMatrixWorld(true);
+  const inv = current.g.matrixWorld.clone().invert();
+  current.g.traverse(o => { if (o.isMesh) meshes.add(new THREE.Mesh(o.geometry.clone().applyMatrix4(inv.clone().multiply(o.matrixWorld)), o.material)); });
+  new GLTFExporter().parse(meshes, buf => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([buf], { type: 'model/gltf-binary' }));
+    a.download = ((current.b.tags.name || 'building').replace(/[^\w\- ]+/g, '').trim() || 'building') + '.glb';
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    btn.disabled = false;
+  }, err => { status('Export failed: ' + err.message, 'err'); btn.disabled = false; }, { binary: true });
+});
+
+/* deep link: ?a=address */
+const pre = new URLSearchParams(location.search).get('a');
+if (pre) { $('q').value = pre; run(pre); }
+}
+</script>
+</body>
+</html>
