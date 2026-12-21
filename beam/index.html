@@ -97,6 +97,13 @@ textarea:focus{outline:none;border-color:var(--acc)}
 .qrbox{display:grid;place-items:center;min-height:0}
 #qr{display:block;background:#fff;border-radius:6px;image-rendering:pixelated}
 .binfo{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px 22px;padding-top:14px}
+/* Fill: nothing but the code, as big as the screen allows (turned sideways when that's bigger) */
+.beam.fill{grid-template-rows:minmax(0,1fr);padding:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));cursor:none}
+.beam.fill .binfo{display:none}
+.beam.fill #qr{border-radius:0}
+.filltip{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:21;padding:9px 16px;border-radius:999px;background:rgba(24,24,28,.9);border:1px solid var(--line2);color:var(--ink);font-size:14px;pointer-events:none;opacity:0;transition:opacity .35s;white-space:nowrap}
+.filltip.on{opacity:1}
+#fs{width:auto;padding:0 14px;gap:8px;grid-auto-flow:column;font-size:14px;font-weight:600}
 .fname{display:grid;gap:2px;min-width:0;max-width:min(420px,90vw)}
 .fname b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fname span{font:400 12px/1.4 var(--mono);color:var(--mute)}
@@ -288,6 +295,7 @@ footer a{color:var(--mute);text-decoration:none}
 <!-- send: beaming -->
 <section class="beam" id="vBeam" hidden>
   <div class="qrbox" id="qrbox"><canvas id="qr" aria-label="Flashing code carrying your file"></canvas></div>
+  <div class="filltip" id="fillTip" aria-live="polite">Tap anywhere to exit</div>
   <div class="binfo">
     <div class="fname"><b id="bName"></b><span id="bMeta"></span></div>
     <div class="seg" role="radiogroup" aria-label="Speed" id="speed">
@@ -301,7 +309,7 @@ footer a{color:var(--mute);text-decoration:none}
       <button type="button" role="radio" data-mode="hyper" aria-checked="false">Hyper</button>
       <button type="button" role="radio" data-mode="ludicrous" aria-checked="false">Ludicrous</button>
     </div>
-    <button class="ib" id="fs" type="button" aria-label="Fullscreen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button class="ib" id="fs" type="button" title="Fill the screen with the code"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Fill</button>
     <button class="stop" id="stop" type="button">Stop</button>
     <p class="bhint" id="bhint">On your phone, <b>open the camera, point it here and tap the link.</b> Keep the whole code in view.</p>
   </div>
@@ -546,7 +554,7 @@ const MODES = {
   ludicrous: { fps: 30, tiles: [14, 8], levels: 4, hint: 'Ludicrous: 64 colors, 111 tiles a frame. <b>Needs a recent phone with a sharp camera. Phone sideways, fill the box, hold very steady.</b> If it stalls, use Hyper.' }
 };
 if (window.Turbo) Turbo.useQR(qrcode);
-const S = { enc: null, blob: null, mode: MODES.normal, id: 0, last: 0, frameMs: 16.7, due: 0, shown: 0, raf: 0, small: document.createElement('canvas'), img: null, size: 0 };
+const S = { enc: null, blob: null, mode: MODES.normal, id: 0, last: 0, frameMs: 16.7, due: 0, shown: 0, raf: 0, small: document.createElement("canvas"), img: null, size: 0, fill: false, rot: false };
 function lay(mode) { return Turbo.layout(mode.tiles[0], mode.tiles[1], mode.levels); }
 // One encoder for the whole transfer: every mode speaks the same 299-byte unit, so switching modes keeps going.
 function encoderFor() { return new B.Encoder(S.blob, B.UNIT_S); }
@@ -612,7 +620,11 @@ function loop(t) {
     S.id += n;
   }
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(S.small, 0, 0, NW, NH, 0, 0, cv.width, cv.height);
+  if (S.rot) { // turned 90° clockwise
+    ctx.setTransform(0, 1, -1, 0, cv.width, 0);
+    ctx.drawImage(S.small, 0, 0, NW, NH, 0, 0, cv.height, cv.width);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  } else ctx.drawImage(S.small, 0, 0, NW, NH, 0, 0, cv.width, cv.height);
 }
 function codeSize() {
   if (S.mode.tiles) { const Ly = lay(S.mode); return [Ly.NX, Ly.NY]; }
@@ -622,18 +634,27 @@ function codeSize() {
 // Size the code as big as the screen allows, with every module a whole number of device pixels.
 // (Using the leftover room with fractional modules was tried: for the same size in the camera's view,
 // uneven or soft-edged modules read worse in simulation: Tera 183 codes vs 151 nearest / 166 smoothed.)
+// In Fill, a wide code on a tall screen (or the other way) is drawn turned 90° when that gives bigger
+// modules: Giga on a phone held upright goes from 2 to 4 device pixels a module. The receiver reads
+// it either way (QR codes at any angle, the color codes by their corner marks).
 function layout() {
   if ($('vBeam').hidden) return;
   const box = $('qrbox').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   const [NW, NH] = codeSize();
-  const mod = Math.max(1, Math.floor(Math.min((box.width - 4) * dpr / NW, (box.height - 4) * dpr / NH)));
+  const bw = (box.width - 4) * dpr, bh = (box.height - 4) * dpr;
+  const fit = (w, h) => Math.max(1, Math.floor(Math.min(bw / w, bh / h)));
+  S.rot = S.fill && NW !== NH && fit(NH, NW) > fit(NW, NH);
+  const W = S.rot ? NH : NW, H = S.rot ? NW : NH, mod = fit(W, H);
   const cv = $('qr');
-  cv.width = mod * NW; cv.height = mod * NH;
-  cv.style.width = (mod * NW / dpr) + 'px'; cv.style.height = (mod * NH / dpr) + 'px';
+  cv.width = mod * W; cv.height = mod * H;
+  cv.style.width = (mod * W / dpr) + 'px'; cv.style.height = (mod * H / dpr) + 'px';
   S.due = 0;
 }
 addEventListener('resize', layout);
-document.addEventListener('fullscreenchange', () => setTimeout(layout, 60));
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && S.fill) setFill(false); // Esc left the browser's fullscreen
+  else setTimeout(layout, 60);
+});
 const HINT = $('bhint').innerHTML;
 function setMode(mode) {
   const old = S.mode;
@@ -763,17 +784,31 @@ function delivered() {
   $('pickMsg').classList.add('busy');
   $('pickMsg').textContent = 'Delivered to your phone' + (secs ? ` in ${fmtTime(secs)}` : '') + '.';
 }
-$('fs').addEventListener('click', () => {
-  const el = $('vBeam');
-  if (document.fullscreenElement) document.exitFullscreen();
-  else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
-  else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-});
+// Fill: hide everything but the code and make it as big as the screen allows. Also asks the browser
+// for fullscreen where it can (computers, Android); iPhones can't, but the code still gets the room.
+function setFill(on) {
+  if (S.fill === on) return;
+  S.fill = on;
+  $('vBeam').classList.toggle('fill', on);
+  clearTimeout(S.tipT);
+  $('fillTip').classList.toggle('on', on);
+  if (on) {
+    S.tipT = setTimeout(() => $('fillTip').classList.remove('on'), 1800);
+    const el = $('vBeam');
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  } else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  layout();
+}
+$('fs').addEventListener('click', () => setFill(true));
+$('qrbox').addEventListener('click', () => { if (S.fill) setFill(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && S.fill) setFill(false); });
 $('stop').addEventListener('click', () => { stopBeam(); show('vPick'); });
 function stopBeam() {
   stopAuto();
   $('speed').querySelectorAll('button').forEach(x => { if (x.dataset.mode === 'auto' && x.getAttribute('aria-checked') === 'true') { x.setAttribute('aria-checked', 'false'); $('speed').querySelector('[data-mode=normal]').setAttribute('aria-checked', 'true'); S.mode = MODES.normal; } });
   cancelAnimationFrame(S.raf); S.raf = 0; S.paused = false; S.enc = null; S.blob = null;
+  setFill(false);
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   keepAwake(false);
 }
