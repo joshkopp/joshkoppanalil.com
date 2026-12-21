@@ -1,7 +1,7 @@
 /* Beam works offline: this keeps a copy of everything /beam/ needs.
  * It lives at the site root only so it can also catch the short link that color codes carry
  * (joshkoppanalil.com/B); every other page on the site is left alone. */
-var CACHE = 'beam-v12';
+var CACHE = 'beam-v13';
 var FILES = [
   '/beam/', '/beam/beam.js', '/beam/rq.wasm', '/beam/turbo.js', '/beam/worker.js', '/beam/gpu.js', '/beam/sound.js', '/beam/audio.js', '/beam/mic.js',
   '/beam/vendor/qrcode.js', '/beam/vendor/zxing-reader.js', '/beam/vendor/zxing_reader.wasm', '/beam/vendor/fzstd.js',

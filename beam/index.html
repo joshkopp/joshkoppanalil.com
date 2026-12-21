@@ -203,8 +203,8 @@ footer a{color:var(--mute);text-decoration:none}
   .seg button{padding:8px 11px}
 }
 @media (max-width:620px){
-  #speed{display:grid;grid-template-columns:repeat(3,1fr);width:min(100%,360px)}
-  #speed button{padding:8px 6px}
+  #speed{display:grid;grid-template-columns:repeat(5,1fr);width:min(100%,400px)}
+  #speed button{padding:9px 2px;font-size:13px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -875,7 +875,7 @@ async function startRecv(firstPacket) {
   show('vRecv');
   $('rErr').hidden = true;
   soundCtx(); // while we still have the tap that opened the receiver (iOS needs it for sound)
-  R.dec = new B.Decoder(); R.tuned = null; R.adaptSeq = 0; R.cap.clear(); R.idSess = null; DBG.idPrev = DBG.idMax = -1; DBG.lat = []; DBG.e2e = []; R.kind = ''; R.qrScale = 1; R.qrMiss = 0; R.qrMod = 0; R.unread = 0; R.turboRes = false; R.big = false; R.finished = false; R.listening = 0; R.win = null; R.t0 = 0; R.lastHit = 0; R.lastFound = 0; R.foreign = 0; R.started = performance.now();
+  R.dec = new B.Decoder(); R.tuned = null; R.adaptSeq = 0; R.cap.clear(); R.idSess = null; DBG.idPrev = DBG.idMax = -1; DBG.lat = []; DBG.e2e = []; R.kind = ''; R.qrScale = 1; R.qrMiss = 0; R.qrMod = 0; R.unread = 0; R.turboRes = false; R.qrBox = null; R.qrBoxes = []; R.big = false; R.finished = false; R.listening = 0; R.win = null; R.t0 = 0; R.lastHit = 0; R.lastFound = 0; R.foreign = 0; R.started = performance.now();
   setTitle(); setTip('Point at the code on the other screen');
   const token = R.token = (R.token || 0) + 1; // a new generation before any decoder is made for it
   makeWorkers();
@@ -932,6 +932,50 @@ function stopRecv() {
 }
 
 // Feed camera frames to whichever decoder worker is free.
+// Getting the camera's pixels to a decoder is the most expensive step at 4K (on an iPhone 15: ~23 ms
+// to cut the frame out, ~49 ms to read its pixels). Two ways of asking the GPU for the frame: (a) as
+// before, (b) without color-space conversion and without a resize when the size doesn't change.
+// Which is faster depends on the browser, so the first frames alternate and the faster one stays.
+const PV = { pick: null, t: { a: [], b: [] }, note: '' };
+function bitmapOpts(pv, crop, DW, DH) {
+  const resize = { resizeWidth: DW, resizeHeight: DH, resizeQuality: 'medium' };
+  if (pv === 'a') return resize;
+  const o = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' };
+  return DW === crop.w && DH === crop.h ? o : Object.assign(o, resize);
+}
+function pixelPathSample(rec, T) {
+  if (PV.pick || !rec.pv || !(T.pixels >= 0) || !rec.px) return;
+  const a = PV.t[rec.pv];
+  a.push(((rec.bmp - rec.cap) + T.pixels) * 1e6 / rec.px); // ms per megapixel
+  if (PV.t.a.length >= 12 && PV.t.b.length >= 12) {
+    const med = x => x.slice().sort((p, q) => p - q)[x.length >> 1], ma = med(PV.t.a), mb = med(PV.t.b);
+    PV.pick = mb < ma * 0.92 ? 'b' : 'a';
+    PV.note = `a ${ma.toFixed(1)} · b ${mb.toFixed(1)} ms/MP`;
+  }
+}
+// Once QR codes are being read, decode only the part of the frame they're in (plus room for hand
+// shake) instead of the whole box: fewer pixels to copy and search. A phone held upright filming a
+// wide grid of codes was decoding ~40% sky. The crop covers every code read in the last 1.5 s, and
+// every 8th frame is decoded whole, so codes outside it (not read yet, or moved) are still found.
+// Back to the whole box as soon as reads stop.
+function qrCrop(crop, seq) {
+  const L = R.qrBoxes || (R.qrBoxes = []), now = performance.now();
+  if (R.kind !== 'qr' || !L.length || now - L[L.length - 1].t > 700 || seq % 8 === 0) { R.qrBox = null; return crop; }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const b of L) { x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); }
+  const pad = Math.max(48, 0.12 * Math.max(x1 - x0, y1 - y0));
+  // whole 64 px steps, so small wobbles don't change the frame size (and reallocate) every frame
+  x0 = Math.max(crop.x, Math.floor((x0 - pad) / 64) * 64); y0 = Math.max(crop.y, Math.floor((y0 - pad) / 64) * 64);
+  x1 = Math.min(crop.x + crop.w, Math.ceil((x1 + pad) / 64) * 64); y1 = Math.min(crop.y + crop.h, Math.ceil((y1 + pad) / 64) * 64);
+  if (x1 - x0 < 64 || y1 - y0 < 64) { R.qrBox = null; return crop; }
+  R.qrBox = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  return R.qrBox;
+}
+function qrBoxFrom(m, sent, now) { // remember where this frame's codes were, in camera pixels
+  const c = sent.crop, k = sent.sc || 1, L = R.qrBoxes || (R.qrBoxes = []);
+  L.push({ t: now, x0: c.x + m.box[0] / k, y0: c.y + m.box[1] / k, x1: c.x + m.box[2] / k, y1: c.y + m.box[3] / k });
+  while (L.length && now - L[0].t > 1500) L.shift();
+}
 function pump() {
   if (!R.on) return;
   const v = $('cam');
@@ -942,7 +986,7 @@ function pump() {
   const w = R.workers.find(x => x.idle);
   if (v.videoWidth) { DBG.cam++; R.wc.cam++; if (!w) { DBG.noWorker++; R.wc.skip++; } }
   if (!w || !v.videoWidth) { next(); return; }
-  const crop = cropRect(v);
+  const crop = qrCrop(cropRect(v), R.seq + 1);
   // How many pixels to decode. Color codes: full camera resolution, up to 2880 px on the long side
   // (3840 once a Ludicrous code is seen: its decoding time hardly depends on pixels, and scaling it
   // down measurably loses tiles). QR codes: only as many pixels as the code needs (see qrScale).
@@ -954,17 +998,20 @@ function pump() {
   const seq = ++R.seq, token = R.token, tCap = performance.now();
   // Fast path: crop + scale on the GPU, hand the bitmap to the worker; the page never touches the pixels.
   if (w.offscreen && !R.noBitmap && window.createImageBitmap) {
-    createImageBitmap(v, crop.x, crop.y, crop.w, crop.h, { resizeWidth: DW, resizeHeight: DH, resizeQuality: 'medium' })
+    const pv = PV.pick || (seq % 2 ? 'a' : 'b');
+    createImageBitmap(v, crop.x, crop.y, crop.w, crop.h, bitmapOpts(pv, crop, DW, DH))
       .then(bmp => {
         // The receiver stopped or restarted, or this decoder was replaced, while the bitmap was made:
         // drop it. (And never touch the decoder: it isn't part of the current receiver.)
         if (!R.on || token !== R.token || w.dead || w.gen !== R.token) { bmp.close(); DBG.stale++; return; }
-        R.cap.set(seq, { cap: tCap, bmp: performance.now(), sc });
+        R.cap.set(seq, { cap: tCap, bmp: performance.now(), sc, crop, pv, px: DW * DH });
         w.postMessage({ seq, w: DW, h: DH, bitmap: bmp, ds: qrDownscale() }, [bmp]);
       })
       .catch(() => {
         if (token !== R.token || w.dead) { DBG.stale++; return; }
-        DBG.bmpFail++; R.noBitmap = true; w.idle = true; w.busyAt = 0;
+        w.idle = true; w.busyAt = 0;
+        if (pv === 'b') { PV.pick = 'a'; PV.note = 'b failed'; return; } // this browser won't take those options
+        DBG.bmpFail++; R.noBitmap = true;
       });
     next();
     return;
@@ -974,7 +1021,7 @@ function pump() {
   const ctx = g.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(v, crop.x, crop.y, crop.w, crop.h, 0, 0, DW, DH);
   const img = ctx.getImageData(0, 0, DW, DH);
-  R.cap.set(seq, { cap: tCap, bmp: performance.now(), sc });
+  R.cap.set(seq, { cap: tCap, bmp: performance.now(), sc, crop });
   w.postMessage({ seq, w: DW, h: DH, buf: img.data.buffer, ds: qrDownscale() }, [img.data.buffer]);
   next();
 }
@@ -1015,6 +1062,7 @@ function onDecoded(w, m) {
   if (m.bitmapFailed) { R.noBitmap = true; DBG.bmpFail++; R.cap.delete(m.seq); return; }
   if (!R.on) return;
   const sent = R.cap.get(m.seq), scUsed = sent && sent.sc || 1; // how much this frame was scaled down
+  if (sent && m.T) pixelPathSample(sent, m.T);
   stageTimes(m);
   R.frames = (R.frames || 0) + 1; R.good = (R.good || 0) + (m.good || 0); R.tiles = (R.tiles || 0) + (m.tiles || 0);
   DBG.frames++; DBG.ms += m.ms || 0; DBG.good += m.good || 0; DBG.tiles += m.tiles || 0;
@@ -1054,6 +1102,7 @@ function onDecoded(w, m) {
     const now2 = performance.now();
     if (now2 - (R.qrMaxAt || 0) > 4000) R.qrMax = 0;
     if (n >= (R.qrMax || 0)) { R.qrMax = n; R.qrMaxAt = now2; }
+    if (any && m.box && sent && sent.crop) qrBoxFrom(m, sent, now2);
     const camMod = m.modPx > 0 ? m.modPx / scUsed : 0; // module size in the camera's own pixels
     if (any && R.qrMax >= 4 && n < R.qrMax && camMod > 0 && camMod < 3.8) setTip('Move a little closer to read every code');
     if (any && n >= 4) qrCamera(camMod);
@@ -1170,7 +1219,7 @@ function drawDebug() {
   if (DBG.idMax >= 0) DBG.idPrev = DBG.idMax; DBG.ids.clear();
   const lines = [
     `camera   ${st.width || '?'}×${st.height || '?'} @ ${st.frameRate ? Math.round(st.frameRate) : '?'} fps${R.tuned ? ' (asked for ' + R.tuned + ')' : ''}`,
-    `crop     ${DBG.crop || '-'}`,
+    `crop     ${DBG.crop || '-'}${R.qrBox ? ' (cropped to the codes)' : ''} · pixel path ${PV.pick || 'testing'}${PV.note ? ' (' + PV.note + ')' : ''}`,
     `frames   ${(DBG.cam / secs).toFixed(0)}/s in · ${(DBG.frames / secs).toFixed(1)}/s read`,
     `skipped  ${skip('noWorker')} no free decoder · ${skip('bmpFail')} bitmap failed · ${skip('stale')} after stop`,
     `decode   ${DBG.frames ? Math.round(DBG.ms / DBG.frames) : '-'} ms/frame (p50 ${pct(0.5)}, p95 ${pct(0.95)}) · ${R.workers.length} workers`,
@@ -1486,7 +1535,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   }).catch(() => {});
 }
 // for tests
-window.beamDebug = { S, A, R, MODES, LADDER, onPhoneStatus, take, AU, DBG };
+window.beamDebug = { S, A, R, MODES, LADDER, onPhoneStatus, take, AU, DBG, PV };
 })();
 </script>
 </body>

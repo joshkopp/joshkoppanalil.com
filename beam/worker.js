@@ -92,12 +92,20 @@ async function colorDecodeOnce(px, w, h, force, wide) {
 
 // Every Beam QR code in the frame (Mega/Giga/Tera frames hold several).
 async function readQR(px, w, h, ds) {
-  var t0 = performance.now(), out = { found: false, texts: [], modPx: 0, ms: 0 };
+  var t0 = performance.now(), out = { found: false, texts: [], modPx: 0, ms: 0, box: null };
   OPTS.tryDownscale = ds !== false; // the page says when smaller sizes can't help (small modules)
   try {
     var res = await ZXingWASM.readBarcodes(new ImageData(px, w, h), OPTS);
     if (res.length) out.found = true;
-    res.forEach(function (r) { if (r.isValid && r.text) { out.texts.push(r.text); if (!out.modPx) out.modPx = modulePx(r); } });
+    res.forEach(function (r) {
+      if (!(r.isValid && r.text)) return;
+      out.texts.push(r.text); if (!out.modPx) out.modPx = modulePx(r);
+      // where the codes are (frame pixels), so the page can crop the next frames to them
+      var P = r.position, b = out.box || (out.box = [w, h, 0, 0]);
+      [P.topLeft, P.topRight, P.bottomLeft, P.bottomRight].forEach(function (c) {
+        if (c.x < b[0]) b[0] = c.x; if (c.y < b[1]) b[1] = c.y; if (c.x > b[2]) b[2] = c.x; if (c.y > b[3]) b[3] = c.y;
+      });
+    });
   } catch (_) {}
   out.ms = performance.now() - t0;
   return out;
@@ -116,7 +124,7 @@ self.onmessage = async function (e) {
   // timings for the debug readout. Absolute times (timeOrigin + now) so the page can line them up
   // with its own clock; durations in ms.
   var t0 = performance.now(), T = { recv: performance.timeOrigin + t0 };
-  var px, t = null, modPx = 0;
+  var px, t = null, modPx = 0, box = null;
   if (m.bitmap) {
     // the camera frame arrives as a GPU bitmap; read its pixels here, off the page's main thread
     try {
@@ -145,7 +153,7 @@ self.onmessage = async function (e) {
   if (colorFrame && !t.good) {
     var alt = await readQR(px, m.w, m.h, m.ds);
     if (alt.texts.some(function (x) { return x.toUpperCase() !== Turbo.LINK; })) {
-      colorFrame = false; found = true; texts = alt.texts; text = texts[0]; modPx = alt.modPx; T.qr = alt.ms; T.qrRetry = true;
+      colorFrame = false; found = true; texts = alt.texts; text = texts[0]; modPx = alt.modPx; box = alt.box; T.qr = alt.ms; T.qrRetry = true;
     }
   }
   if (colorFrame) { // a color frame: never needs the QR reader
@@ -156,11 +164,11 @@ self.onmessage = async function (e) {
   }
   if (!T.qrRetry) {
     var q = await readQR(px, m.w, m.h, m.ds);
-    found = q.found; texts = q.texts; text = texts[0] || null; modPx = q.modPx; T.qr = q.ms;
+    found = q.found; texts = q.texts; text = texts[0] || null; modPx = q.modPx; T.qr = q.ms; box = q.box;
   }
   T.done = performance.timeOrigin + performance.now();
   self.postMessage({
-    seq: m.seq, text: text, texts: texts && texts.length > 1 ? texts : null, found: found || !!(t && t.found), modPx: modPx,
+    seq: m.seq, text: text, texts: texts && texts.length > 1 ? texts : null, found: found || !!(t && t.found), modPx: modPx, box: box,
     far: !!(t && t.far), turboSeen: !!(t && t.found && !t.lost), ms: performance.now() - t0, T: T
   });
 };
