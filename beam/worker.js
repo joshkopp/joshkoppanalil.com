@@ -111,6 +111,65 @@ async function readQR(px, w, h, ds) {
   return out;
 }
 
+// The camera frame as a VideoFrame: copy its planes straight out (no GPU readback) and turn them
+// into RGBA here. Tables for the YUV -> RGB step, per color matrix and range.
+var YUV = {};
+function yuvTables(matrix, full) {
+  var key = matrix + (full ? 'F' : 'L');
+  if (YUV[key]) return YUV[key];
+  var kr = 0.2126, kb = 0.0722; // BT.709
+  if (matrix === 'smpte170m' || matrix === 'bt470bg') { kr = 0.299; kb = 0.114; }
+  else if (matrix === 'bt2020-ncl') { kr = 0.2627; kb = 0.0593; }
+  var kg = 1 - kr - kb, ys = full ? 1 : 255 / 219, cs = full ? 1 : 255 / 224, y0 = full ? 0 : 16;
+  var T = { Y: new Float32Array(256), RV: new Float32Array(256), GU: new Float32Array(256), GV: new Float32Array(256), BU: new Float32Array(256) };
+  for (var i = 0; i < 256; i++) {
+    var c = (i - 128) * cs;
+    T.Y[i] = (i - y0) * ys; // (writes to the clamped array round and clamp)
+    T.RV[i] = 2 * (1 - kr) * c;
+    T.GU[i] = -2 * kb * (1 - kb) / kg * c;
+    T.GV[i] = -2 * kr * (1 - kr) / kg * c;
+    T.BU[i] = 2 * (1 - kb) * c;
+  }
+  return (YUV[key] = T);
+}
+async function framePixels(frame, w, h) {
+  var fmt = frame.format;
+  if (!fmt) throw new Error('no CPU copy of this frame');
+  var size = frame.allocationSize();
+  if (!self.vfBuf || self.vfBuf.length < size) self.vfBuf = new Uint8Array(size);
+  var L = await frame.copyTo(self.vfBuf), cs = frame.colorSpace || {};
+  var W = frame.visibleRect.width, H = frame.visibleRect.height;
+  frame.close();
+  if (W !== w || H !== h) throw new Error('frame size');
+  var n = w * h * 4, out = self.vfPx && self.vfPx.length === n ? self.vfPx : (self.vfPx = new Uint8ClampedArray(n)), src = self.vfBuf;
+  var x, y, o, i;
+  if (fmt === 'RGBA' || fmt === 'RGBX' || fmt === 'BGRA' || fmt === 'BGRX') {
+    var bgr = fmt[0] === 'B', st = L[0].stride;
+    for (y = 0; y < h; y++) {
+      i = L[0].offset + y * st; o = y * w * 4;
+      for (x = 0; x < w; x++, i += 4, o += 4) {
+        out[o] = src[bgr ? i + 2 : i]; out[o + 1] = src[i + 1]; out[o + 2] = src[bgr ? i : i + 2]; out[o + 3] = 255;
+      }
+    }
+    return out;
+  }
+  if (fmt !== 'NV12' && fmt !== 'I420') throw new Error('format ' + fmt);
+  var T = yuvTables(cs.matrix || 'bt709', !!cs.fullRange), TY = T.Y, RV = T.RV, GU = T.GU, GV = T.GV, BU = T.BU;
+  var yo = L[0].offset, ys = L[0].stride, nv = fmt === 'NV12';
+  var uo = L[1].offset, us = L[1].stride, vo = nv ? 0 : L[2].offset, vs = nv ? 0 : L[2].stride;
+  for (y = 0; y < h; y++) {
+    var yr = yo + y * ys, cr = (y >> 1), ur = uo + cr * us, vr = nv ? 0 : vo + cr * vs;
+    o = y * w * 4;
+    for (x = 0; x < w; x++, o += 4) {
+      var u, v, cx = x >> 1;
+      if (nv) { u = src[ur + 2 * cx]; v = src[ur + 2 * cx + 1]; } else { u = src[ur + cx]; v = src[vr + cx]; }
+      var Y = TY[src[yr + x]];
+      out[o] = Y + RV[v]; out[o + 1] = Y + GU[u] + GV[v]; out[o + 2] = Y + BU[u]; out[o + 3] = 255;
+    }
+  }
+  return out;
+}
+
 self.onmessage = async function (e) {
   var m = e.data, text = null, texts = null, found = false;
   if (m.loseGpu) { if (GPU.dev) GPU.dev.destroy(); return; } // tests: act as if the GPU went away
@@ -133,6 +192,9 @@ self.onmessage = async function (e) {
       m.bitmap.close();
       px = self.octx.getImageData(0, 0, m.w, m.h).data;
     } catch (_) { try { m.bitmap.close(); } catch (_2) {} self.postMessage({ seq: m.seq, text: null, found: false, bitmapFailed: true }); return; }
+  } else if (m.frame) {
+    try { px = await framePixels(m.frame, m.w, m.h); }
+    catch (err) { try { m.frame.close(); } catch (_2) {} self.postMessage({ seq: m.seq, text: null, found: false, frameFailed: String(err && err.message || err) }); return; }
   } else px = new Uint8ClampedArray(m.buf);
   var t1 = performance.now(); T.pixels = t1 - t0;
   var gs = GPU.dev && GPU.dev.stats, g0 = gs ? { b: gs.batches, u: gs.upload, c: gs.compute, w: gs.wait, k: gs.copy } : null;

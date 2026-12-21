@@ -971,10 +971,17 @@ function stopRecv() {
 
 // Feed camera frames to whichever decoder worker is free.
 // Getting the camera's pixels to a decoder is the most expensive step at 4K (on an iPhone 15: ~23 ms
-// to cut the frame out, ~49 ms to read its pixels). Two ways of asking the GPU for the frame: (a) as
-// before, (b) without color-space conversion and without a resize when the size doesn't change.
-// Which is faster depends on the browser, so the first frames alternate and the faster one stays.
-const PV = { pick: null, t: { a: [], b: [] }, note: '' };
+// to cut the frame out, ~49 ms to read its pixels). Three ways: (a) ask the GPU for a bitmap of the
+// frame, as before; (b) the same without color-space conversion, and without a resize when the size
+// doesn't change; (c) hand the decoder the camera's own frame (a VideoFrame) and let it copy the
+// planes straight out, with no GPU readback (only when the size doesn't change). Which is fastest
+// depends on the browser, so the first frames take turns and the fastest stays.
+const PV = { pick: null, ab: 'a', t: { a: [], b: [], c: [] }, note: '', noC: typeof VideoFrame !== 'function' };
+function noFramePath(why) {
+  PV.noC = true; PV.t.c = [];
+  if (PV.pick === 'c') PV.pick = null;
+  PV.note = 'c: ' + String(why).slice(0, 40);
+}
 function bitmapOpts(pv, crop, DW, DH) {
   const resize = { resizeWidth: DW, resizeHeight: DH, resizeQuality: 'medium' };
   if (pv === 'a') return resize;
@@ -983,13 +990,28 @@ function bitmapOpts(pv, crop, DW, DH) {
 }
 function pixelPathSample(rec, T) {
   if (PV.pick || !rec.pv || !(T.pixels >= 0) || !rec.px) return;
-  const a = PV.t[rec.pv];
-  a.push(((rec.bmp - rec.cap) + T.pixels) * 1e6 / rec.px); // ms per megapixel
-  if (PV.t.a.length >= 12 && PV.t.b.length >= 12) {
-    const med = x => x.slice().sort((p, q) => p - q)[x.length >> 1], ma = med(PV.t.a), mb = med(PV.t.b);
-    PV.pick = mb < ma * 0.92 ? 'b' : 'a';
-    PV.note = `a ${ma.toFixed(1)} · b ${mb.toFixed(1)} ms/MP`;
+  PV.t[rec.pv].push(((rec.bmp - rec.cap) + T.pixels) * 1e6 / rec.px); // ms per megapixel
+  const need = 12, t = PV.t;
+  if (t.a.length < need || t.b.length < need || (!PV.noC && t.c.length < need && (t.a.length < need * 4))) return;
+  const med = x => x.length ? x.slice().sort((p, q) => p - q)[x.length >> 1] : Infinity;
+  const m = { a: med(t.a), b: med(t.b), c: t.c.length >= need ? med(t.c) : Infinity };
+  // the new ways have to be clearly faster to replace (a)
+  PV.ab = m.b < m.a * 0.92 ? 'b' : 'a'; // (also used when (c) can't be: frames that need scaling)
+  PV.pick = m.c < m[PV.ab] * 0.92 ? 'c' : PV.ab;
+  PV.note = ['a', 'b', 'c'].filter(k => m[k] < Infinity).map(k => `${k} ${m[k].toFixed(1)}`).join(' · ') + ' ms/MP';
+}
+// (c): the camera frame itself, cropped. Its pixel rows must line up with the video as shown, or
+// it's no use (some browsers keep the sensor's rotation as a separate flag): checked on each frame.
+function videoFrameFor(v, crop) {
+  const full = new VideoFrame(v, { timestamp: 0 });
+  if (full.rotation || full.flip || full.displayWidth !== v.videoWidth || full.displayHeight !== v.videoHeight ||
+      full.visibleRect.width !== v.videoWidth || full.visibleRect.height !== v.videoHeight) {
+    full.close(); throw new Error('rotated frame');
   }
+  if (!crop.x && !crop.y && crop.w === v.videoWidth && crop.h === v.videoHeight) return full;
+  const f = new VideoFrame(full, { visibleRect: { x: crop.x, y: crop.y, width: crop.w, height: crop.h } });
+  full.close();
+  return f;
 }
 // Once QR codes are being read, decode only the part of the frame they're in (plus room for hand
 // shake) instead of the whole box: fewer pixels to copy and search. A phone held upright filming a
@@ -1024,7 +1046,10 @@ function pump() {
   const w = R.workers.find(x => x.idle);
   if (v.videoWidth) { DBG.cam++; R.wc.cam++; if (!w) { DBG.noWorker++; R.wc.skip++; } }
   if (!w || !v.videoWidth) { next(); return; }
-  const crop = qrCrop(cropRect(v), R.seq + 1);
+  const c0 = qrCrop(cropRect(v), R.seq + 1);
+  // even numbers: a camera frame's color planes are half size, so crops of it start and end on even pixels
+  const cx = Math.max(0, Math.round(c0.x) & ~1), cy = Math.max(0, Math.round(c0.y) & ~1);
+  const crop = { x: cx, y: cy, w: Math.max(2, Math.min(v.videoWidth - cx, Math.round(c0.w)) & ~1), h: Math.max(2, Math.min(v.videoHeight - cy, Math.round(c0.h)) & ~1) };
   // How many pixels to decode. Color codes: full camera resolution, up to 2880 px on the long side
   // (3840 once a Ludicrous code is seen: its decoding time hardly depends on pixels, and scaling it
   // down measurably loses tiles). QR codes: only as many pixels as the code needs (see qrScale).
@@ -1034,9 +1059,23 @@ function pump() {
   w.idle = false; w.busyAt = performance.now();
   DBG.crop = DW + '×' + DH;
   const seq = ++R.seq, token = R.token, tCap = performance.now();
-  // Fast path: crop + scale on the GPU, hand the bitmap to the worker; the page never touches the pixels.
+  // Which way to get the pixels (see PV): (c) only when nothing needs scaling; while testing, frames
+  // take turns between the ways.
+  const ways = PV.noC || DW !== crop.w || DH !== crop.h ? ['a', 'b'] : ['a', 'b', 'c'];
+  let pv = PV.pick ? (ways.includes(PV.pick) ? PV.pick : PV.ab) : ways[seq % ways.length];
+  if (pv === 'c') {
+    let f = null;
+    try { f = videoFrameFor(v, crop); } catch (err) { noFramePath(err && err.message || err); pv = 'a'; }
+    if (f) {
+      R.cap.set(seq, { cap: tCap, bmp: performance.now(), sc, crop, pv, px: DW * DH });
+      try { w.postMessage({ seq, w: DW, h: DH, frame: f, ds: qrDownscale() }, [f]); }
+      catch (err) { f.close(); R.cap.delete(seq); noFramePath(err && err.message || err); w.idle = true; w.busyAt = 0; }
+      next();
+      return;
+    }
+  }
+  // Bitmap: crop + scale on the GPU, hand the bitmap to the worker; the page never touches the pixels.
   if (w.offscreen && !R.noBitmap && window.createImageBitmap) {
-    const pv = PV.pick || (seq % 2 ? 'a' : 'b');
     createImageBitmap(v, crop.x, crop.y, crop.w, crop.h, bitmapOpts(pv, crop, DW, DH))
       .then(bmp => {
         // The receiver stopped or restarted, or this decoder was replaced, while the bitmap was made:
@@ -1048,7 +1087,7 @@ function pump() {
       .catch(() => {
         if (token !== R.token || w.dead) { DBG.stale++; return; }
         w.idle = true; w.busyAt = 0;
-        if (pv === 'b') { PV.pick = 'a'; PV.note = 'b failed'; return; } // this browser won't take those options
+        if (pv === 'b') { PV.pick = PV.ab = 'a'; PV.note = 'b failed'; return; } // this browser won't take those options
         DBG.bmpFail++; R.noBitmap = true;
       });
     next();
@@ -1098,6 +1137,7 @@ function onDecoded(w, m) {
   w.idle = true;
   if (m.warm) { w.offscreen = !!m.offscreen; return; }
   if (m.bitmapFailed) { R.noBitmap = true; DBG.bmpFail++; R.cap.delete(m.seq); return; }
+  if (m.frameFailed) { noFramePath(m.frameFailed); R.cap.delete(m.seq); return; }
   if (!R.on) return;
   const sent = R.cap.get(m.seq), scUsed = sent && sent.sc || 1; // how much this frame was scaled down
   if (sent && m.T) pixelPathSample(sent, m.T);
